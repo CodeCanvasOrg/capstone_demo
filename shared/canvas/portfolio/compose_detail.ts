@@ -68,7 +68,11 @@ function fitText(
 ): { text: string; cut: boolean } {
   const out = trimToLines(value + markPad(reserve), width, DETAIL_TYPE[role], max)
   if (!out.cut) return { text: value, cut: false }
-  return { text: reserve ? out.text.replace(/0+\.?$/, '').trimEnd() : out.text, cut: true }
+  const pad = markPad(reserve)
+  return {
+    text: reserve && out.text.endsWith(pad) ? out.text.slice(0, -pad.length).trimEnd() : out.text,
+    cut: true,
+  }
 }
 
 // ---------------------------------------------------------------------- table

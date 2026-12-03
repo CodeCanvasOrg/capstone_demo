@@ -187,6 +187,18 @@ test.group('portfolio detail page', () => {
     assert.deepEqual(fitDetail(SAMPLE_DETAIL).cut, [])
   })
 
+  test('a cut that lands on a number keeps the real digits', ({ assert }) => {
+    const body = `Each reviewer cleared 400. The queue was then split ${'across the team '.repeat(10)}`
+    const page: DetailPage = {
+      ...base,
+      cardsTitle: 'Results',
+      cards: [{ title: 'Throughput', body, chunks: ['sample-t01'] }],
+    }
+    const fixed = fitDetail(page)
+    assert.isNotEmpty(fixed.cut)
+    assert.equal(fixed.page.cards?.[0].body, 'Each reviewer cleared 400.')
+  })
+
   test('slot budgets name the heading, lead and table cells', ({ assert }) => {
     const names = detailSlotBudgets().map((s) => s.name)
     for (const n of ['eyebrow', 'heading', 'lead', 'table.rows[].cells[]', 'cards[].body'])
