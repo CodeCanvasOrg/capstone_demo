@@ -10,19 +10,23 @@ import RetrievalService, { type ImageEvidence } from '#services/documents/retrie
 import type { SourceChunk } from '#services/documents/chunk_metadata_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
 import { DEPTH_TOKENS } from '../../../../shared/canvas/options.ts'
-import { entryCitedChunks, portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
+import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { parseCanvas } from '../../../../shared/canvas/model.ts'
 import {
   composePortfolio,
+  detailChunks,
+  entryChunks,
+  briefChunks,
   pagePlan,
   type EntryInput,
+  type PagePlan,
   type PortfolioImage,
   type PortfolioInput,
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
-  type LegacyEntryPage,
   type CoverPage,
+  type DetailPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import { getBrandKit } from '../../../../shared/layout/brand.ts'
@@ -171,7 +175,7 @@ export default class PortfolioPipeline {
       thesis: planned.thesis,
       audience: planned.audience,
       coverageGaps: planned.coverageGaps,
-      pages: entries.map((e) => pageOf('entry', e)),
+      pages: entries.map((e) => pageOf('brief', e)),
     }
     await recorder?.plan(stored, models)
     await guard()
@@ -283,13 +287,10 @@ export default class PortfolioPipeline {
     const sources = new Map<string, SourceInfo>()
     for (const [id, chunk] of known) sources.set(id, sourceInfo(chunk))
     const inputs: EntryInput[] = entries.map((_, i) => ({
-      // TODO(assembly-sources): EntryInput takes EntryPage once composePortfolio is rewritten; drop this cast.
-      page: written.get(i)!.page as unknown as LegacyEntryPage,
+      page: written.get(i)!.page,
       images: placed.get(i) ?? [],
     }))
-    const cited = new Set(
-      inputs.flatMap((e) => entryCitedChunks(written.get(inputs.indexOf(e))!.page))
-    )
+    const cited = new Set(inputs.flatMap((e) => entryChunks(e.page)))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
       .size
     const portfolio: PortfolioInput = {
@@ -326,6 +327,7 @@ export default class PortfolioPipeline {
       written,
       rows,
       pagePlan(inputs, sources),
+      canvas.sheets.length,
       choices,
       placed,
       evidence,
@@ -365,13 +367,14 @@ export default class PortfolioPipeline {
     }
   }
 
-  /** The stored row of every sheet, in sheet order: the cover, then each entry and its sources pages. */
+  /** The stored row of every sheet, in sheet order: the cover, each entry's brief and details, then the sources appendix. */
   private records(
     entries: PlanEntry[],
     inputs: EntryInput[],
     written: Map<number, Written>,
     rows: Map<number, Partial<PageRecord>>,
-    plan: number[],
+    plan: PagePlan,
+    sheetCount: number,
     choices: Map<number, PictureChoice[]>,
     placed: Map<number, (PortfolioImage & { dpi: number })[]>,
     evidence: Map<number, { chunks: SourceChunk[] }>,
@@ -395,37 +398,56 @@ export default class PortfolioPipeline {
     ]
     entries.forEach((entry, i) => {
       const w = written.get(i)!
+      const page = inputs[i].page
       records.push({
-        design: 'entry',
+        design: 'brief',
         status: 'fitted',
         purpose: entry.purpose,
         queries: entryQueries([entry], '', '')[0].queries,
         chunkIds: evidence.get(i)?.chunks.map((c) => c.id) ?? [],
-        citedChunkIds: entryCitedChunks(w.page),
+        citedChunkIds: briefChunks(page),
         imageIds: (placed.get(i) ?? []).map((p) => p.imageId),
-        content: inputs[i].page,
+        content: page,
         wordCount: null,
-        fillRatio: null, // TODO(assembly-sources): a brief has no row fill; entryFill reads the old rows.
+        fillRatio: null,
         attempts: w.attempts,
-        notes: [...new Set([...rows.get(i)!.notes!, ...w.page.reviewer_notes])],
+        notes: [...new Set([...rows.get(i)!.notes!, ...page.reviewer_notes])],
       })
       void choices
-      for (let part = 1; part < plan[i]; part++)
+      page.details.slice(0, plan.entries[i].details).forEach((detail: DetailPage, d) =>
         records.push({
-          design: 'sources',
+          design: 'detail',
           status: 'fitted',
-          purpose: `Sources of entry ${i + 1}.`,
+          purpose: `${d ? 'Second detail' : 'Detail'} page of entry ${i + 1}: ${detail.heading}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: entryCitedChunks(w.page),
+          citedChunkIds: detailChunks(detail),
           imageIds: [],
-          content: null,
+          content: detail,
           wordCount: null,
           fillRatio: null,
-          attempts: 1,
-          notes: [],
+          attempts: w.attempts,
+          notes: detail.reviewer_notes,
         })
+      )
     })
+    // One appendix at the end, as many sheets as the citations need.
+    const cited = [...new Set(inputs.flatMap((e) => entryChunks(e.page)))]
+    while (records.length < sheetCount)
+      records.push({
+        design: 'sources',
+        status: 'fitted',
+        purpose: 'Sources of every entry, once, at the end.',
+        queries: [],
+        chunkIds: [],
+        citedChunkIds: cited,
+        imageIds: [],
+        content: null,
+        wordCount: null,
+        fillRatio: null,
+        attempts: 1,
+        notes: [],
+      })
     return { records }
   }
 

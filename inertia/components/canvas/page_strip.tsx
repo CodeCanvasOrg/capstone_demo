@@ -159,7 +159,7 @@ export function PageStrip({
                 ))}
                 {generated?.[index] &&
                   onAction &&
-                  ['cover', 'entry'].includes(generated[index].design) && (
+                  ['cover', 'brief', 'detail'].includes(generated[index].design) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
@@ -187,7 +187,7 @@ export function PageStrip({
                           // The cover has one text to rewrite; depth and length are an entry's.
                           .filter(
                             ([action]) =>
-                              generated[index].design === 'entry' || action === 'rewrite'
+                              generated[index].design !== 'cover' || action === 'rewrite'
                           )
                           .map(([action, label]) => (
                             <DropdownMenuItem

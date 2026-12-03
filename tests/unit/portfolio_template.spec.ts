@@ -1,6 +1,7 @@
 import { test } from '@japa/runner'
 import { readFile } from 'node:fs/promises'
 import app from '@adonisjs/core/services/app'
+import PortfolioRenderService from '#services/canvas/portfolio/portfolio_render_service'
 import ContentService from '#services/documents/content_service'
 import PublicationProjectionService from '#services/documents/publication_projection_service'
 import { projectionDocument } from '#services/exports/canvas_renderer'
@@ -9,21 +10,28 @@ import {
   walkNodes,
   type CanvasDocument,
   type Frame,
-  type TextFrame,
+  type Sheet,
 } from '../../shared/canvas/model.ts'
 import { citationNumbers } from '../../shared/canvas/portfolio/citations.ts'
 import {
+  APPENDIX,
+  SheetBuilder,
+  appendixPageCount,
+  cite,
   composePortfolio,
+  composeSourcesAppendix,
   frameIdFor,
   locatorOf,
   pagePlan,
+  pageTotal,
+  paragraph,
   representatives,
+  sourcesGroups,
   titleLines,
   type EntryInput,
-  type PortfolioInput,
   type SourceInfo,
 } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRY,
   PT,
@@ -33,6 +41,7 @@ import {
   pt,
   rowHeights,
   rowLines,
+  style,
 } from '../../shared/canvas/portfolio/tokens.ts'
 
 type Tokens = {
@@ -56,9 +65,54 @@ const frame = (canvas: CanvasDocument, sheet: number, slot: string) =>
   canvas.sheets[sheet].frames.find((f) => f.id === frameIdFor(canvas.sheets[sheet].id, slot))
 
 const sample = () => composePortfolio(SAMPLE)
-/** The sample with its single entry changed. */
-const withEntry = (change: (entry: EntryInput) => EntryInput, input: PortfolioInput = SAMPLE) =>
-  composePortfolio({ ...input, entries: input.entries.map(change) })
+/** What a sheet is, from the slot names its frame ids carry (every design has a footer or a title). */
+const kindOf = (sheet: Sheet) =>
+  (['cover', 'brief', 'detail', 'sources'] as const).find((k) =>
+    sheet.frames.some((f) => f.id.includes(`-${k}-`))
+  )
+const kinds = (canvas: CanvasDocument) => canvas.sheets.map(kindOf)
+const shell = (sheets: Sheet[]): CanvasDocument => ({ ...sample(), sheets })
+
+/** A sheet whose text cites `chunkIds`, one superscript each: stands in for a brief or detail page. */
+const citing = (id: string, chunkIds: string[]): Sheet => {
+  const b = new SheetBuilder(id)
+  b.text('body', 56, 100, 400, 14, [paragraph('Text', ...chunkIds.map(cite))], style('intro'))
+  return { id, background: 'white', frames: b.frames }
+}
+const pageCiting = (chunks: string[], title = 'Entry') => ({
+  ...SAMPLE_BRIEF.page,
+  title,
+  results: [],
+  challenge: { text: 'Challenge.', chunks },
+  solution: { text: 'Solution.', chunks: [] },
+  steps: [],
+  capabilities: [],
+  details: [],
+})
+
+/** Cover, two entries' briefs that cite documents, and the appendix built from them. */
+function citedDocument(): CanvasDocument {
+  const entries = [
+    { page: pageCiting(['sample-r01', 'sample-r06', 'sample-p01'], 'First entry') },
+    {
+      page: pageCiting(['sample-r01', 'sample-t01', 'sample-t05', 'sample-a01'], 'Second entry'),
+    },
+  ]
+  const reps = representatives(entries, SAMPLE.sources)
+  const sheets = [
+    composePortfolio(SAMPLE).sheets[0],
+    citing('s1', ['sample-r01', 'sample-p01']),
+    citing('s2', ['sample-r01', 'sample-t01', 'sample-a01']),
+  ]
+  const groups = sourcesGroups(entries, sheets, SAMPLE.sources, reps)
+  const appendix = composeSourcesAppendix(groups, {
+    firstSheet: 3,
+    footer: SAMPLE.footer,
+    firstPage: 4,
+    total: 4,
+  })
+  return { ...sample(), sheets: [...sheets, ...appendix] }
+}
 
 test.group('portfolio template: tokens', () => {
   test('the point unit converts to tenths of a millimetre', ({ assert }) => {
@@ -69,7 +123,8 @@ test.group('portfolio template: tokens', () => {
 
   test('every text slot of tokens.json has a frame at that slot’s position', async ({ assert }) => {
     const canvas = sample()
-    const sheetOf: Record<string, number> = { cover: 0, entry: 1, sources: 2 }
+    // The brief, detail and sources pages replace the entry and sources of the old design.
+    const sheetOf: Record<string, number> = { cover: 0 }
     const inset = (name: string) =>
       name.endsWith('.section_number')
         ? 0
@@ -80,7 +135,7 @@ test.group('portfolio template: tokens', () => {
             : 0
     let checked = 0
     const { pages: designs } = await tokens()
-    for (const design of designs)
+    for (const design of designs.filter((d) => d.name in sheetOf))
       for (const slot of design.slots) {
         if (/\.citation$/.test(slot.name) || slot.name.endsWith('.page_counter')) continue
         if (/references\.\d\.number$/.test(slot.name)) continue
@@ -100,7 +155,7 @@ test.group('portfolio template: tokens', () => {
         )
         checked++
       }
-    assert.isAbove(checked, 60)
+    assert.isAbove(checked, 5)
   })
 
   test('an eight-row entry uses the design’s own row budgets and heights', ({ assert }) => {
@@ -133,19 +188,22 @@ test.group('portfolio template: tokens', () => {
 })
 
 test.group('portfolio template: composer', () => {
-  test('the sample is a valid canvas of three sheets with the template marker', ({ assert }) => {
+  test('the sample is a valid canvas: cover, brief, detail, sources, with the template marker', ({
+    assert,
+  }) => {
     const canvas = sample()
     const parsed = parseCanvas(canvas)
     assert.isTrue(parsed.ok, JSON.stringify(parsed.ok ? [] : parsed.problems))
-    assert.lengthOf(canvas.sheets, 3)
+    assert.lengthOf(canvas.sheets, 4)
     assert.deepEqual(canvas.template, { id: 'portfolio', version: 1 })
     assert.deepEqual(
       canvas.sheets.map((s) => s.background),
-      ['surface', 'white', 'white']
+      ['surface', 'white', 'white', 'white']
     )
+    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'detail', 'sources'])
     // Frame ids are slot names: a frame can be traced to the design.
-    assert.exists(frame(canvas, 1, 'entry.rows.3.body'))
-    assert.match(frame(canvas, 1, 'entry.rows.3.body')!.id, /^s1-entry-rows-3-body$/)
+    assert.exists(frame(canvas, 3, 'sources.title'))
+    assert.match(frame(canvas, 3, 'sources.title')!.id, /^s3-sources-title$/)
   })
 
   test('the cover has the navy block, the hexagons and three composed title lines', ({
@@ -180,98 +238,114 @@ test.group('portfolio template: composer', () => {
     assert.approximately((two.geo.y - one.geo.y) / PT, 13.5, 0.3)
   })
 
-  test('rows with nothing to say are dropped with their separator, and the rest move up', ({
+  test('a document is cover, then each entry’s brief and details, then one sources appendix', ({
     assert,
   }) => {
-    const full = sample()
-    const dropped = withEntry((entry) => ({
-      ...entry,
+    const two = (details: number): EntryInput => ({
+      ...SAMPLE.entries[0],
       page: {
-        ...entry.page,
-        rows: entry.page.rows.map((row, i) => (i === 3 || i === 6 ? { ...row, body: '' } : row)),
+        ...SAMPLE.entries[0].page,
+        details: Array.from({ length: details }, () => SAMPLE_DETAIL),
       },
-    }))
-    const rows = dropped.sheets[1].frames.filter((f) => /-entry-rows-\d+-body$/.test(f.id))
-    assert.lengthOf(rows, 6)
-    assert.isUndefined(frame(dropped, 1, 'entry.rows.7.body'))
+    })
+    const canvas = composePortfolio({ ...SAMPLE, entries: [two(2), two(0), two(1)] })
+    assert.deepEqual(kinds(canvas), [
+      'cover',
+      'brief',
+      'detail',
+      'detail',
+      'brief',
+      'brief',
+      'detail',
+      'sources',
+    ])
+    // Sources are only ever at the end, and sheet ids are unique and in order.
     assert.lengthOf(
-      dropped.sheets[1].frames.filter((f) => /-sep-\d+$/.test(f.id)),
-      6
+      kinds(canvas).filter((k) => k === 'sources'),
+      1
     )
-    // Six rows have three lines each and start where the first row of the full entry did.
-    assert.equal(
-      frame(dropped, 1, 'entry.rows.1.label')!.geo.y,
-      frame(full, 1, 'entry.rows.1.label')!.geo.y
+    assert.deepEqual(
+      canvas.sheets.map((s) => s.id),
+      canvas.sheets.map((_, i) => `s${i}`)
     )
-    const second =
-      frame(dropped, 1, 'entry.rows.2.label')!.geo.y -
-      frame(dropped, 1, 'entry.rows.1.label')!.geo.y
-    assert.approximately(second / PT, 66, 0.4)
-    // The dropped rows' labels are never printed.
-    const printed = dropped.sheets[1].frames.map(textOf).join(' ')
-    assert.notInclude(printed, 'Approach')
-    assert.notInclude(printed, 'Evidence')
+    assert.isTrue(parseCanvas(canvas).ok)
   })
 
-  test('without pictures the rows use the whole width; with pictures the figure frame holds them', ({
+  test('a third detail page of an entry is not composed', ({ assert }) => {
+    const entry: EntryInput = {
+      ...SAMPLE.entries[0],
+      page: { ...SAMPLE.entries[0].page, details: [SAMPLE_DETAIL, SAMPLE_DETAIL, SAMPLE_DETAIL] },
+    }
+    assert.deepEqual(kinds(composePortfolio({ ...SAMPLE, entries: [entry] })), [
+      'cover',
+      'brief',
+      'detail',
+      'detail',
+      'sources',
+    ])
+  })
+
+  test('the page plan counts a brief and its details per entry, and the appendix', ({ assert }) => {
+    assert.deepEqual(pagePlan(SAMPLE.entries, SAMPLE.sources), {
+      entries: [{ brief: 1, details: 1 }],
+      appendix: 1,
+    })
+    assert.equal(pageTotal(pagePlan(SAMPLE.entries, SAMPLE.sources)), 4)
+    const none = { ...SAMPLE.entries[0], page: { ...SAMPLE.entries[0].page, details: [] } }
+    assert.deepEqual(pagePlan([none, none], SAMPLE.sources).entries, [
+      { brief: 1, details: 0 },
+      { brief: 1, details: 0 },
+    ])
+    assert.equal(pageTotal(pagePlan([none, none], SAMPLE.sources)), 4)
+    // The plan agrees with the document.
+    assert.lengthOf(
+      composePortfolio({ ...SAMPLE, entries: [none, none] }).sheets,
+      pageTotal(pagePlan([none, none], SAMPLE.sources))
+    )
+  })
+
+  test('the export adds no generic sources sheet to a portfolio: the appendix is its own', async ({
     assert,
   }) => {
-    const wide = withEntry((entry) => ({ ...entry, sampleFigure: false }))
-    assert.approximately(frame(wide, 1, 'entry.rows.1.body')!.geo.w / PT, 493.5, 0.3)
-    assert.isUndefined(frame(wide, 1, 'figure'))
-    const pictured = withEntry((entry) => ({
-      ...entry,
-      sampleFigure: false,
-      images: [0, 1, 2].map((i) => ({
-        imageId: `00000000-0000-4000-8000-00000000000${i}`,
-        alt: `Picture ${i}`,
-      })),
-    }))
-    assert.exists(frame(pictured, 1, 'figure'))
-    const images = pictured.sheets[1].frames.filter((f) => f.kind === 'image')
-    assert.lengthOf(images, 3)
-    for (const image of images) {
-      assert.equal(image.kind === 'image' && image.fit, 'contain')
-      assert.isAtLeast(image.geo.x, frame(pictured, 1, 'figure')!.geo.x)
-    }
-    assert.approximately(frame(pictured, 1, 'entry.rows.1.body')!.geo.w / PT, 260.25, 0.3)
+    const html = await new PortfolioRenderService().html(citedDocument())
+    assert.notInclude(html, '<section class="cv-sources"')
+    assert.equal(html.split('class="cv-sheet').length - 1, 4)
   })
 
-  test('the constraint is bold text, and a row cites one footnote per source document', ({
+  test('the page counter counts every page, the cover included, and ends on the appendix', ({
     assert,
   }) => {
     const canvas = sample()
-    const challenge = frame(canvas, 1, 'entry.rows.3.body') as TextFrame
-    const para = challenge.doc[0] as {
-      content: { type: string; text?: string; marks?: unknown[] }[]
-    }
-    assert.deepEqual(para.content[0].marks, [{ type: 'bold' }])
-    assert.equal(para.content[0].text, 'Incomplete intake led to repeat contact.')
-    assert.equal(challenge.style.strongColor, '#b23a3a')
-    // Solution cites two chunks of one document: one footnote.
-    const solution = frame(canvas, 1, 'entry.rows.5.body') as TextFrame
-    const marks: string[] = []
-    walkNodes(solution.doc, (n) => {
-      if (n.type === 'sourceCitation') marks.push(String(n.attrs?.sourceChunkId))
-    })
-    assert.lengthOf(marks, 1)
+    assert.equal(textOf(frame(canvas, 1, 'brief.page_counter')!), '2 / 4')
+    assert.equal(textOf(frame(canvas, 2, 'detail.page_counter')!), '3 / 4')
+    assert.equal(textOf(frame(canvas, 3, 'sources.page_counter')!), '4 / 4')
   })
 
-  test('footnotes are numbered by document, the way the sample’s superscripts are', ({
+  test('the appendix numbers equal the numbers of the superscripts in the sheets before it', ({
     assert,
   }) => {
-    const numbers = citationNumbers(sample())
-    assert.equal(numbers.size, 4)
-    assert.deepEqual([...numbers.values()], [1, 2, 3, 4])
-    const reps = representatives(SAMPLE.entries, SAMPLE.sources)
-    assert.equal(numbers.get(reps.get('Discovery research summary')!), 1)
-    assert.equal(numbers.get(reps.get('Moderated usability study')!), 3)
+    for (const input of [SAMPLE, { ...SAMPLE, entries: [SAMPLE.entries[0], SAMPLE.entries[0]] }]) {
+      const canvas = composePortfolio(input)
+      const numbers = citationNumbers(canvas.sheets.slice(0, -1))
+      const printed = canvas.sheets
+        .filter((s) => kindOf(s) === 'sources')
+        .flatMap((s) =>
+          s.frames.filter((f) => f.id.endsWith('-number')).map((f) => Number(textOf(f)))
+        )
+      // Every cited document once, in number order, and nothing else.
+      assert.deepEqual(
+        printed,
+        [...new Set(numbers.values())].sort((a, b) => a - b)
+      )
+      // Citing the appendix itself changes no number.
+      assert.deepEqual(citationNumbers(canvas), numbers)
+    }
   })
 
   test('the numbers the composer prints equal the numbers the export gives the superscripts', ({
     assert,
   }) => {
-    const canvas = sample()
+    const canvas = citedDocument()
     const content = new ContentService().normalize(projectionDocument(canvas), { repair: true })
     const { client } = new PublicationProjectionService().project(content)
     const refs: number[] = []
@@ -282,26 +356,96 @@ test.group('portfolio template: composer', () => {
       }
     }
     walk(client.body as never)
-    // 1, 1, 2, 3, 3, 4: the design's superscripts, row by row.
-    assert.deepEqual(refs, [1, 1, 2, 3, 3, 4])
-    const printed = canvas.sheets[2].frames
-      .filter((f) => f.id.endsWith('-number'))
+    // Reading order, sheet by sheet: entry 1 cites 1 and 2; entry 2 cites 1 again, then 3 and 4.
+    assert.deepEqual(refs, [1, 2, 1, 3, 4])
+    const printed = canvas.sheets
+      .at(-1)!
+      .frames.filter((f) => f.id.endsWith('-number'))
       .map((f) => Number(textOf(f)))
     assert.deepEqual(printed, [1, 2, 3, 4])
   })
 
-  test('the sources page lists each cited document with its locator and note', ({ assert }) => {
-    const canvas = sample()
-    const doc = (n: number, part: string) =>
-      textOf(frame(canvas, 2, `sources.references.${n}.${part}`)!)
-    assert.equal(doc(1, 'document'), 'Discovery research summary')
-    assert.equal(doc(1, 'locator'), 'Pages 3–7 · chunks R01–R06')
-    assert.equal(doc(3, 'locator'), 'Pages 4–6 · sessions T01–T05')
+  test('the appendix lists each cited document once, in number order, under its entry', ({
+    assert,
+  }) => {
+    const canvas = citedDocument()
+    const appendix = canvas.sheets.at(-1)!
+    const at = (slot: string) =>
+      textOf(appendix.frames.find((f) => f.id === frameIdFor(appendix.id, slot))!)
+    // Entry 1 cites documents 1 and 2; entry 2 cites 2 again (listed once, under entry 1) and 3, 4.
+    assert.equal(at('sources.groups.1.title'), '01 · First entry')
+    assert.equal(at('sources.groups.2.title'), '02 · Second entry')
+    assert.equal(at('sources.references.1.document'), 'Discovery research summary')
+    assert.equal(at('sources.references.1.locator'), 'Pages 3–7 · chunks R01–R06')
+    assert.equal(at('sources.references.1.note'), 'Cited on pages 2 and 3')
+    assert.equal(at('sources.references.2.document'), 'Service intake prototype')
+    assert.equal(at('sources.references.3.document'), 'Moderated usability study')
+    assert.equal(at('sources.references.3.locator'), 'Pages 4–6 · sessions T01–T05')
+    assert.equal(at('sources.references.4.document'), 'Pilot and accessibility plan')
     assert.equal(
-      doc(2, 'note'),
-      'Guided intake, shared queue and status history in the tested flow.'
+      appendix.frames.filter(
+        (f) => f.id.includes('-sources-references-') && f.id.endsWith('-number')
+      ).length,
+      4
     )
-    assert.equal(textOf(frame(canvas, 2, 'sources.evidence.rows.2.2')!), '3 · pp. 4–6 / T01–T05')
+    // The header is the detail page's: badge, caps eyebrow, heading, lead.
+    assert.equal(at('sources.section_number'), 'S')
+    assert.equal(at('sources.section_label'), 'SOURCES')
+    assert.equal(at('sources.title'), 'Sources and evidence')
+    assert.equal(at('sources.page_counter'), '4 / 4')
+  })
+
+  test('a long appendix continues on more pages with the same header and footer', ({ assert }) => {
+    const infos = new Map(SAMPLE.sources)
+    const count = 40
+    for (let i = 0; i < count; i++)
+      infos.set(`extra-${i}`, { fileName: `Extra document ${i}`, chunkIndex: i, pageNumber: i + 1 })
+    const sheets = [
+      citing(
+        's0',
+        Array.from({ length: count }, (_, i) => `extra-${i}`)
+      ),
+    ]
+    const entries = [{ page: pageCiting(Array.from({ length: count }, (_, i) => `extra-${i}`)) }]
+    const reps = representatives(entries, infos)
+    const groups = sourcesGroups(entries, sheets, infos, reps)
+    assert.lengthOf(groups[0].refs, count)
+    const pages = composeSourcesAppendix(groups, {
+      firstSheet: 1,
+      footer: 'F',
+      firstPage: 2,
+      total: 99,
+    })
+    assert.isAbove(pages.length, 1)
+    assert.equal(pages.length, appendixPageCount(groups))
+    const total = pages.reduce(
+      (n, p) =>
+        n + p.frames.filter((f) => f.id.endsWith('-number') && f.id.includes('references')).length,
+      0
+    )
+    assert.equal(total, count)
+    // Capacity comes from the geometry: nothing runs past the footer, and a page holds more than four rows.
+    const rowsOn = (p: (typeof pages)[number]) =>
+      p.frames.filter((f) => f.id.includes('-references-') && f.id.endsWith('-number')).length
+    assert.isAbove(rowsOn(pages[0]), 4)
+    for (const page of pages) {
+      for (const f of page.frames)
+        if (!f.id.includes('doctitle') && !f.id.includes('pagecounter'))
+          assert.isAtMost((f.geo.y + f.geo.h) / PT, APPENDIX.bottom + 1, f.id)
+      assert.equal(textOf(frame(shell([page]), 0, 'sources.title')!), 'Sources and evidence')
+      assert.exists(frame(shell([page]), 0, 'sources.page_counter'))
+    }
+    assert.include(textOf(frame(shell([pages[1]]), 0, 'sources.groups.1.title')!), '(continued)')
+    assert.deepEqual(
+      pages.map((p) => textOf(frame(shell([p]), 0, 'sources.page_counter')!)),
+      pages.map((_, i) => `${2 + i} / 99`)
+    )
+  })
+
+  test('an appendix with nothing cited is still one sheet', ({ assert }) => {
+    const pages = composeSourcesAppendix([], { firstSheet: 1, footer: 'F', firstPage: 2, total: 2 })
+    assert.lengthOf(pages, 1)
+    assert.equal(appendixPageCount([]), 1)
   })
 
   test('a locator is built from the cited chunks only, with page and chunk ranges', ({
@@ -317,78 +461,5 @@ test.group('portfolio template: composer', () => {
     })
     assert.equal(locatorOf([infos[0]]).locator, 'Page 4 · chunks 4')
     assert.equal(locatorOf([{ fileName: 'b.txt', chunkIndex: 0 }]).locator, 'Chunks 1')
-  })
-
-  test('the evidence table is dropped when the entry has no claims, and the note moves up', ({
-    assert,
-  }) => {
-    const bare = withEntry((entry) => ({ ...entry, page: { ...entry.page, claims: [] } }))
-    assert.isUndefined(frame(bare, 2, 'sources.evidence.title'))
-    assert.isUndefined(frame(bare, 2, 'sources.evidence.rows.1.1'))
-    const note = frame(bare, 2, 'sources.note.title')!
-    const full = frame(sample(), 2, 'sources.note.title')!
-    assert.isBelow(note.geo.y, full.geo.y)
-    // With the table the note sits at the design's y = 672pt.
-    assert.approximately(full.geo.y / PT, 672, 0.3)
-  })
-
-  test('more than four sources continue on another sources page with the same header and footer', ({
-    assert,
-  }) => {
-    const infos = new Map(SAMPLE.sources)
-    const rows = Array.from({ length: 6 }, (_, i) => {
-      infos.set(`extra-${i}`, { fileName: `Extra document ${i}`, chunkIndex: i, pageNumber: i + 1 })
-      return {
-        label: `Row ${i}`,
-        body: 'Something the document says about the work.',
-        chunks: [`extra-${i}`],
-      }
-    })
-    const canvas = composePortfolio({
-      ...SAMPLE,
-      sources: infos,
-      entries: [{ page: { ...SAMPLE.entries[0].page, rows, claims: [] }, sampleFigure: false }],
-    })
-    // cover, entry, sources (4), sources (2)
-    assert.lengthOf(canvas.sheets, 4)
-    assert.deepEqual(
-      pagePlan([{ page: { ...SAMPLE.entries[0].page, rows, claims: [] } }], infos),
-      [3]
-    )
-    assert.include(textOf(frame(canvas, 3, 'sources.title')!), '(continued)')
-    assert.isUndefined(frame(canvas, 3, 'sources.note.title'))
-    assert.equal(textOf(frame(canvas, 3, 'sources.page_counter')!), '4 / 4')
-    assert.equal(textOf(frame(canvas, 3, 'sources.references.1.number')!), '5')
-  })
-
-  test('the page counter counts every page, the cover included', ({ assert }) => {
-    const canvas = sample()
-    assert.equal(textOf(frame(canvas, 1, 'entry.page_counter')!), '2 / 3')
-    assert.equal(textOf(frame(canvas, 2, 'sources.page_counter')!), '3 / 3')
-  })
-
-  test('two entries number footnotes across the whole portfolio, and every id stays unique', ({
-    assert,
-  }) => {
-    const second: EntryInput = {
-      ...SAMPLE.entries[0],
-      page: {
-        ...SAMPLE.entries[0].page,
-        title: 'Entry 02',
-        rows: SAMPLE.entries[0].page.rows.map((r) => ({
-          ...r,
-          chunks: r.chunks.length ? ['sample-t01'] : [],
-        })),
-      },
-    }
-    const canvas = composePortfolio({ ...SAMPLE, entries: [SAMPLE.entries[0], second] })
-    assert.lengthOf(canvas.sheets, 5)
-    assert.isTrue(parseCanvas(canvas).ok)
-    // The second entry cites only the usability study, which is footnote 3 across the portfolio.
-    const printed = canvas.sheets[4].frames
-      .filter((f) => f.id.endsWith('-number'))
-      .map((f) => textOf(f))
-    assert.deepEqual(printed, ['3'])
-    assert.equal(textOf(frame(canvas, 3, 'entry.section_number')!), '02')
   })
 })

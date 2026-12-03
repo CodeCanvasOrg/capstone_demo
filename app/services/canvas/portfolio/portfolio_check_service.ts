@@ -126,11 +126,14 @@ export default class PortfolioCheckService {
     const html = await new PortfolioRenderService().html(canvas)
     const measured = await this.measure(canvas, html)
     const tokens = await this.tokens()
-    const sheetOf: Record<string, string> = { cover: 's0', entry: 's1', sources: 's2' }
+    // TODO: tokens.json describes the old cover/entry/sources pages. The sample is now cover, brief,
+    // detail, sources, so only the cover (unchanged) has a design to be checked against.
+    const sheetOf: Record<string, string> = { cover: 's0' }
     const drift: Drift[] = []
     let checked = 0
     for (const design of tokens.pages) {
       const sheetId = sheetOf[design.name]
+      if (!sheetId) continue
       for (const slot of design.slots) {
         const row = /^entry\.rows\.(\d+)\.citation$/.exec(slot.name)
         const frameId = row
@@ -253,7 +256,9 @@ export default class PortfolioCheckService {
   /** Every sample page against `preview/pw-N.png`. */
   async visual(): Promise<VisualResult[]> {
     const pages = await new PortfolioRenderService().pages(sampleCanvas(), PREVIEW_DPI)
-    const names = ['cover', 'entry', 'sources']
+    // TODO: the design's reference previews (pw-N.png) only cover the old cover/entry/sources pages;
+    // the brief, detail and sources appendix have no reference image yet, so only the cover is compared.
+    const names = ['cover']
     const out: VisualResult[] = []
     for (const [i, name] of names.entries()) {
       const reference = await readFile(`${this.root()}/preview/pw-${i + 1}.png`)

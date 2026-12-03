@@ -147,7 +147,9 @@ export default class CanvasGenerationService {
       throw conflict('The pages were rearranged after they were generated. Generate them again.')
     const row = rows.find((r) => r.pageIndex === index)
     if (!row) throw missingResource()
-    if (row.designId !== 'cover' && row.designId !== 'entry')
+    if (row.designId === 'entry' || rows.some((r) => r.designId === 'entry'))
+      throw conflict('These pages use an older layout. Generate them again.')
+    if (!['cover', 'brief', 'detail'].includes(row.designId))
       throw conflict('The application writes this page; there is nothing to regenerate.')
     return { doc, run, canvas, rows, row }
   }
@@ -220,7 +222,9 @@ export default class CanvasGenerationService {
         const pictures = page.imageIds
           .map((id) => images.get(id))
           .filter((image): image is DocumentImage => !!image?.width && !!image.height)
-        const cells = figureCells(pictures.length)
+        // The brief's picture is one card (about 190 x 150 pt); older entries had a grid of cells.
+        const cells =
+          page.designId === 'brief' ? [{ w: 190, h: 150 }] : figureCells(pictures.length)
         return {
           index: page.pageIndex,
           design: page.designId,
@@ -233,7 +237,7 @@ export default class CanvasGenerationService {
             text.split(PLACEHOLDER).length - 1 + text.split(FIGURE_PLACEHOLDER).length - 1,
           // The lowest print resolution of the page's pictures, when there are any.
           dpi:
-            page.designId === 'entry' && pictures.length
+            (page.designId === 'brief' || page.designId === 'entry') && pictures.length
               ? Math.min(
                   ...pictures.map((p, i) =>
                     printDpi(

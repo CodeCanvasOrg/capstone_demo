@@ -79,37 +79,14 @@ export function stepLabel(run: Run, key: (typeof STEPS)[number]['key']) {
   const step = STEPS.find((s) => s.key === key)!
   if (run.templateSet === 'ai_design') return AI_STEP_LABELS[key]
   if (key !== 'writing') return step.label
-  const entries = run.pages.filter((p) => p.design === 'entry')
+  const entries = run.pages.filter((p) => p.design === 'brief' || p.design === 'entry')
   const done = entries.filter((p) => p.status !== 'pending').length
   return entries.length && run.status === 'writing'
     ? `Writing entry ${Math.min(done + 1, entries.length)} of ${entries.length}`
     : step.label
 }
 
-/**
- * What a page is called in the strip: the cover, Entry 2, and the Sources of that entry.
- * Entries are counted in page order, so a sources page takes the number of the entry before it.
- */
-export function pageLabel(pages: readonly Pick<RunPage, 'design'>[], index: number) {
-  const design = pages[index]?.design
-  if (design === 'cover') return 'Cover'
-  if (design === 'ai_page') return `Page ${index + 1}`
-  if (design === 'sources' && pages.some((p) => p.design === 'ai_page'))
-    return `Sources${pages.slice(0, index).some((p) => p.design === 'sources') ? ` (${pages.slice(0, index + 1).filter((p) => p.design === 'sources').length})` : ''}`
-  if (design !== 'entry' && design !== 'sources') return (design ?? '').replaceAll('_', ' ')
-  const entry = pages.slice(0, index + 1).filter((p) => p.design === 'entry').length
-  const part =
-    design === 'sources'
-      ? pages
-          .slice(0, index)
-          .filter(
-            (p, i) =>
-              p.design === 'sources' &&
-              pages.slice(0, i).filter((q) => q.design === 'entry').length === entry
-          ).length
-      : 0
-  return design === 'entry' ? `Entry ${entry}` : `Sources ${entry}${part ? ` (${part + 1})` : ''}`
-}
+export { pageLabel } from '../../../shared/canvas/page_labels.ts'
 
 /** Index of the run's current step, or -1 before it starts. */
 export const stepIndex = (run: Run) =>
@@ -127,7 +104,7 @@ export type Quality = { level: 'ok' | 'warn' | 'bad'; reasons: string[] }
  * pages (which the application writes) have no quality to show.
  */
 export function quality(page: RunPage): Quality | null {
-  if (page.design !== 'entry') return null
+  if (page.design !== 'brief' && page.design !== 'entry') return null
   const reasons: string[] = []
   let level: Quality['level'] = 'ok'
   if (page.placeholders > 0) {
