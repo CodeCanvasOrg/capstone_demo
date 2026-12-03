@@ -166,7 +166,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
   rows: [
     {
       label: 'Context',
-      body: 'A customs brokerage handled invoices, packing lists and identity documents by hand. Follow-up was difficult to track.',
+      body: 'A customs brokerage handled invoices, packing lists and identity documents by hand. Follow-up on missing papers was difficult to track.',
       chunks: ['sample-r01'],
     },
     {
