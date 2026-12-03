@@ -159,6 +159,7 @@ export const CANVAS_BASE_CSS = `
 .cv-frame a{color:inherit}
 .cv-frame strong{color:var(--cv-strong,inherit);font-weight:var(--cv-strong-weight,bolder)}
 .cv-frame sup.ref{color:var(--cv-cite,inherit);font-size:var(--cv-cite-size,.65em);line-height:0;vertical-align:super;font-weight:600;margin-left:var(--cv-cite-gap,1px)}
+.cv-frame sup.ref+sup.ref::before{content:","}
 .cv-frame img{max-width:100%;height:auto;display:block}
 .cv-figure .cv-figure-label{display:block;margin-top:.25em;font-size:9.5pt;font-weight:400;line-height:1.35}
 .cv-image img{width:100%;height:100%;display:block}

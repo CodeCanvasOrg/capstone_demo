@@ -95,7 +95,7 @@ Several items touch the same file in different functions (noted per item); the h
   - Fix: `const floor = page.design === 'brief' ? 0.35 : 0.7` and warn when `page.fill < floor`. Update the doc comment.
   - Verify: `npm run typecheck && npm run lint && node ace test functional --files tests/functional/canvas_generation_ui.spec.ts`
 
-- [ ] **E14 — Two citations on one text print as one number ("1" "2" reads as 12)** (severity: low)
+- [x] **E14 — Two citations on one text print as one number ("1" "2" reads as 12)** (severity: low)
   - Files: `shared/canvas/css.ts:161`
   - Problem: Fields citing two documents emit two `sup.ref` nodes separated only by a 1 px margin; the worst-case render shows `in.12`, `tempor.34`, `ut.910` (documents 9 and 10). Pre-existing in the style, but the brief cites per field far more often than the old rows.
   - Fix: Add after line 161 in `CANVAS_BASE_CSS`: `.cv-frame sup.ref+sup.ref::before{content:","}` (the canvas renderer and the editor both include `CANVAS_BASE_CSS`).
