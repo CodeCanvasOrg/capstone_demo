@@ -27,3 +27,9 @@ export function detailOverBudget(page: DetailPage): BudgetIssue[] {
 export function detailSlotBudgets(): SlotBudget[] {
   return []
 }
+
+// TODO(phase 2, detail-layout): stub with the final signature; the layout agent implements the cut.
+export const fitDetail = (page: DetailPage): { page: DetailPage; cut: string[] } => ({
+  page,
+  cut: [],
+})

@@ -9,7 +9,15 @@ import { wordCount } from '../../../../shared/canvas/fit.ts'
 import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
 import type { PlanEntry, PortfolioPlan } from '../../../../shared/canvas/portfolio/content.ts'
 import { anchor } from '../generation/page_queries.ts'
-import { entryCount, plannerSystem, sourcesText } from './portfolio_prompts.ts'
+import {
+  DETAIL_PAGE_MIN_WORDS,
+  detailPageLimit,
+  entryCount,
+  plannerSystem,
+  sourcesText,
+} from './portfolio_prompts.ts'
+
+export { DETAIL_PAGE_MIN_WORDS, detailPageLimit }
 
 export type PlannerInput = {
   context: WorkspaceAccessContext
@@ -44,6 +52,15 @@ export const entryLimit = (chunks: SourceChunk[]) =>
     1,
     Math.floor(wordCount(chunks.map((c) => c.content).join(' ')) / SOURCE_WORDS_PER_ENTRY)
   )
+
+/**
+ * The plan's detail pages clamped by source volume: an entry gets at most what its share of the
+ * retrieved words supports (see DETAIL_PAGE_MIN_WORDS), however many the model asked for.
+ */
+export function boundDetailPages(entries: PlanEntry[], words: number): PlanEntry[] {
+  const limit = detailPageLimit(entries.length ? words / entries.length : 0)
+  return entries.map((e) => ({ ...e, detailPages: Math.min(e.detailPages ?? 0, limit) }))
+}
 
 /**
  * Stage 1. A model call plans the entries from the brief and a broad look at the sources. The
@@ -117,6 +134,10 @@ export default class PortfolioPlanner {
       plan = again
     }
     const repaired = this.repair(plan, options, bound)
+    repaired.entries = boundDetailPages(
+      repaired.entries,
+      wordCount(chunks.map((c) => c.content).join(' '))
+    )
     return {
       title: repaired.title,
       eyebrow: repaired.eyebrow,

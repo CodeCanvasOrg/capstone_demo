@@ -114,7 +114,14 @@ export type LegacyEntryPage = Omit<
 
 /** One of the four evidence tags; models say "target" or "reported", the stored kind is one of the four. */
 export const evidenceTagSchema = z.preprocess(
-  (v) => (typeof v === 'string' ? evidenceKind(v) : v),
+  // `evidenceKind` falls back to `measured`; on a brief an unrecognised word must not claim more
+  // than the sources show, so it becomes the cautious `estimated`.
+  (v) =>
+    typeof v === 'string'
+      ? evidenceKind(v) === 'measured' && !/^(measured|measurement|actual)$/i.test(v.trim())
+        ? 'estimated'
+        : evidenceKind(v)
+      : v,
   z.enum(EVIDENCE_KINDS)
 )
 

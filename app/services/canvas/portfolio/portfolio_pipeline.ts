@@ -10,7 +10,7 @@ import RetrievalService, { type ImageEvidence } from '#services/documents/retrie
 import type { SourceChunk } from '#services/documents/chunk_metadata_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
 import { DEPTH_TOKENS } from '../../../../shared/canvas/options.ts'
-import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
+import { entryCitedChunks, portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { parseCanvas } from '../../../../shared/canvas/model.ts'
 import {
   composePortfolio,
@@ -21,8 +21,7 @@ import {
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
-  citedChunks,
-  entryFill,
+  type LegacyEntryPage,
   type CoverPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
@@ -284,10 +283,13 @@ export default class PortfolioPipeline {
     const sources = new Map<string, SourceInfo>()
     for (const [id, chunk] of known) sources.set(id, sourceInfo(chunk))
     const inputs: EntryInput[] = entries.map((_, i) => ({
-      page: written.get(i)!.page,
+      // TODO(assembly-sources): EntryInput takes EntryPage once composePortfolio is rewritten; drop this cast.
+      page: written.get(i)!.page as unknown as LegacyEntryPage,
       images: placed.get(i) ?? [],
     }))
-    const cited = new Set(inputs.flatMap((e) => citedChunks(e.page)))
+    const cited = new Set(
+      inputs.flatMap((e) => entryCitedChunks(written.get(inputs.indexOf(e))!.page))
+    )
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
       .size
     const portfolio: PortfolioInput = {
@@ -399,13 +401,13 @@ export default class PortfolioPipeline {
         purpose: entry.purpose,
         queries: entryQueries([entry], '', '')[0].queries,
         chunkIds: evidence.get(i)?.chunks.map((c) => c.id) ?? [],
-        citedChunkIds: citedChunks(inputs[i].page),
+        citedChunkIds: entryCitedChunks(w.page),
         imageIds: (placed.get(i) ?? []).map((p) => p.imageId),
         content: inputs[i].page,
         wordCount: null,
-        fillRatio: entryFill(inputs[i].page),
+        fillRatio: null, // TODO(assembly-sources): a brief has no row fill; entryFill reads the old rows.
         attempts: w.attempts,
-        notes: [...new Set([...rows.get(i)!.notes!, ...inputs[i].page.reviewer_notes])],
+        notes: [...new Set([...rows.get(i)!.notes!, ...w.page.reviewer_notes])],
       })
       void choices
       for (let part = 1; part < plan[i]; part++)
@@ -415,7 +417,7 @@ export default class PortfolioPipeline {
           purpose: `Sources of entry ${i + 1}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: citedChunks(inputs[i].page),
+          citedChunkIds: entryCitedChunks(w.page),
           imageIds: [],
           content: null,
           wordCount: null,

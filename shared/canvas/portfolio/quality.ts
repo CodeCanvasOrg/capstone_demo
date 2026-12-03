@@ -2,6 +2,7 @@ import { densityReport, type DensityReport, type ImageSize, type PageMetrics } f
 import { fitOf } from '../fit.ts'
 import { walkNodes, type CanvasDocument, type Sheet, type TextFrame } from '../model.ts'
 import { lineCount } from './measure.ts'
+import type { BriefPage, DetailPage, EntryPage } from './content.ts'
 import { ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
 
 /**
@@ -101,4 +102,203 @@ export function portfolioProblems(
   if (page.citations < thresholds.minCitations)
     add('citations', `${page.citations} citations, under ${thresholds.minCitations}`)
   return found
+}
+
+// ------------------------------------------------------------ brief and detail copy
+
+/**
+ * Talk about the evidence itself, which is never client copy: "the source", "the case study does
+ * not", a chunk, a bracket (an id or a footnote number), "not stated", "no information".
+ */
+export const SOURCE_TALK =
+  /\b(?:the\s+sources?|(?:source|document)s?\s+(?:state|say|show|mention|provide|contain)s?|case\s+study\s+(?:does|do|doesn't|did)|chunks?|not\s+stated|no\s+information)\b|\[/i
+
+export type CopyProblem = {
+  code:
+    | 'source_talk'
+    | 'result_no_figure'
+    | 'result_unsupported'
+    | 'result_uncited'
+    | 'uncited'
+    | 'duplicate_step'
+    | 'duplicate_capability'
+  field: string
+  detail?: string
+}
+
+const figures = (value: string) =>
+  (value.match(/\d[\d.,]*/g) ?? []).map((n) => n.replace(/[.,]+$/, '').replaceAll(',', ''))
+
+/** Every client-facing string of a brief, with the field it prints in. */
+export function briefCopy(page: BriefPage): [field: string, value: string][] {
+  const out: [string, string | undefined][] = [
+    ['headline', page.headline],
+    ['subhead', page.subhead],
+    ['challenge', page.challenge.text],
+    ['solution', page.solution.text],
+    ['roadmap', page.roadmap],
+    ['cta.text', page.cta?.text],
+    ['cta.button', page.cta?.button],
+    ...page.results.flatMap((r, i): [string, string][] => [
+      [`results[${i}].value`, r.value],
+      [`results[${i}].label`, r.label],
+    ]),
+    ...page.steps.flatMap((s, i): [string, string][] => [
+      [`steps[${i}].title`, s.title],
+      [`steps[${i}].body`, s.body],
+    ]),
+    ...page.capabilities.flatMap((c, i): [string, string][] => [
+      [`capabilities[${i}].title`, c.title],
+      [`capabilities[${i}].body`, c.body],
+    ]),
+    ...page.footnotes.map((f, i): [string, string] => [`footnotes[${i}]`, f.text]),
+  ]
+  return out.filter((e): e is [string, string] => Boolean(e[1]))
+}
+
+export function detailCopy(page: DetailPage): [field: string, value: string][] {
+  const out: [string, string | undefined][] = [
+    ['eyebrow', page.eyebrow],
+    ['heading', page.heading],
+    ['lead', page.lead],
+    ['cardsTitle', page.cardsTitle],
+    ['callout.title', page.callout?.title],
+    ['callout.body', page.callout?.body],
+    ...(page.table?.columns ?? []).map((c, i): [string, string] => [`table.columns[${i}]`, c]),
+    ...(page.table?.rows ?? []).flatMap((r, i) =>
+      r.cells.map((c, j): [string, string] => [`table.rows[${i}].cells[${j}]`, c])
+    ),
+    ...(page.cards ?? []).flatMap((c, i): [string, string][] => [
+      [`cards[${i}].title`, c.title],
+      [`cards[${i}].body`, c.body],
+    ]),
+  ]
+  return out.filter((e): e is [string, string] => Boolean(e[1]))
+}
+
+const norm = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+
+/**
+ * What the model must fix on a retry. Source talk is always checked. Citation checks apply when
+ * there are sources: a result needs a figure that one of its cited chunks contains, and
+ * the challenge and the solution cite at least one chunk. Step titles must differ.
+ */
+export function validateBrief(
+  page: BriefPage,
+  evidence: ReadonlyMap<string, string>
+): CopyProblem[] {
+  const found: CopyProblem[] = []
+  for (const [field, value] of briefCopy(page))
+    if (SOURCE_TALK.test(value))
+      found.push({ code: 'source_talk', field, detail: value.slice(0, 60) })
+  const seen = new Set<string>()
+  page.steps.forEach((step, i) => {
+    const key = norm(step.title)
+    if (seen.has(key))
+      found.push({ code: 'duplicate_step', field: `steps[${i}].title`, detail: step.title })
+    seen.add(key)
+  })
+  const caps = new Set<string>()
+  page.capabilities.forEach((cap, i) => {
+    const key = norm(cap.title)
+    if (caps.has(key))
+      found.push({
+        code: 'duplicate_capability',
+        field: `capabilities[${i}].title`,
+        detail: cap.title,
+      })
+    caps.add(key)
+  })
+  if (!evidence.size) return found
+  page.results.forEach((result, i) => {
+    const field = `results[${i}]`
+    const wanted = figures(result.value)
+    if (!wanted.length)
+      return void found.push({ code: 'result_no_figure', field, detail: result.value })
+    if (!result.chunks.length) return void found.push({ code: 'result_uncited', field })
+    const have = new Set(figures(result.chunks.map((id) => evidence.get(id) ?? '').join('\n')))
+    const missing = wanted.filter((n) => !have.has(n))
+    if (missing.length)
+      found.push({ code: 'result_unsupported', field, detail: missing.join(', ') })
+  })
+  if (!page.challenge.chunks.length) found.push({ code: 'uncited', field: 'challenge' })
+  if (!page.solution.chunks.length) found.push({ code: 'uncited', field: 'solution' })
+  return found
+}
+
+/** Source talk and uncited rows or cards on a detail page. */
+export function validateDetail(
+  page: DetailPage,
+  evidence: ReadonlyMap<string, string>
+): CopyProblem[] {
+  const found: CopyProblem[] = []
+  for (const [field, value] of detailCopy(page))
+    if (SOURCE_TALK.test(value))
+      found.push({ code: 'source_talk', field, detail: value.slice(0, 60) })
+  if (!evidence.size) return found
+  page.table?.rows.forEach((r, i) => {
+    if (!r.chunks.length) found.push({ code: 'uncited', field: `table.rows[${i}]` })
+  })
+  page.cards?.forEach((c, i) => {
+    if (!c.chunks.length) found.push({ code: 'uncited', field: `cards[${i}]` })
+  })
+  return found
+}
+
+/** Chunk ids a brief cites, in reading order without repeats. */
+export function briefCitedChunks(page: BriefPage): string[] {
+  const ids = [
+    ...page.results.flatMap((r) => r.chunks),
+    ...page.challenge.chunks,
+    ...page.solution.chunks,
+    ...page.steps.flatMap((s) => s.chunks),
+    ...page.capabilities.flatMap((c) => c.chunks),
+  ]
+  return [...new Set(ids)]
+}
+
+export const detailCitedChunks = (page: DetailPage): string[] => [
+  ...new Set([
+    ...(page.table?.rows.flatMap((r) => r.chunks) ?? []),
+    ...(page.cards?.flatMap((c) => c.chunks) ?? []),
+  ]),
+]
+
+/** Every chunk an entry (brief and details) cites. */
+export const entryCitedChunks = (page: EntryPage): string[] => [
+  ...new Set([...briefCitedChunks(page), ...page.details.flatMap(detailCitedChunks)]),
+]
+
+/** Drops chunk ids the application never supplied: the model chooses among ids, never creates one. */
+export function sanitizeBrief(page: BriefPage, allowed: ReadonlySet<string>) {
+  let dropped = false
+  const keep = (chunks: string[]) =>
+    chunks.filter((id) => allowed.has(id) || ((dropped = true), false))
+  const next: BriefPage = {
+    ...page,
+    results: page.results.map((r) => ({ ...r, chunks: keep(r.chunks) })),
+    challenge: { ...page.challenge, chunks: keep(page.challenge.chunks) },
+    solution: { ...page.solution, chunks: keep(page.solution.chunks) },
+    steps: page.steps.map((s) => ({ ...s, chunks: keep(s.chunks) })),
+    capabilities: page.capabilities.map((c) => ({ ...c, chunks: keep(c.chunks) })),
+  }
+  return { page: next, dropped }
+}
+
+export function sanitizeDetail(page: DetailPage, allowed: ReadonlySet<string>) {
+  let dropped = false
+  const keep = (chunks: string[]) =>
+    chunks.filter((id) => allowed.has(id) || ((dropped = true), false))
+  const next: DetailPage = {
+    ...page,
+    table: page.table
+      ? { ...page.table, rows: page.table.rows.map((r) => ({ ...r, chunks: keep(r.chunks) })) }
+      : undefined,
+    cards: page.cards?.map((c) => ({ ...c, chunks: keep(c.chunks) })),
+  }
+  return { page: next, dropped }
 }
