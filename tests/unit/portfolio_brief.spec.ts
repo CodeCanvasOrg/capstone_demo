@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import { parseCanvas, LIMITS, type Frame, type Sheet } from '../../shared/canvas/model.ts'
 import {
   BRIEF_GAP_CAP,
+  HERO_CAP,
   briefFill,
   briefOverBudget,
   briefShortFields,
@@ -9,6 +10,7 @@ import {
   briefSlotBudgets,
   composeBrief,
   fitBrief,
+  natural,
   withoutResults,
   type SheetContext,
 } from '../../shared/canvas/portfolio/compose_brief.ts'
@@ -354,16 +356,22 @@ test.group('portfolio brief fill', () => {
     for (const f of briefShortFields(input.page, true)) assert.isBelow(f.lines, f.max + 1)
   })
 
-  test('a thin brief spreads its space: capped gaps, ends at the footnote rule', ({ assert }) => {
-    const sheet = compose(thin())
+  test('a thin brief spreads its space: hero capped, equal gaps, ends at the footnote rule', ({
+    assert,
+  }) => {
+    const input = thin()
+    const sheet = compose(input)
+    const plain = { frames: natural(input, ctx).built.b.frames } as Sheet
+    const heroOf = (s: Sheet) => s.frames.find((f) => f.id === frameIdFor('s1', 'hero'))!
+    assert.isAtMost(heroOf(sheet).geo.h / PT, heroOf(plain).geo.h / PT + HERO_CAP + 0.5)
+    // Each gap grows by the same amount: compare it with the same gap in the natural layout.
     const g = gaps(sheet)
-    g.forEach((v, i) => {
-      assert.isAtMost(v, naturalGaps[i] + BRIEF_GAP_CAP + 0.5)
-      assert.isAtLeast(v, naturalGaps[i] - 0.5)
-    })
+    const extra = g.map((v, i) => v - gaps(plain)[i])
+    extra.forEach((e) => assert.approximately(e, extra[0], 0.5))
+    assert.isAtLeast(extra[0], -0.5)
     const last = bands(sheet).cta!
     assert.isAtMost(last.bottom, BRIEF.limit + 0.5)
-    assert.isAtLeast(last.bottom, BRIEF.foot.ruleY - BRIEF_GAP_CAP)
+    assert.isAtLeast(last.bottom, BRIEF.limit - 0.5)
   })
 
   test('a brief with no capabilities or roadmap still ends near the footnotes', ({ assert }) => {
