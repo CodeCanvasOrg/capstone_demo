@@ -328,3 +328,75 @@ export function thumbnailsSvg() {
 
 /** Millimetres per point, for sizing figure cells against picture pixels. */
 export const ENTRY_FIGURE = { mmPerPt: 25.4 / 72 } as const
+
+// ------------------------------------------------------------------- brief page
+
+/**
+ * The brief page (design id `brief`, the 6/11 mockup): navy hero, gold stat band, two columns,
+ * step flow, capability cards, roadmap strip, CTA bar and footnotes. Points; bands stack from the
+ * top with these gaps and a dropped band closes up.
+ */
+export const BRIEF = {
+  hero: { height: 290, bottomPad: 30, eyebrowY: 50, headlineY: 68, headlineLines: 2, gap: 12 },
+  subhead: { lines: 3, wWithCard: 296, gap: 14 },
+  card: { w: 190, h: 142, radius: 6, pad: 8, labelStrip: 12 },
+  band: {
+    height: 106,
+    padTop: 20,
+    valueGap: 3,
+    labelLines: 2,
+    gap: 20,
+    pill: { h: 15, pad: 8, gap: 6 },
+  },
+  cols: { gap: 28, labelGap: 5, bodyLines: 5, gapAbove: 18 },
+  steps: { gapAbove: 18, rule: 2, ruleGap: 9, gap: 18, titleLines: 1, bodyLines: 3 },
+  caps: { gapAbove: 14, gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 3 },
+  roadmap: { gapAbove: 10, h: 24, radius: 5, padX: 10, labelW: 56, border: 0.75 },
+  cta: {
+    gapAbove: 10,
+    h: 36,
+    radius: 5,
+    padX: 14,
+    buttonH: 20,
+    buttonPadX: 12,
+    buttonMaxW: 168,
+    gap: 12,
+  },
+  foot: { ruleY: 770, textY: 776, lines: 2 },
+  /** The last y the stack may reach before the footnote rule; beyond it bands are dropped. */
+  limit: 762,
+} as const
+
+/** Text roles of the brief page. Kept beside the geometry so the shared TYPE table stays as is. */
+export const BRIEF_TYPE = {
+  headline: { size: 31, line: 33, weight: 700, tracking: -0.95, color: 'white', display: true },
+  subhead: { size: 10, line: 15, weight: 400, color: 'light' },
+  value: { size: 28, line: 32, weight: 700, tracking: -0.7, color: 'navy', display: true },
+  label: { size: 9.5, line: 13, weight: 600, color: 'navy' },
+  tag: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'navy', caps: true },
+  section: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'goldDark', caps: true },
+  body: { size: 9.2, line: 13.2, weight: 400, color: 'navy' },
+  stepNumber: { size: 15, line: 18, weight: 700, color: 'gold', display: true },
+  stepTitle: { size: 10, line: 14, weight: 700, color: 'navy' },
+  small: { size: 8.3, line: 11.6, weight: 400, color: 'inkSecondary' },
+  cardTitle: { size: 9.5, line: 13, weight: 700, color: 'navy' },
+  ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
+  ctaButton: { size: 8.8, line: 12, weight: 700, color: 'navy' },
+  footnote: { size: 7, line: 10, weight: 400, color: 'muted' },
+} as const satisfies Record<string, TypeSpec>
+export type BriefRole = keyof typeof BRIEF_TYPE
+
+/** A brief role as a canvas frame style, the way `style` does it for the shared roles. */
+export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = BRIEF_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
