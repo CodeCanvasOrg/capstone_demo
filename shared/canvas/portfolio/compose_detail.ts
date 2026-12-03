@@ -620,9 +620,3 @@ export function fitDetail(page: DetailPage): { page: DetailPage; cut: string[] }
     }
   return { page: next, cut }
 }
-
-// TODO(phase 2, detail-layout): stub with the final signature; the layout agent implements the cut.
-export const fitDetail = (page: DetailPage): { page: DetailPage; cut: string[] } => ({
-  page,
-  cut: [],
-})
