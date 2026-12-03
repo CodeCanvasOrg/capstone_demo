@@ -393,6 +393,9 @@ export function sanitizeEntry(page: ContinuationPage, allowed: ReadonlySet<strin
   return { page: next, dropped }
 }
 
+/** Printed rows a continuation page needs to fill its page (see ENTRY.rowSpreadMax). */
+export const CONTINUATION_MIN_ROWS = 6
+
 export type EntryProblem = {
   code: 'uncited' | 'too_few_rows' | 'unsupported_number'
   field: string
@@ -412,8 +415,12 @@ export function validateEntry(
 ): EntryProblem[] {
   const found: EntryProblem[] = []
   const rows = printedRows(page.rows)
-  if (rows.length < ENTRY.minRows)
-    found.push({ code: 'too_few_rows', field: 'rows', detail: `need at least ${ENTRY.minRows}` })
+  if (rows.length < CONTINUATION_MIN_ROWS)
+    found.push({
+      code: 'too_few_rows',
+      field: 'rows',
+      detail: `need at least ${CONTINUATION_MIN_ROWS}`,
+    })
   if (!evidence.size) return found
   rows.forEach((row, i) => {
     if (!row.chunks.length) return void found.push({ code: 'uncited', field: `rows[${i}]` })

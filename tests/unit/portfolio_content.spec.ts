@@ -258,7 +258,7 @@ test.group('portfolio content: continuation page', () => {
     assert.isFalse(sanitizeEntry(page(), new Set(evidence.keys())).dropped)
   })
 
-  test('validation asks for sources, supported figures and at least three rows', ({ assert }) => {
+  test('validation asks for sources, supported figures and at least six rows', ({ assert }) => {
     const p = page()
     p.rows[0].body = 'It took 7 days.'
     p.rows[1].chunks = []
@@ -267,7 +267,7 @@ test.group('portfolio content: continuation page', () => {
       // The sample's Approach row (3) cites nothing, too.
       ['unsupported_number:rows[0]', 'uncited:rows[1]', 'uncited:rows[2]']
     )
-    p.rows = p.rows.slice(0, 2)
+    p.rows = p.rows.slice(0, 5)
     assert.include(
       validateEntry(p, evidence).map((x) => x.code),
       'too_few_rows'

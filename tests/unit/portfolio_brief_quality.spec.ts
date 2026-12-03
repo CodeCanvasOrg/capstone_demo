@@ -211,11 +211,12 @@ test.group('expand trigger and continuation keep rule', () => {
     assert.isFalse(needsExpand(1))
   })
 
-  test('a continuation page needs 4 printed rows filling 75% of their lines', ({ assert }) => {
-    assert.equal(CONTINUATION_MIN_ROWS, 4)
+  test('a continuation page needs 6 printed rows filling 75% of their lines', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_ROWS, 6)
     assert.equal(CONTINUATION_MIN_FILL, 0.75)
     assert.isTrue(keepContinuation(rowsOf(6, long)))
-    // Too few rows, however long.
+    // Too few rows, however long: five rows cannot fill the page.
+    assert.isFalse(keepContinuation(rowsOf(5, long)))
     assert.isFalse(keepContinuation(rowsOf(3, long)))
     // Enough rows, but short ones leave the page sparse.
     assert.isFalse(keepContinuation(rowsOf(6, 'Short.')))
