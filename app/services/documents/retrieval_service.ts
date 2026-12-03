@@ -182,8 +182,8 @@ export default class RetrievalService {
   ) {
     const result = await db.rawQuery<{ rows: (EvidenceRow & { score: number })[] }>(
       `WITH eligible AS (${eligible.sql}),
-      dense AS (SELECT e.id,row_number() OVER(ORDER BY ce.embedding::vector(${width}) <=> ?::vector(${width})) AS rank FROM eligible e JOIN chunk_embeddings ce ON ce.chunk_id=e.id AND ce.workspace_id=? WHERE ce.model=? AND ce.version=? AND ce.dimensions=? ORDER BY ce.embedding::vector(${width}) <=> ?::vector(${width}) LIMIT 40),
-      lexical AS (SELECT e.id,row_number() OVER(ORDER BY ts_rank_cd(e.content_tsv,plainto_tsquery('english',?)) DESC) AS rank FROM eligible e WHERE e.content_tsv @@ plainto_tsquery('english',?) ORDER BY ts_rank_cd(e.content_tsv,plainto_tsquery('english',?)) DESC LIMIT 40),
+      dense AS (SELECT e.id,row_number() OVER(ORDER BY ce.embedding::vector(${width}) <=> ?::vector(${width}),e.id) AS rank FROM eligible e JOIN chunk_embeddings ce ON ce.chunk_id=e.id AND ce.workspace_id=? WHERE ce.model=? AND ce.version=? AND ce.dimensions=? ORDER BY ce.embedding::vector(${width}) <=> ?::vector(${width}),e.id LIMIT 40),
+      lexical AS (SELECT e.id,row_number() OVER(ORDER BY ts_rank_cd(e.content_tsv,plainto_tsquery('english',?)) DESC,e.id) AS rank FROM eligible e WHERE e.content_tsv @@ plainto_tsquery('english',?) ORDER BY ts_rank_cd(e.content_tsv,plainto_tsquery('english',?)) DESC,e.id LIMIT 40),
       scores AS (SELECT id,SUM(1.0/(60+rank)) AS score FROM (SELECT * FROM dense UNION ALL SELECT * FROM lexical) candidates GROUP BY id)
       SELECT e.*,s.score FROM scores s JOIN eligible e ON e.id=s.id ORDER BY s.score DESC,e.id LIMIT ?`,
       [
