@@ -181,6 +181,26 @@ export function cleanBrief(page: BriefPage, brand?: string): BriefPage {
 export const sourceWords = (chunks: readonly SourceChunk[]) =>
   wordCount(chunks.map((c) => c.content).join(' '))
 
+/**
+ * Whether an expand call can find anything new: the entry's extra chunks, or sources holding at
+ * least twice the words the brief already prints.
+ */
+export function hasMoreMaterial(
+  page: BriefPage,
+  chunks: readonly SourceChunk[],
+  extra: readonly SourceChunk[]
+): boolean {
+  const printed = [
+    page.challenge.text,
+    page.solution.text,
+    ...page.steps.map((s) => s.body),
+    ...page.capabilities.map((c) => c.body),
+    ...page.results.map((r) => r.label),
+    page.roadmap ?? '',
+  ].join(' ')
+  return extra.length > 0 || sourceWords(chunks) >= 2 * wordCount(printed)
+}
+
 const problemNote = (problem: CopyProblem) => {
   switch (problem.code) {
     case 'source_talk':
@@ -349,6 +369,9 @@ export default class PortfolioWriter {
     const fill = briefFill(first.page, HAS_IMAGE)
     const short = briefShortFields(first.page, HAS_IMAGE)
     if (!needsExpand(fill) || !short.length) return { first, supplied: chunks }
+    // Over budget, the brief is already too long: lengthening it would only be cut again.
+    if (briefOverBudget(first.page, HAS_IMAGE).length > 0) return { first, supplied: chunks }
+    if (!hasMoreMaterial(first.page, chunks, extra)) return { first, supplied: chunks }
     const known = new Set(chunks.map((c) => c.id))
     const supplied = [...chunks, ...extra.filter((c) => !known.has(c.id))]
     const targets = briefTargets()
@@ -367,7 +390,7 @@ export default class PortfolioWriter {
     const calls = first.calls + made.calls
     const tokens = first.tokens + made.tokens
     // The longer brief is kept only when it fills more of the page.
-    if (briefFill(made.page, HAS_IMAGE) < fill)
+    if (briefFill(made.page, HAS_IMAGE) <= fill)
       return { first: { ...first, calls, tokens }, supplied: chunks }
     return {
       first: { page: made.page, calls, tokens, notes: [...first.notes, ...made.notes] },

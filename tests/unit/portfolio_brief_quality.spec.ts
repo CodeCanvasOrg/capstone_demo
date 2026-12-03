@@ -17,9 +17,11 @@ import {
   CONTINUATION_MIN_ROWS,
   decideContinuation,
   emptySlots,
+  hasMoreMaterial,
   keepContinuation,
   needsExpand,
 } from '../../app/services/canvas/portfolio/portfolio_writer.ts'
+import type { SourceChunk } from '../../app/services/documents/chunk_metadata_service.ts'
 import { boundContinuation } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
 import {
   CONTINUATION_MIN_WORDS,
@@ -209,6 +211,17 @@ test.group('expand trigger and continuation keep rule', () => {
     assert.isTrue(needsExpand(0.89))
     assert.isFalse(needsExpand(0.9))
     assert.isFalse(needsExpand(1))
+  })
+
+  test('an expand call needs extra material or sources holding twice the brief words', ({
+    assert,
+  }) => {
+    const chunk = (id: string, words: number) =>
+      ({ id, content: Array.from({ length: words }, () => 'word').join(' ') }) as SourceChunk
+    const page = brief()
+    assert.isFalse(hasMoreMaterial(page, [chunk('a', 3)], []))
+    assert.isTrue(hasMoreMaterial(page, [chunk('a', 3)], [chunk('c', 3)]))
+    assert.isTrue(hasMoreMaterial(page, [chunk('a', 1000)], []))
   })
 
   test('a continuation page needs 6 printed rows filling 75% of their lines', ({ assert }) => {
