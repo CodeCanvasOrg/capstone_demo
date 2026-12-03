@@ -17,7 +17,7 @@ import TaskDispatchService from '#services/workspaces/task_dispatch_service'
 import { canvasOptionsSchema } from '../../shared/canvas/options.ts'
 import { walkNodes, type TextFrame } from '../../shared/canvas/model.ts'
 import { citationNumbers } from '../../shared/canvas/portfolio/citations.ts'
-import { entryOverBudget, type EntryPage } from '../../shared/canvas/portfolio/content.ts'
+import { entryOverBudget, type LegacyEntryPage } from '../../shared/canvas/portfolio/content.ts'
 import { reset } from '../helpers/workspaces.ts'
 import {
   flagsOff,
@@ -133,7 +133,7 @@ test.group('Portfolio generation', (group) => {
 
     // Every entry fits its slots, every row cites a document, and rows are within three to eight.
     for (const p of pages.filter((x) => x.designId === 'entry')) {
-      const page = p.content as EntryPage
+      const page = p.content as LegacyEntryPage
       assert.deepEqual(entryOverBudget(page), [])
       assert.isAtLeast(page.rows.length, 3)
       assert.isAtMost(page.rows.length, 8)
@@ -250,7 +250,7 @@ test.group('Portfolio generation', (group) => {
     )
     const [entry] = (
       await CanvasGenerationPage.query().where('runId', row.id).where('designId', 'entry')
-    ).map((p) => p.content as EntryPage)
+    ).map((p) => p.content as LegacyEntryPage)
     assert.deepEqual(entryOverBudget(entry), [])
   })
 
@@ -264,7 +264,7 @@ test.group('Portfolio generation', (group) => {
     const [cut] = await CanvasGenerationPage.query()
       .where('runId', second.id)
       .where('designId', 'entry')
-    assert.deepEqual(entryOverBudget(cut.content as EntryPage), [])
+    assert.deepEqual(entryOverBudget(cut.content as LegacyEntryPage), [])
     assert.match(cut.notes.join(' '), /shortened to fit/)
   })
 

@@ -18,7 +18,7 @@ import {
   citedChunks,
   entryFill,
   type CoverPage,
-  type EntryPage,
+  type LegacyEntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import type { CanvasRunMetrics } from '#models/canvas_generation_run'
@@ -69,8 +69,8 @@ export default class PortfolioRegenerate {
       throw unusable('This page is written by the application; there is nothing to regenerate.')
     const plan = previous.plan as StoredPlan
     const entryRows = stored.filter((r) => r.designId === 'entry')
-    const contents = entryRows.map((r) => r.content as EntryPage)
-    const previousEntries = entryRows.map((r) => ({ page: r.content as EntryPage }))
+    const contents = entryRows.map((r) => r.content as LegacyEntryPage)
+    const previousEntries = entryRows.map((r) => ({ page: r.content as LegacyEntryPage }))
     const sources = new Map<string, SourceInfo>(Object.entries(plan.sources ?? {}))
     const writer = new PortfolioWriter()
     const ctx: WriteContext = {

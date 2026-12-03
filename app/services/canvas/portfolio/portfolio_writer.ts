@@ -16,7 +16,7 @@ import {
   sanitizeEntry,
   validateEntry,
   type CoverPage,
-  type EntryPage,
+  type LegacyEntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
@@ -49,7 +49,7 @@ export type WriteContext = {
 export type Earlier = { entry: number; title: string; summary: string }
 
 export type Written = {
-  page: EntryPage
+  page: LegacyEntryPage
   /** Model calls this entry took. */
   attempts: number
   tokens: number
@@ -62,14 +62,14 @@ const evidenceOf = (chunks: readonly SourceChunk[]) =>
   new Map(chunks.map((chunk) => [chunk.id, chunk.content]))
 
 /** Citation tags, gap sentences and brand spellings removed from every client-facing string. */
-export function cleanEntry(page: EntryPage, brand?: string) {
+export function cleanEntry(page: LegacyEntryPage, brand?: string) {
   const gaps: string[] = []
   const tidy = (value: string) => {
     const stripped = stripGapSentences(stripInlineCitations(value))
     gaps.push(...stripped.gaps)
     return (brand ? enforceBrandName(stripped.text, brand) : stripped.text).trim()
   }
-  const next: EntryPage = {
+  const next: LegacyEntryPage = {
     ...page,
     title: tidy(page.title),
     category: tidy(page.category),
@@ -146,7 +146,7 @@ export default class PortfolioWriter {
     let corrections = [...extra]
     let tokens = 0
     let calls = 0
-    let page: EntryPage | undefined
+    let page: LegacyEntryPage | undefined
     let problems: ReturnType<typeof validateEntry> = []
     const notes: string[] = []
     for (let round = 0; round <= ROUNDS; round++) {
@@ -160,7 +160,7 @@ export default class PortfolioWriter {
         countTokens(user) +
         corrections.reduce((n, c) => n + countTokens(c), 0) +
         countTokens(JSON.stringify(raw))
-      const clean = sanitizeEntry(cleanEntry(raw as EntryPage, ctx.brand), allowed)
+      const clean = sanitizeEntry(cleanEntry(raw as LegacyEntryPage, ctx.brand), allowed)
       page = clean.page
       problems = validateEntry(page, evidence)
       if (clean.dropped)

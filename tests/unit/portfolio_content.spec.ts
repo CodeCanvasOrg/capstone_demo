@@ -1,10 +1,13 @@
 import { test } from '@japa/runner'
 import {
+  briefPageSchema,
   citedChunks,
   coverOverBudget,
+  detailPageSchema,
+  entryPageSchema,
   entryFill,
   entryOverBudget,
-  entryPageSchema,
+  legacyEntryPageSchema,
   entrySlotBudgets,
   fitCover,
   fitEntry,
@@ -13,7 +16,7 @@ import {
   printedRows,
   sanitizeEntry,
   validateEntry,
-  type EntryPage,
+  type LegacyEntryPage,
 } from '../../shared/canvas/portfolio/content.ts'
 import { lineCount } from '../../shared/canvas/portfolio/measure.ts'
 import {
@@ -24,7 +27,7 @@ import {
   portfolioReport,
 } from '../../shared/canvas/portfolio/quality.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
 import { ENTRY } from '../../shared/canvas/portfolio/tokens.ts'
 import {
   ENTRIES_BY_DEPTH,
@@ -33,7 +36,7 @@ import {
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
 import { lengthTargets } from '../../shared/canvas/copy_rules.ts'
 
-const entry = (): EntryPage => structuredClone(SAMPLE.entries[0].page)
+const entry = (): LegacyEntryPage => structuredClone(SAMPLE.entries[0].page)
 const evidence = new Map(
   [...SAMPLE.sources.keys()].map((id) => [
     id,
@@ -59,7 +62,7 @@ test.group('portfolio content: schemas', () => {
   })
 
   test('a row’s evidence kind is mapped from the words models use', ({ assert }) => {
-    const parsed = entryPageSchema.parse({
+    const parsed = legacyEntryPageSchema.parse({
       ...entry(),
       claims: [
         { claim: 'a', row: 1, kind: 'target' },
@@ -243,5 +246,74 @@ test.group('portfolio quality', () => {
     const [, page] = portfolioReport(canvas).pages
     const codes = portfolioProblems(page, PORTFOLIO_THRESHOLDS).map((p) => p.code)
     assert.sameMembers(codes, ['rows', 'fill', 'citations'])
+  })
+})
+
+test.group('portfolio content: brief and detail contract', () => {
+  const brief = () => structuredClone(SAMPLE_BRIEF.page)
+  const result = () => structuredClone(SAMPLE_BRIEF.page.results[0])
+
+  test('the sample brief and detail page parse', ({ assert }) => {
+    assert.isTrue(briefPageSchema.safeParse(SAMPLE_BRIEF.page).success)
+    assert.isTrue(detailPageSchema.safeParse(SAMPLE_DETAIL).success)
+    assert.equal(SAMPLE_BRIEF.page.results.length, 3)
+    assert.equal(SAMPLE_BRIEF.page.steps.length, 4)
+  })
+
+  test('evidence tags accept the aliases models use', ({ assert }) => {
+    const parsed = briefPageSchema.parse({
+      ...brief(),
+      results: [
+        { ...result(), evidence: 'target' },
+        { ...result(), evidence: 'reported' },
+      ],
+    })
+    assert.deepEqual(
+      parsed.results.map((r) => r.evidence),
+      ['design_target', 'client_reported']
+    )
+  })
+
+  test('an entry page is a brief with 0 to 2 detail pages', ({ assert }) => {
+    assert.deepEqual(entryPageSchema.parse(brief()).details, [])
+    const two = { ...brief(), details: [SAMPLE_DETAIL, SAMPLE_DETAIL] }
+    assert.isTrue(entryPageSchema.safeParse(two).success)
+  })
+
+  test('the plan estimates detail pages, 0 by default', ({ assert }) => {
+    const planned = {
+      title: 'A',
+      category: 'B',
+      purpose: 'P',
+      questions: ['one?', 'two?'],
+    }
+    assert.equal(planEntrySchema.parse(planned).detailPages, 0)
+    assert.equal(planEntrySchema.parse({ ...planned, detailPages: 2 }).detailPages, 2)
+    assert.isFalse(planEntrySchema.safeParse({ ...planned, detailPages: 3 }).success)
+  })
+
+  test('bad briefs are rejected', ({ assert }) => {
+    const bad = (change: (page: ReturnType<typeof brief>) => unknown) =>
+      briefPageSchema.safeParse(change(brief())).success
+    assert.isFalse(bad((p) => ({ ...p, results: [result(), result(), result(), result()] })))
+    const step = SAMPLE_BRIEF.page.steps[0]
+    assert.isFalse(bad((p) => ({ ...p, steps: Array(5).fill(step) })))
+    assert.isFalse(bad((p) => ({ ...p, steps: [step, step] })))
+    assert.isFalse(bad((p) => ({ ...p, capabilities: [SAMPLE_BRIEF.page.capabilities[0]] })))
+    assert.isFalse(bad((p) => ({ ...p, headline: 'x'.repeat(71) })))
+    assert.isFalse(bad((p) => ({ ...p, results: [{ ...result(), evidence: 7 }] })))
+  })
+
+  test('bad detail pages are rejected', ({ assert }) => {
+    const bad = (change: (page: typeof SAMPLE_DETAIL) => unknown) =>
+      detailPageSchema.safeParse(change(structuredClone(SAMPLE_DETAIL))).success
+    assert.isFalse(bad((p) => ({ ...p, cards: p.cards!.slice(0, 2) })))
+    assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, rows: p.table!.rows.slice(0, 1) } })))
+    assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, columns: ['only'] } })))
+  })
+
+  test('three detail pages are rejected', ({ assert }) => {
+    const three = { ...brief(), details: [SAMPLE_DETAIL, SAMPLE_DETAIL, SAMPLE_DETAIL] }
+    assert.isFalse(entryPageSchema.safeParse(three).success)
   })
 })

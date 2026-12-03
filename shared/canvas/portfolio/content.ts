@@ -35,8 +35,13 @@ export const planEntrySchema = z.object({
   questions: z.array(text(200)).min(2).max(5),
   keyTerms: z.array(text(60)).max(6).default([]),
   wantsImages: z.boolean().default(false),
+  /** How many detail pages the sources can fill after the brief; the writer may return fewer, never more. */
+  detailPages: z.number().int().min(0).max(2).default(0),
 })
-export type PlanEntry = Loose<z.infer<typeof planEntrySchema>>
+/** `detailPages` is optional in the type so existing plans without it still compile: absent means 0. */
+export type PlanEntry = Omit<Loose<z.infer<typeof planEntrySchema>>, 'detailPages'> & {
+  detailPages?: number
+}
 
 export const portfolioPlanSchema = z.object({
   /** The cover's title: three composed lines. */
@@ -47,7 +52,9 @@ export const portfolioPlanSchema = z.object({
   entries: z.array(planEntrySchema).min(1).max(8),
   coverageGaps: z.array(text(300)).max(10).default([]),
 })
-export type PortfolioPlan = Loose<z.infer<typeof portfolioPlanSchema>>
+export type PortfolioPlan = Omit<Loose<z.infer<typeof portfolioPlanSchema>>, 'entries'> & {
+  entries: PlanEntry[]
+}
 
 // ---------------------------------------------------------------------- entry
 
@@ -75,7 +82,9 @@ export const claimSchema = z.object({
 })
 export type EntryClaim = Loose<z.infer<typeof claimSchema>>
 
-export const entryPageSchema = z.object({
+// TODO(phase 2): the row-based entry page below is the old shape; remove it once the writer,
+// regenerate, quality and compose use BriefPage / DetailPage / EntryPage.
+export const legacyEntryPageSchema = z.object({
   title: text(60),
   category: text(40),
   intro: text(500),
@@ -93,10 +102,113 @@ export const entryPageSchema = z.object({
   summary: text(300),
   reviewer_notes: z.array(text(300)).max(8).default([]),
 })
-export type EntryPage = Omit<Loose<z.infer<typeof entryPageSchema>>, 'rows' | 'claims'> & {
+export type LegacyEntryPage = Omit<
+  Loose<z.infer<typeof legacyEntryPageSchema>>,
+  'rows' | 'claims'
+> & {
   rows: EntryRow[]
   claims: EntryClaim[]
 }
+
+// ---------------------------------------------------------------------- brief
+
+/** One of the four evidence tags; models say "target" or "reported", the stored kind is one of the four. */
+export const evidenceTagSchema = z.preprocess(
+  (v) => (typeof v === 'string' ? evidenceKind(v) : v),
+  z.enum(EVIDENCE_KINDS)
+)
+
+export const briefPageSchema = z.object({
+  /** Entry heading, used by the page strip and regenerate. */
+  title: text(60),
+  /** "Trade and customs", used in the eyebrow. */
+  category: text(40),
+  headline: text(70),
+  subhead: text(200),
+  results: z
+    .array(
+      z.object({
+        value: text(16),
+        label: text(70),
+        evidence: evidenceTagSchema,
+        chunks: ids,
+      })
+    )
+    .max(3)
+    .default([]),
+  challenge: z.object({ text: text(420), chunks: ids }),
+  solution: z.object({ text: text(420), chunks: ids }),
+  steps: z
+    .array(z.object({ title: text(30), body: text(110), chunks: ids }))
+    .refine((a) => a.length === 0 || (a.length >= 3 && a.length <= 4), {
+      message: 'steps must be empty or have 3 to 4 items',
+    })
+    .default([]),
+  capabilities: z
+    .array(z.object({ title: text(40), body: text(130), chunks: ids }))
+    .refine((a) => a.length === 0 || (a.length >= 2 && a.length <= 3), {
+      message: 'capabilities must be empty or have 2 to 3 items',
+    })
+    .default([]),
+  roadmap: optional(160),
+  cta: z
+    .object({ text: text(70), button: text(24) })
+    .nullish()
+    .transform((v) => v ?? undefined),
+  /** Caveats behind the evidence tags: not chunk references. */
+  footnotes: z
+    .array(z.object({ text: text(200) }))
+    .max(3)
+    .default([]),
+  illustration: z.object({
+    subject: text(200),
+    scene: text(400),
+    objects: z.array(text(60)).max(6).default([]),
+  }),
+  /** One line for the entries written after this one; never part of the layout. */
+  summary: text(300),
+  reviewer_notes: z.array(text(300)).max(8).default([]),
+})
+export type BriefPage = Loose<z.infer<typeof briefPageSchema>>
+
+// --------------------------------------------------------------------- detail
+
+export const detailPageSchema = z.object({
+  /** The section label: "How it works". */
+  eyebrow: text(30),
+  heading: text(48),
+  lead: text(260),
+  table: z
+    .object({
+      columns: z.array(text(24)).min(2).max(4),
+      rows: z
+        .array(z.object({ cells: z.array(text(160)).min(2).max(4), chunks: ids }))
+        .min(2)
+        .max(5),
+    })
+    .nullish()
+    .transform((v) => v ?? undefined),
+  cardsTitle: optional(48),
+  cards: z
+    .array(z.object({ title: text(40), body: text(180), chunks: ids }))
+    .refine((a) => a.length === 0 || a.length === 3 || a.length === 6, {
+      message: 'cards must be empty, 3 or 6',
+    })
+    .nullish()
+    .transform((v) => (v?.length ? v : undefined)),
+  callout: z
+    .object({ title: text(40), body: text(260) })
+    .nullish()
+    .transform((v) => v ?? undefined),
+  reviewer_notes: z.array(text(300)).max(8).default([]),
+})
+export type DetailPage = Loose<z.infer<typeof detailPageSchema>>
+
+/** What the pipeline stores per entry: its brief and 0 to 2 detail pages. */
+export const entryPageSchema = briefPageSchema.extend({
+  details: z.array(detailPageSchema).max(2).default([]),
+})
+export type EntryPage = BriefPage & { details: DetailPage[] }
 
 export const coverPageSchema = z.object({
   eyebrow: optional(40),
@@ -131,7 +243,7 @@ export function rowBodyLines(row: EntryRow, count: number, index: number) {
 }
 
 /** Every field of an entry page that is over its slot's line budget. */
-export function entryOverBudget(page: EntryPage): BudgetIssue[] {
+export function entryOverBudget(page: LegacyEntryPage): BudgetIssue[] {
   const issues: BudgetIssue[] = []
   const add = (field: string, lines: number, max: number) => {
     if (lines > max) issues.push({ field, lines, max })
@@ -219,9 +331,9 @@ export function coverSlotBudgets(): SlotBudget[] {
  * An entry page made to fit its budgets without the model: over-long text is cut at a sentence
  * or word, and rows with nothing to say are removed. Returns what was cut, for reviewer notes.
  */
-export function fitEntry(page: EntryPage): { page: EntryPage; notes: string[] } {
+export function fitEntry(page: LegacyEntryPage): { page: LegacyEntryPage; notes: string[] } {
   const notes: string[] = []
-  const next: EntryPage = structuredClone(page)
+  const next: LegacyEntryPage = structuredClone(page)
   const cut = (
     field: string,
     value: string,
@@ -301,18 +413,18 @@ export function fitCover<T extends { eyebrow?: string; title: string; subtitle: 
 }
 
 /** Chunk ids an entry cites, in reading order without repeats. */
-export function citedChunks(page: Pick<EntryPage, 'rows'>): string[] {
+export function citedChunks(page: Pick<LegacyEntryPage, 'rows'>): string[] {
   const out: string[] = []
   for (const row of page.rows) for (const id of row.chunks) if (!out.includes(id)) out.push(id)
   return out
 }
 
 /** Drops chunk ids the application never supplied: the model may choose among ids, never create one. */
-export function sanitizeEntry(page: EntryPage, allowed: ReadonlySet<string>) {
+export function sanitizeEntry(page: LegacyEntryPage, allowed: ReadonlySet<string>) {
   let dropped = false
   const keep = (chunks: string[]) =>
     chunks.filter((id) => allowed.has(id) || ((dropped = true), false))
-  const next: EntryPage = {
+  const next: LegacyEntryPage = {
     ...page,
     rows: page.rows.map((r) => ({ ...r, chunks: keep(r.chunks) })),
     sourceNotes: page.sourceNotes.filter((n) => allowed.has(n.chunk)),
@@ -334,7 +446,7 @@ const digits = (value: string) =>
  * rows, and numbers in a row that its cited chunks do not contain.
  */
 export function validateEntry(
-  page: EntryPage,
+  page: LegacyEntryPage,
   evidence: ReadonlyMap<string, string>
 ): EntryProblem[] {
   const found: EntryProblem[] = []
@@ -353,7 +465,7 @@ export function validateEntry(
 }
 
 /** How full an entry's rows are: lines used over lines budgeted, 0 to 1 (a row cannot use more than its budget once fitted). */
-export function entryFill(page: Pick<EntryPage, 'rows'>): number {
+export function entryFill(page: Pick<LegacyEntryPage, 'rows'>): number {
   const rows = printedRows(page.rows)
   if (!rows.length) return 0
   const budgets = rowLines(rows.length)

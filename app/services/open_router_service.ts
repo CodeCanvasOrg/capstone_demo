@@ -1,9 +1,9 @@
 import {
   coverPageSchema,
-  entryPageSchema,
+  legacyEntryPageSchema,
   portfolioPlanSchema,
   type CoverPage,
-  type EntryPage,
+  type LegacyEntryPage,
   type PortfolioPlan,
 } from '../../shared/canvas/portfolio/content.ts'
 import type { SectionEvidence } from '#services/documents/retrieval_service'
@@ -571,11 +571,11 @@ export default class OpenRouterService {
   writePortfolioEntry(
     input: { system: string; user: string; model: string; corrections?: string[] },
     guard?: () => Promise<void>
-  ): Promise<EntryPage> {
+  ): Promise<LegacyEntryPage> {
     return this.portfolioCall(
       'write_portfolio_entry',
       'portfolio entry',
-      entryPageSchema,
+      legacyEntryPageSchema,
       input,
       guard
     )

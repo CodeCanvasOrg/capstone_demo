@@ -6,7 +6,11 @@ import CanvasService from '#services/canvas/canvas_service'
 import config from '#config/open_router'
 import EmbeddingService from '#services/documents/embedding_service'
 import OpenRouterService from '#services/open_router_service'
-import type { CoverPage, EntryPage, PortfolioPlan } from '../../shared/canvas/portfolio/content.ts'
+import type {
+  CoverPage,
+  LegacyEntryPage,
+  PortfolioPlan,
+} from '../../shared/canvas/portfolio/content.ts'
 import { account, source } from './workspaces.ts'
 
 type Account = Awaited<ReturnType<typeof account>>
@@ -167,7 +171,7 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
         .map((chunk) => ({ chunk, note: 'Measured results of the pilot districts.' })),
       summary: `Entry ${payload.entry.number} showed measured cooling.`,
       reviewer_notes: [],
-    } as EntryPage
+    } as LegacyEntryPage
   }
   proto.writePortfolioCover = async (input) => {
     calls.push({ kind: 'cover', corrections: input.corrections ?? [], model: input.model })

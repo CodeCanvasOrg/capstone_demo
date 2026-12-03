@@ -13,7 +13,7 @@ import {
   rowText,
   type CoverMeta,
   type EntryClaim,
-  type EntryPage,
+  type LegacyEntryPage,
   type EntryRow,
 } from './content.ts'
 import { balanceLines, lineCount, trimToLines, wrap } from './measure.ts'
@@ -63,7 +63,7 @@ export type SourceInfo = {
 export type PortfolioImage = { imageId: string; alt: string; generated?: boolean }
 
 export type EntryInput = {
-  page: EntryPage
+  page: LegacyEntryPage
   images?: PortfolioImage[]
   /** Draws the design's sample thumbnails in the figure frame: for the template's own sample only. */
   sampleFigure?: boolean
@@ -85,15 +85,15 @@ export type PortfolioInput = {
   footer: string
 }
 
-type Node = TipTapBlock
-const textNode = (value: string, bold = false): Node => ({
+export type Node = TipTapBlock
+export const textNode = (value: string, bold = false): Node => ({
   type: 'text',
   text: value,
   ...(bold ? { marks: [{ type: 'bold' }] } : {}),
 })
 
 /** A paragraph from inline nodes; a newline in a run becomes a hard break. */
-const paragraph = (...inline: (Node | string | false | undefined)[]): Node => ({
+export const paragraph = (...inline: (Node | string | false | undefined)[]): Node => ({
   type: 'paragraph',
   content: inline
     .filter((n): n is Node | string => !!n)
@@ -105,7 +105,7 @@ const paragraph = (...inline: (Node | string | false | undefined)[]): Node => ({
         : [n]
     ),
 })
-const cite = (chunkId: string): Node => ({
+export const cite = (chunkId: string): Node => ({
   type: 'sourceCitation',
   attrs: { sourceChunkId: chunkId },
 })
@@ -115,14 +115,14 @@ export const frameIdFor = (sheetId: string, slot: string) =>
   `${sheetId}-${slot.replaceAll('.', '-').replaceAll('_', '')}`
 
 /** Points to a canvas rectangle. */
-const box = (x: number, y: number, w: number, h: number): Geo => ({
+export const box = (x: number, y: number, w: number, h: number): Geo => ({
   x: pt(x),
   y: pt(y),
   w: Math.max(pt(w), 2),
   h: Math.max(pt(h), 2),
 })
 
-class SheetBuilder {
+export class SheetBuilder {
   frames: Frame[] = []
   private n = 0
   constructor(readonly id: string) {}
@@ -175,8 +175,8 @@ class SheetBuilder {
   }
 }
 
-const linesHeight = (role: TypeRole, lines: number) => lines * styleLine(role)
-const styleLine = (role: TypeRole) => (style(role).lineHeight! * style(role).size!) / 100
+export const linesHeight = (role: TypeRole, lines: number) => lines * styleLine(role)
+export const styleLine = (role: TypeRole) => (style(role).lineHeight! * style(role).size!) / 100
 
 /** The three composed lines of a cover title. */
 export function titleLines(title: string): string[] {
@@ -261,7 +261,7 @@ export function composeCover(input: CoverInput, sheetId = 's0'): Sheet {
   return { id: sheetId, background: 'surface', frames: b.frames }
 }
 
-const TYPE_LINE = {
+export const TYPE_LINE = {
   eyebrow: 12,
   metaLabel: 12,
   tag: 13.5,
@@ -270,9 +270,9 @@ const TYPE_LINE = {
 
 // ------------------------------------------------------------------ page chrome
 
-function header(
+export function header(
   b: SheetBuilder,
-  kind: 'entry' | 'sources',
+  kind: 'entry' | 'sources' | 'brief' | 'detail',
   number: string,
   label: string,
   title: string,
@@ -325,9 +325,9 @@ function header(
   )
 }
 
-function footer(
+export function footer(
   b: SheetBuilder,
-  kind: 'entry' | 'sources',
+  kind: 'entry' | 'sources' | 'brief' | 'detail',
   title: string,
   page: number,
   total: number
@@ -344,11 +344,11 @@ function footer(
   )
 }
 
-const two = (n: number) => String(n).padStart(2, '0')
+export const two = (n: number) => String(n).padStart(2, '0')
 
 // ---------------------------------------------------------------------- entry
 
-type Representatives = ReadonlyMap<string, string>
+export type Representatives = ReadonlyMap<string, string>
 
 /** One representative chunk per source document, so footnote numbers count documents. */
 export function representatives(
