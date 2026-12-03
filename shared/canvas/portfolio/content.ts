@@ -63,11 +63,13 @@ export const evidenceTagSchema = z.preprocess(
   // `evidenceKind` falls back to `measured`; on a brief an unrecognised word must not claim more
   // than the sources show, so it becomes the cautious `estimated`.
   (v) =>
-    typeof v === 'string'
-      ? evidenceKind(v) === 'measured' && !/^(measured|measurement|actual)$/i.test(v.trim())
-        ? 'estimated'
-        : evidenceKind(v)
-      : v,
+    v === undefined || v === null
+      ? 'estimated'
+      : typeof v === 'string'
+        ? evidenceKind(v) === 'measured' && !/^(measured|measurement|actual)$/i.test(v.trim())
+          ? 'estimated'
+          : evidenceKind(v)
+        : v,
   z.enum(EVIDENCE_KINDS)
 )
 
@@ -93,15 +95,12 @@ export const briefPageSchema = z.object({
   solution: z.object({ text: text(420), chunks: ids }),
   steps: z
     .array(z.object({ title: text(30), body: text(110), chunks: ids }))
-    .refine((a) => a.length === 0 || (a.length >= 3 && a.length <= 4), {
-      message: 'steps must be empty or have 3 to 4 items',
-    })
+    // Normalised, not refused: a model's 2 or 5 steps must not fail the whole call.
+    .transform((a) => (a.length < 3 ? [] : a.slice(0, 4)))
     .default([]),
   capabilities: z
     .array(z.object({ title: text(40), body: text(130), chunks: ids }))
-    .refine((a) => a.length === 0 || (a.length >= 2 && a.length <= 3), {
-      message: 'capabilities must be empty or have 2 to 3 items',
-    })
+    .transform((a) => (a.length < 2 ? [] : a.slice(0, 3)))
     .default([]),
   roadmap: optional(160),
   cta: z
@@ -144,11 +143,17 @@ export const detailPageSchema = z.object({
   cardsTitle: optional(48),
   cards: z
     .array(z.object({ title: text(40), body: text(180), chunks: ids }))
-    .refine((a) => a.length === 0 || a.length === 3 || a.length === 6, {
-      message: 'cards must be empty, 3 or 6',
-    })
     .nullish()
-    .transform((v) => (v?.length ? v : undefined)),
+    // Normalised, not refused: 4 or 5 cards become 3, 7 or more become 6, under 3 is dropped.
+    .transform((v) =>
+      !v?.length
+        ? undefined
+        : v.length >= 6
+          ? v.slice(0, 6)
+          : v.length >= 3
+            ? v.slice(0, 3)
+            : undefined
+    ),
   callout: z
     .object({ title: text(40), body: text(260) })
     .nullish()

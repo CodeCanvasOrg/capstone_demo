@@ -150,10 +150,6 @@ test.group('portfolio content: brief and detail contract', () => {
     const bad = (change: (page: ReturnType<typeof brief>) => unknown) =>
       briefPageSchema.safeParse(change(brief())).success
     assert.isFalse(bad((p) => ({ ...p, results: [result(), result(), result(), result()] })))
-    const step = SAMPLE_BRIEF.page.steps[0]
-    assert.isFalse(bad((p) => ({ ...p, steps: Array(5).fill(step) })))
-    assert.isFalse(bad((p) => ({ ...p, steps: [step, step] })))
-    assert.isFalse(bad((p) => ({ ...p, capabilities: [SAMPLE_BRIEF.page.capabilities[0]] })))
     assert.isFalse(bad((p) => ({ ...p, headline: 'x'.repeat(71) })))
     assert.isFalse(bad((p) => ({ ...p, results: [{ ...result(), evidence: 7 }] })))
   })
@@ -161,9 +157,40 @@ test.group('portfolio content: brief and detail contract', () => {
   test('bad detail pages are rejected', ({ assert }) => {
     const bad = (change: (page: typeof SAMPLE_DETAIL) => unknown) =>
       detailPageSchema.safeParse(change(structuredClone(SAMPLE_DETAIL))).success
-    assert.isFalse(bad((p) => ({ ...p, cards: p.cards!.slice(0, 2) })))
     assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, rows: p.table!.rows.slice(0, 1) } })))
     assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, columns: ['only'] } })))
+  })
+
+  test('a model count off by one or two is normalised, not refused', ({ assert }) => {
+    const step = SAMPLE_BRIEF.page.steps[0]
+    const capability = SAMPLE_BRIEF.page.capabilities[0]
+    const card = SAMPLE_DETAIL.cards![0]
+    const parseBrief = (page: unknown) => briefPageSchema.safeParse(page)
+    const two = parseBrief({ ...brief(), steps: [step, step] })
+    assert.isTrue(two.success)
+    assert.deepEqual(two.data?.steps, [])
+    const five = parseBrief({ ...brief(), steps: Array(5).fill(step) })
+    assert.isTrue(five.success)
+    assert.lengthOf(five.data!.steps, 4)
+    const one = parseBrief({ ...brief(), capabilities: [capability] })
+    assert.isTrue(one.success)
+    assert.deepEqual(one.data?.capabilities, [])
+    const four = detailPageSchema.parse({
+      ...structuredClone(SAMPLE_DETAIL),
+      cards: Array(4).fill(card),
+    })
+    assert.lengthOf(four.cards!, 3)
+    const twoCards = detailPageSchema.parse({
+      ...structuredClone(SAMPLE_DETAIL),
+      cards: [card, card],
+    })
+    assert.isUndefined(twoCards.cards)
+  })
+
+  test('a result with no evidence tag is estimated', ({ assert }) => {
+    const withoutEvidence = { ...result(), evidence: undefined }
+    const parsed = briefPageSchema.parse({ ...brief(), results: [withoutEvidence] })
+    assert.equal(parsed.results[0].evidence, 'estimated')
   })
 
   test('three detail pages are rejected', ({ assert }) => {
