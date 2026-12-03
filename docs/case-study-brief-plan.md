@@ -29,17 +29,17 @@ sources x 1..n                (one appendix at the END of the document, all entr
 
 A4, top to bottom, all colours from `tokens.ts` (navy `#14213d`, gold `#f2a900`, paper `#f6f4ee`):
 
-| Band | Content | Slot ids |
-| --- | --- | --- |
-| Navy hero, full bleed, ~0-300 pt | gold eyebrow "CASE STUDY · {category}" (caps, tracked); headline, white, display type, 2 lines max (~60 chars); subhead, light, 3 lines max (~160 chars); illustration on the right in a white rounded card (~190 x 150 pt) | `brief.eyebrow`, `brief.headline`, `brief.subhead`, `brief.figure` |
-| Gold stat band, full bleed, ~300-460 pt | 1 to 3 results: big value ("Up to 90%") with a footnote superscript, a label under it (2 lines max), and an outlined pill with the evidence tag (ESTIMATED, CLIENT-REPORTED, MEASURED, DESIGN TARGET). No results: band dropped, everything below moves up | `brief.results.{n}.value/label/tag` |
-| Two columns | "THE CHALLENGE" and "THE SOLUTION" (gold-dark caps label, body text, 5 lines each, max 3 sentences) | `brief.challenge`, `brief.solution` |
-| Step flow | navy 2 pt rule on top; 3 or 4 columns: gold number "01", bold step title (1 line), small body (3 lines) | `brief.steps.{n}.title/body` |
-| Capability cards | 2 or 3 paper-coloured rounded cards: bold title, small body (3 lines) | `brief.capabilities.{n}.title/body` |
-| Roadmap strip | dashed rounded outline: "ROADMAP" caps label + one line. Dropped when empty | `brief.roadmap` |
-| CTA bar | navy rounded bar: white question (1 line) + gold pill button text. Dropped when empty | `brief.cta.text`, `brief.cta.button` |
-| Footnotes | hairline, then 7 pt muted footnote text (numbered, 2 lines max) | `brief.footnotes` |
-| Footer | the existing footer (running title, page n / N) | as today |
+| Band                                    | Content                                                                                                                                                                                                                                                    | Slot ids                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Navy hero, full bleed, ~0-300 pt        | gold eyebrow "CASE STUDY · {category}" (caps, tracked); headline, white, display type, 2 lines max (~60 chars); subhead, light, 3 lines max (~160 chars); illustration on the right in a white rounded card (~190 x 150 pt)                                | `brief.eyebrow`, `brief.headline`, `brief.subhead`, `brief.figure` |
+| Gold stat band, full bleed, ~300-460 pt | 1 to 3 results: big value ("Up to 90%") with a footnote superscript, a label under it (2 lines max), and an outlined pill with the evidence tag (ESTIMATED, CLIENT-REPORTED, MEASURED, DESIGN TARGET). No results: band dropped, everything below moves up | `brief.results.{n}.value/label/tag`                                |
+| Two columns                             | "THE CHALLENGE" and "THE SOLUTION" (gold-dark caps label, body text, 5 lines each, max 3 sentences)                                                                                                                                                        | `brief.challenge`, `brief.solution`                                |
+| Step flow                               | navy 2 pt rule on top; 3 or 4 columns: gold number "01", bold step title (1 line), small body (3 lines)                                                                                                                                                    | `brief.steps.{n}.title/body`                                       |
+| Capability cards                        | 2 or 3 paper-coloured rounded cards: bold title, small body (3 lines)                                                                                                                                                                                      | `brief.capabilities.{n}.title/body`                                |
+| Roadmap strip                           | dashed rounded outline: "ROADMAP" caps label + one line. Dropped when empty                                                                                                                                                                                | `brief.roadmap`                                                    |
+| CTA bar                                 | navy rounded bar: white question (1 line) + gold pill button text. Dropped when empty                                                                                                                                                                      | `brief.cta.text`, `brief.cta.button`                               |
+| Footnotes                               | hairline, then 7 pt muted footnote text (numbered, 2 lines max)                                                                                                                                                                                            | `brief.footnotes`                                                  |
+| Footer                                  | the existing footer (running title, page n / N)                                                                                                                                                                                                            | as today                                                           |
 
 Footnote markers: the superscript numbers on a brief are document-wide source citations, so the
 caveat footnotes never use numbers. `footnotes` is an ordered list; each result whose evidence tag is
@@ -160,18 +160,18 @@ come out abstract. New approach:
 
 ## 6. Work split (one Sonnet agent each, own worktree off `feature/case-study-brief`)
 
-| Phase | Agent | Owns (files) |
-| --- | --- | --- |
-| 1 | contract | `content.ts` schemas/types, `sample.ts`, stub `compose_brief.ts` / `compose_detail.ts`, unit tests for the schemas |
-| 2 | brief-layout | `compose_brief.ts`, new tokens in `tokens.ts` (append-only `BRIEF` block), brief tests |
-| 2 | detail-layout | `compose_detail.ts`, new tokens in `tokens.ts` (append-only `DETAIL` block), detail tests |
-| 2 | assembly-sources | `compose.ts` (composePortfolio, pagePlan, sources appendix), `portfolio_regenerate.ts`, `portfolio_pipeline.ts` assembly, seeder, `template_gallery.tsx`, `generation.ts` labels, export trailing-sources check |
-| 2 | writer-prompts | `portfolio_prompts.ts`, `portfolio_writer.ts`, `portfolio_planner.ts`, `quality.ts`, `open_router_service.ts` tool schemas, prompt snapshots |
-| 2 | images | `image_generation_service.ts`, `portfolio_image_planner.ts`, their tests |
-| 3 | main session | merge the phase 2 branches into `feature/case-study-brief` |
-| 4 | review (Opus) | checks everything (typecheck, lint, tests, a rendered sample PDF against 6/11 and 7/11, the plan) and writes `docs/case-study-brief-checklist.md`: one numbered error per line, with file, symptom and expected fix |
-| 5 | fix (Haiku, one per error) | each fixes exactly one checklist item in its own worktree; the main session merges them |
-| 6 | ship (Opus) | merges `feature/case-study-brief` into `dev`, pushes, opens the PR |
+| Phase | Agent                      | Owns (files)                                                                                                                                                                                                        |
+| ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | contract                   | `content.ts` schemas/types, `sample.ts`, stub `compose_brief.ts` / `compose_detail.ts`, unit tests for the schemas                                                                                                  |
+| 2     | brief-layout               | `compose_brief.ts`, new tokens in `tokens.ts` (append-only `BRIEF` block), brief tests                                                                                                                              |
+| 2     | detail-layout              | `compose_detail.ts`, new tokens in `tokens.ts` (append-only `DETAIL` block), detail tests                                                                                                                           |
+| 2     | assembly-sources           | `compose.ts` (composePortfolio, pagePlan, sources appendix), `portfolio_regenerate.ts`, `portfolio_pipeline.ts` assembly, seeder, `template_gallery.tsx`, `generation.ts` labels, export trailing-sources check     |
+| 2     | writer-prompts             | `portfolio_prompts.ts`, `portfolio_writer.ts`, `portfolio_planner.ts`, `quality.ts`, `open_router_service.ts` tool schemas, prompt snapshots                                                                        |
+| 2     | images                     | `image_generation_service.ts`, `portfolio_image_planner.ts`, their tests                                                                                                                                            |
+| 3     | main session               | merge the phase 2 branches into `feature/case-study-brief`                                                                                                                                                          |
+| 4     | review (Opus)              | checks everything (typecheck, lint, tests, a rendered sample PDF against 6/11 and 7/11, the plan) and writes `docs/case-study-brief-checklist.md`: one numbered error per line, with file, symptom and expected fix |
+| 5     | fix (Haiku, one per error) | each fixes exactly one checklist item in its own worktree; the main session merges them                                                                                                                             |
+| 6     | ship (Opus)                | merges `feature/case-study-brief` into `dev`, pushes, opens the PR                                                                                                                                                  |
 
 Worktree setup: `git worktree add -b feature/csb-<agent> ../capstone_demo-wt/csb-<agent> feature/case-study-brief`,
 then `ln -s /home/john/projects/capstone_demo/node_modules node_modules` and copy `.env` from the main checkout.

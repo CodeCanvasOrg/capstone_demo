@@ -107,7 +107,7 @@ Several items touch the same file in different functions (noted per item); the h
   - Fix: Remove `ROWS_BY_DEPTH` and the now-unused `ENTRY` import from the prompts, and its import and assertion test from `portfolio_content.spec.ts`. Remove `minRows` from the `Thresholds` type in `eval_canvas.ts`. In `write()`, replace the TODO with a one-line doc note on the parameter ("`extra` is used by `adjust` only; kept for the regenerate call signature") and keep `void extra`. Delete the TODO line in the helper.
   - Verify: `npm run typecheck && npm run lint && node ace test unit --files tests/unit/portfolio_content.spec.ts && node ace test functional --files tests/functional/portfolio_commands.spec.ts`
 
-- [ ] **E16 — Prettier fails on the plan document** (severity: low)
+- [x] **E16 — Prettier fails on the plan document** (severity: low)
   - Files: `docs/case-study-brief-plan.md`
   - Problem: `npx prettier --check` on the changed files reports `docs/case-study-brief-plan.md` (table alignment). (`docs/legacy-cleanup.md` also fails but already failed on `dev`.)
   - Fix: `npx prettier --write docs/case-study-brief-plan.md`; no content changes.
