@@ -147,6 +147,8 @@ const problemNote = (problem: CopyProblem) => {
       return `${problem.field} has no source; check it against the sources.`
     case 'result_no_figure':
       return `${problem.field} was removed: its value has no figure (${problem.detail}).`
+    case 'unsupported_number':
+      return `${problem.field} has a figure its sources do not contain (${problem.detail}); check it.`
     default:
       return `${problem.field} has a figure its sources do not contain (${problem.detail}); it was removed.`
   }

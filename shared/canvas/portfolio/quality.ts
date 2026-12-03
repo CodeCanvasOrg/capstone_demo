@@ -154,6 +154,7 @@ export type CopyProblem = {
     | 'result_unsupported'
     | 'result_uncited'
     | 'uncited'
+    | 'unsupported_number'
     | 'duplicate_step'
     | 'duplicate_capability'
   field: string
@@ -162,6 +163,17 @@ export type CopyProblem = {
 
 const figures = (value: string) =>
   (value.match(/\d[\d.,]*/g) ?? []).map((n) => n.replace(/[.,]+$/, '').replaceAll(',', ''))
+
+/** Figures in `text` that none of the chunks it cites contain. Nothing is checked without citations. */
+const unsupportedFigures = (
+  text: string,
+  chunks: readonly string[],
+  evidence: ReadonlyMap<string, string>
+) => {
+  if (!chunks.length) return []
+  const have = new Set(figures(chunks.map((id) => evidence.get(id) ?? '').join('\n')))
+  return [...new Set(figures(text).filter((n) => !have.has(n)))]
+}
 
 /** Every client-facing string of a brief, with the field it prints in. */
 export function briefCopy(page: BriefPage): [field: string, value: string][] {
@@ -259,6 +271,15 @@ export function validateBrief(
     if (missing.length)
       found.push({ code: 'result_unsupported', field, detail: missing.join(', ') })
   })
+  const figuresOf = (field: string, text: string, chunks: readonly string[]) => {
+    const missing = unsupportedFigures(text, chunks, evidence)
+    if (missing.length)
+      found.push({ code: 'unsupported_number', field, detail: missing.join(', ') })
+  }
+  figuresOf('challenge', page.challenge.text, page.challenge.chunks)
+  figuresOf('solution', page.solution.text, page.solution.chunks)
+  page.steps.forEach((s, i) => figuresOf(`steps[${i}].body`, s.body, s.chunks))
+  page.capabilities.forEach((c, i) => figuresOf(`capabilities[${i}].body`, c.body, c.chunks))
   if (!page.challenge.chunks.length) found.push({ code: 'uncited', field: 'challenge' })
   if (!page.solution.chunks.length) found.push({ code: 'uncited', field: 'solution' })
   return found
@@ -276,9 +297,19 @@ export function validateDetail(
   if (!evidence.size) return found
   page.table?.rows.forEach((r, i) => {
     if (!r.chunks.length) found.push({ code: 'uncited', field: `table.rows[${i}]` })
+    const missing = unsupportedFigures(r.cells.join(' '), r.chunks, evidence)
+    if (missing.length)
+      found.push({
+        code: 'unsupported_number',
+        field: `table.rows[${i}]`,
+        detail: missing.join(', '),
+      })
   })
   page.cards?.forEach((c, i) => {
     if (!c.chunks.length) found.push({ code: 'uncited', field: `cards[${i}]` })
+    const missing = unsupportedFigures(c.body, c.chunks, evidence)
+    if (missing.length)
+      found.push({ code: 'unsupported_number', field: `cards[${i}]`, detail: missing.join(', ') })
   })
   return found
 }
