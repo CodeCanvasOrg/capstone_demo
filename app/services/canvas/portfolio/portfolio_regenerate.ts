@@ -15,9 +15,8 @@ import {
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
-  citedChunks,
-  entryFill,
   type CoverPage,
+  type EntryPage,
   type LegacyEntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
@@ -28,7 +27,7 @@ import PortfolioWriter, {
   type WriteContext,
   type Written,
 } from './portfolio_writer.ts'
-import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
+import { entryCitedChunks, portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { brandName, coverMeta, oneLine, sourceInfo, type StoredPlan } from './portfolio_pipeline.ts'
 
 const unusable = (message: string) =>
@@ -69,8 +68,11 @@ export default class PortfolioRegenerate {
       throw unusable('This page is written by the application; there is nothing to regenerate.')
     const plan = previous.plan as StoredPlan
     const entryRows = stored.filter((r) => r.designId === 'entry')
-    const contents = entryRows.map((r) => r.content as LegacyEntryPage)
-    const previousEntries = entryRows.map((r) => ({ page: r.content as LegacyEntryPage }))
+    // TODO(assembly-sources): stored entries are EntryPage now; the casts below keep compose compiling until it takes EntryPage.
+    const contents = entryRows.map((r) => r.content as EntryPage)
+    const previousEntries = entryRows.map((r) => ({
+      page: r.content as unknown as LegacyEntryPage,
+    }))
     const sources = new Map<string, SourceInfo>(Object.entries(plan.sources ?? {}))
     const writer = new PortfolioWriter()
     const ctx: WriteContext = {
@@ -138,7 +140,7 @@ export default class PortfolioRegenerate {
         written = await writer.write(ctx, entry, j, chunks, summariesBefore(j), extra)
       else {
         // The entry keeps the evidence it already cites, even where this retrieval does not return it.
-        const ids = [...new Set([...row.chunkIds, ...citedChunks(contents[j])])]
+        const ids = [...new Set([...row.chunkIds, ...entryCitedChunks(contents[j])])]
         const ev = new EvidenceService()
         const rows = await ev.rows(input.context, input.documentId, ids, input.pins)
         const kept = rows.map((r) => ev.source(input.context, input.documentId, r))
@@ -158,7 +160,7 @@ export default class PortfolioRegenerate {
         notes: [...new Set([...written.notes, ...written.page.reviewer_notes])],
         attempts: written.attempts,
         tokens: written.tokens,
-        fill: entryFill(written.page),
+        fill: null, // TODO(assembly-sources): a brief has no row fill.
         chunkIds: chunks.map((c) => c.id),
       }
     }
@@ -172,7 +174,7 @@ export default class PortfolioRegenerate {
       : []
     const byId = new Map(found.map((image) => [image.id, image]))
     const entries: EntryInput[] = contents.map((page, j) => ({
-      page,
+      page: page as unknown as LegacyEntryPage,
       images: entryRows[j].imageIds.flatMap((id): PortfolioImage[] => {
         const image = byId.get(id)
         return image
@@ -186,7 +188,7 @@ export default class PortfolioRegenerate {
           : []
       }),
     }))
-    const cited = new Set(entries.flatMap((e) => citedChunks(e.page)))
+    const cited = new Set(contents.flatMap(entryCitedChunks))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
       .size
     const composed = composePortfolio({
@@ -235,7 +237,7 @@ export default class PortfolioRegenerate {
       },
     ]
     const plans = pagePlan(entries, sources)
-    entries.forEach((entry, j) => {
+    entries.forEach((_, j) => {
       const r = entryRows[j]
       const mine = r.pageIndex === index
       records.push({
@@ -244,11 +246,11 @@ export default class PortfolioRegenerate {
         purpose: r.purpose,
         queries: r.queries,
         chunkIds: mine && target.chunkIds ? target.chunkIds : r.chunkIds,
-        citedChunkIds: citedChunks(entry.page),
+        citedChunkIds: entryCitedChunks(contents[j]),
         imageIds: r.imageIds,
-        content: entry.page,
+        content: contents[j],
         wordCount: null,
-        fillRatio: mine && target.fill !== null ? target.fill : entryFill(entry.page),
+        fillRatio: mine && target.fill !== null ? target.fill : null,
         attempts: mine ? target.attempts : r.attempts,
         notes: mine ? target.notes : r.notes,
       })
@@ -259,7 +261,7 @@ export default class PortfolioRegenerate {
           purpose: `Sources of entry ${j + 1}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: citedChunks(entry.page),
+          citedChunkIds: entryCitedChunks(contents[j]),
           imageIds: [],
           content: null,
           wordCount: null,

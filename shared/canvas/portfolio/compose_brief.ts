@@ -664,3 +664,9 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
   }
   return { page: next, cut }
 }
+
+// TODO(phase 2, brief-layout): stub with the final signature; the layout agent implements the cut.
+export const fitBrief = (
+  page: BriefPage,
+  hasImage: boolean
+): { page: BriefPage; cut: string[] } => (void hasImage, { page, cut: [] })
