@@ -12,6 +12,7 @@ import { citationNumbers } from './citations.ts'
 import { composeBrief, type SheetContext } from './compose_brief.ts'
 import {
   printedRows,
+  rowText,
   type BriefPage,
   type ContinuationPage,
   type CoverMeta,
@@ -26,9 +27,7 @@ import {
   APPENDIX_TYPE,
   ENTRY,
   HEADER,
-  ILLUSTRATION_LABEL,
   figureCells,
-  rowHeights,
   rowLines,
   FOOTER,
   HAIRLINE,
@@ -787,28 +786,23 @@ export function composeContinuation(
       figureCells(images.length).forEach((cell, i) =>
         b.image(`figure-${i + 1}`, f.x + cell.x, f.y + cell.y, cell.w, cell.h, images[i])
       )
-    // Never a generated picture here, but a labelled one is still labelled.
-    if (!ctx.sampleFigure && images.some((image) => image.generated)) {
-      const strip = 12
-      const y = f.y + f.h - 3 - strip
-      b.rect('figure-label-bg', f.x + 3, y, f.w - 6, strip, { fill: 'white' })
-      b.text(
-        'figure-label',
-        f.x + 6,
-        y + (strip - TYPE.footer.line) / 2,
-        f.w - 12,
-        TYPE.footer.line,
-        [paragraph(ILLUSTRATION_LABEL)],
-        blackText('footer')
-      )
-    }
   }
   const x = wide ? MARGIN : ENTRY.rowsX
   const w = wide ? CONTENT_W : ENTRY.rowsW
   // Rows with nothing to say are dropped, and the rest are laid out from the top again.
   const rows = printedRows(page.rows).slice(0, ENTRY.maxRows)
   const budgets = rowLines(rows.length)
-  const heights = rowHeights(rows.length)
+  // Each row takes the lines its text needs at this width (at most its budget); the room left
+  // above ENTRY.bottom is shared out, so the rows reach the foot of the page.
+  const lines = rows.map((row, i) =>
+    Math.min(
+      budgets[i],
+      Math.max(1, lineCount(rowText(row) + '00'.repeat(new Set(row.chunks).size), w, 'rowBody'))
+    )
+  )
+  const base = lines.map((n) => Math.round((26.4 + 13.2 * n) * 4) / 4)
+  const slack = ENTRY.bottom - ENTRY.bodyTop - base.reduce((sum, h) => sum + h, 0)
+  const extra = slack > 0 ? Math.min(ENTRY.rowSpreadMax, slack / rows.length) : 0
   let top = ENTRY.bodyTop
   rows.forEach((row, i) => {
     const slot = `entry.rows.${i + 1}`
@@ -828,7 +822,7 @@ export function composeContinuation(
       x,
       bodyY,
       w,
-      linesHeight('rowBody', budgets[i]),
+      linesHeight('rowBody', lines[i]),
       [
         paragraph(
           row.constraint ? textNode(row.constraint, true) : false,
@@ -836,10 +830,11 @@ export function composeContinuation(
           ...rowCitations(row, ctx.sources, ctx.reps)
         ),
       ],
-      blackText('rowBody', { strongColor: BLACK, citeColor: BLACK, citeSize: 7 })
+      blackText('rowBody', { weight: 400, strongColor: BLACK, citeColor: BLACK, citeSize: 7 })
     )
-    b.hairline(`sep-${i + 1}`, x, top + heights[i] - HAIRLINE, w)
-    top += heights[i]
+    const height = base[i] + extra
+    b.hairline(`sep-${i + 1}`, x, top + height - HAIRLINE, w)
+    top += height
   })
   footer(b, 'entry', ctx.footer, ctx.page, ctx.total, BLACK)
   return { id: ctx.sheetId, background: 'white', frames: b.frames }

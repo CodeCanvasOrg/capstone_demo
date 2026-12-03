@@ -500,6 +500,49 @@ test.group('portfolio template: continuation page', () => {
     assert.equal(textOf(frame(canvas, 2, 'entry.section_label')!), SAMPLE_CONTINUATION.category)
   })
 
+  test('row bodies are regular weight; the constraint stands out by its bold mark', ({
+    assert,
+  }) => {
+    const body = frame(sample(), 2, 'entry.rows.1.body')!
+    assert.equal((body.style as { weight?: number }).weight, 400)
+  })
+
+  /** The hairlines under the rows, top to bottom. */
+  const seps = (canvas: CanvasDocument) =>
+    canvas.sheets[2].frames.filter((f) => /sep-\d+$/.test(f.id)).sort((a, b) => a.geo.y - b.geo.y)
+
+  test('the rows of the sample reach the bottom of the page, within a point', ({ assert }) => {
+    const last = seps(sample()).at(-1)!
+    assert.approximately((last.geo.y + last.geo.h) / PT, ENTRY.bottom, 1)
+  })
+
+  test('a page of eight rows never runs past ENTRY.bottom', ({ assert }) => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      ...SAMPLE_CONTINUATION.rows[i % SAMPLE_CONTINUATION.rows.length],
+      label: `Row ${i + 1}`,
+    }))
+    const canvas = composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...SAMPLE.entries[0],
+          page: {
+            ...SAMPLE.entries[0].page,
+            continuation: { ...SAMPLE_CONTINUATION, rows: eight },
+          },
+        },
+      ],
+    })
+    const rows = seps(canvas)
+    assert.lengthOf(rows, 8)
+    for (const sep of rows) assert.isAtMost((sep.geo.y + sep.geo.h) / PT, ENTRY.bottom + 1, sep.id)
+  })
+
+  test('no continuation frame is a figure label', ({ assert }) => {
+    const canvas = composePortfolio({ ...SAMPLE, entries: [withImages(2)] })
+    for (const f of canvas.sheets[2].frames) assert.isFalse(f.id.endsWith('figure-label'), f.id)
+  })
+
   test('frames sit inside the page and nothing but the footer is over the footer', ({ assert }) => {
     for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(4)] })]) {
       for (const f of canvas.sheets[2].frames) {
