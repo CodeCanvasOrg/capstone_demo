@@ -42,7 +42,11 @@ The old layout, unchanged in look. Differences in content only:
   steps), Evaluation, Evidence, Constraints, Lessons, Next steps — in that order where they apply;
 - figure: only real source/uploaded pictures not already used on the brief (never a second AI
   illustration); no picture → the wide layout, as the old page did;
-- footnote superscripts use the document-wide numbering, listed in the appendix.
+- footnote superscripts use the document-wide numbering, listed in the appendix;
+- **all text is black (`#000000`)**, per the user: title, section label, intro, row labels, row
+  bodies (no green), constraints (still bold, but black, not red), footer and superscript numbers.
+  Non-text accents (gold rule, hairlines, figure frame) keep their colours. The only exception is text
+  printed on a dark fill (the navy tag pill number), which stays white so it is legible.
 
 Content type `ContinuationPage` (in `content.ts`): the old `LegacyEntryPage` row shape (`title`,
 `category`, `intro`, `rows[]` {label, body, constraint?, chunks}, `claims[]`, `summary`,
