@@ -1,7 +1,10 @@
 import { test } from '@japa/runner'
 import {
   briefSystem,
+  CONTINUATION_LABELS,
   condenseCorrective,
+  expandCorrective,
+  minimumLines,
   coverSystem,
   continuationSystem,
   plannerSystem,
@@ -36,14 +39,62 @@ test.group('portfolio prompts', () => {
     assert.include(prompt, 'first footnote explains the first such result')
   })
 
+  test('the brief prompt asks for every slot to be filled, within the sources', ({ assert }) => {
+    const prompt = briefSystem()
+    assert.include(prompt, 'Fill each slot')
+    assert.include(prompt, 'a short slot leaves a hole on the page')
+    assert.include(prompt, 'close to its maximum length')
+    assert.include(prompt, '3 results, 4 steps and 3 capabilities')
+    assert.include(prompt, 'the roadmap (only planned work the sources mention)')
+    assert.include(prompt, 'Prefer specific detail from the sources over generic phrasing')
+    // The honesty rules stay: nothing is invented to fill a slot.
+    assert.include(prompt, 'never allows inventing')
+    assert.include(prompt, 'add a reviewer note')
+  })
+
+  test('minimum lengths are listed next to the maximum lines', ({ assert }) => {
+    assert.equal(minimumLines({}), '')
+    const text = minimumLines({ 'challenge.text': 4, 'roadmap': 1 })
+    assert.include(text, 'Minimum length per slot')
+    assert.include(text, '- challenge.text: at least 4 lines')
+    assert.include(text, '- roadmap: at least 1 line')
+  })
+
+  test('the expand corrective names the short fields with current and target lines', ({
+    assert,
+  }) => {
+    const text = expandCorrective(
+      [
+        { field: 'challenge.text', lines: 2, target: 5 },
+        { field: 'steps[1].body', lines: 1, target: 3 },
+      ],
+      ['capabilities', 'roadmap']
+    )
+    assert.include(text, 'challenge.text has 2 lines (target 5)')
+    assert.include(text, 'steps[1].body has 1 line (target 3)')
+    assert.include(text, 'empty: capabilities, roadmap')
+    assert.include(text, 'Use only the supplied chunks, never invent anything')
+  })
+
   test('the continuation prompt tells the model what the brief covers and allows a skip', ({
     assert,
   }) => {
     const prompt = continuationSystem()
     assert.include(prompt, 'write_case_study_continuation')
-    assert.include(prompt, 'never repeat it')
+    assert.include(prompt, 'do not repeat the brief')
     assert.include(prompt, 'skip: true')
     assert.include(prompt, 'rows[0].body')
+    assert.include(prompt, '4 to 8 short rows')
+    assert.include(prompt, 'It prints first, in bold')
+  })
+
+  test('the continuation prompt lists the row labels in order', ({ assert }) => {
+    const prompt = continuationSystem()
+    assert.include(
+      prompt,
+      'Context, Research, Approach, Evaluation, Evidence, Constraints, Lessons, Next steps'
+    )
+    assert.deepEqual([...CONTINUATION_LABELS].slice(0, 3), ['Context', 'Research', 'Approach'])
   })
 
   test('the planner is told the entry count, the heading and category limits', ({ assert }) => {

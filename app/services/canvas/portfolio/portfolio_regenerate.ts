@@ -102,7 +102,6 @@ export default class PortfolioRegenerate {
     if (!current || stored.length !== current.project.sheets.length)
       throw unusable('The pages changed after they were generated.')
     const row = stored.find((r) => r.pageIndex === index)
-    // TODO(v2 phase 2: writer): regenerate rewrites the continuation page with its brief.
     if (!row || !['cover', 'brief', 'entry'].includes(row.designId))
       throw unusable('This page is written by the application; there is nothing to regenerate.')
     const plan = previous.plan as StoredPlan
@@ -194,16 +193,15 @@ export default class PortfolioRegenerate {
     }
     await recorder?.stage('composing')
     // Pictures stay as the author left them on each entry's sheet; the stored ids give their alt text.
-    const imageIds = [...new Set(entryRows.flatMap((r) => r.imageIds))]
+    const imageIds = [...new Set(stored.flatMap((r) => r.imageIds))]
     const found = imageIds.length
       ? await DocumentImage.query()
           .where('workspaceId', input.context.workspaceId)
           .whereIn('id', imageIds)
       : []
     const byId = new Map(found.map((image) => [image.id, image]))
-    const entries: EntryInput[] = contents.map((page, j) => ({
-      page,
-      images: entryRows[j].imageIds.flatMap((id): PortfolioImage[] => {
+    const pictures = (ids: string[]) =>
+      ids.flatMap((id): PortfolioImage[] => {
         const image = byId.get(id)
         return image
           ? [
@@ -214,7 +212,17 @@ export default class PortfolioRegenerate {
               },
             ]
           : []
-      }),
+      })
+    // A continuation row follows its brief row and keeps the real pictures it was given.
+    const continuationIds = (j: number) => {
+      const at = stored.findIndex((r) => r === entryRows[j])
+      const next = stored[at + 1]
+      return next?.designId === 'entry' ? next.imageIds : []
+    }
+    const entries: EntryInput[] = contents.map((page, j) => ({
+      page,
+      images: pictures(entryRows[j].imageIds),
+      continuationImages: pictures(continuationIds(j)).filter((p) => !p.generated),
     }))
     const cited = new Set(entries.flatMap((e) => entryChunks(e.page)))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
@@ -291,7 +299,7 @@ export default class PortfolioRegenerate {
           queries: [],
           chunkIds: [],
           citedChunkIds: continuationChunks(continuation),
-          imageIds: [],
+          imageIds: continuationIds(j),
           content: continuation,
           wordCount: null,
           fillRatio: null,

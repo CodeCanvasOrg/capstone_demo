@@ -55,7 +55,8 @@ export const entryLimit = (chunks: SourceChunk[]) =>
 
 /**
  * The plan's `continuation` flags cleared where an entry's share of the retrieved words is under
- * CONTINUATION_MIN_WORDS. TODO(v2 phase 2: writer): confirm the rule.
+ * CONTINUATION_MIN_WORDS (900, see portfolio_prompts.ts): the model asks for a continuation page only
+ * when the sources hold more than a full brief carries, and this keeps it from asking when they cannot.
  */
 export function boundContinuation(entries: PlanEntry[], words: number): PlanEntry[] {
   const allowed = continuationAllowed(entries.length ? words / entries.length : 0)

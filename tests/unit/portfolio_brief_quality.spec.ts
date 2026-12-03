@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import {
   briefPageSchema,
   planEntrySchema,
+  type ContinuationPage,
   type PlanEntry,
 } from '../../shared/canvas/portfolio/content.ts'
 import {
@@ -10,6 +11,15 @@ import {
   sanitizeBrief,
   validateBrief,
 } from '../../shared/canvas/portfolio/quality.ts'
+import {
+  BRIEF_FILL_TARGET,
+  CONTINUATION_MIN_FILL,
+  CONTINUATION_MIN_ROWS,
+  decideContinuation,
+  emptySlots,
+  keepContinuation,
+  needsExpand,
+} from '../../app/services/canvas/portfolio/portfolio_writer.ts'
 import { boundContinuation } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
 import {
   CONTINUATION_MIN_WORDS,
@@ -177,5 +187,67 @@ test.group('continuation bound', () => {
       boundContinuation([entry(true)], 0).map((e) => e.continuation),
       [false]
     )
+  })
+})
+
+test.group('expand trigger and continuation keep rule', () => {
+  const rowsOf = (count: number, body: string): ContinuationPage =>
+    ({
+      title: 'T',
+      category: 'C',
+      intro: 'I',
+      rows: Array.from({ length: count }, (_, i) => ({ label: `Row ${i}`, body, chunks: ['a'] })),
+      claims: [],
+      summary: 'S',
+      reviewer_notes: ['Row 2 is thin.'],
+    }) as ContinuationPage
+  const long =
+    'Planners compared twelve districts against the baseline each summer, using the same sensors in every district through the whole pilot and recording the readings at noon and at night.'
+
+  test('a brief under 90% of the page is expanded once', ({ assert }) => {
+    assert.equal(BRIEF_FILL_TARGET, 0.9)
+    assert.isTrue(needsExpand(0.89))
+    assert.isFalse(needsExpand(0.9))
+    assert.isFalse(needsExpand(1))
+  })
+
+  test('a continuation page needs 4 printed rows filling 75% of their lines', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_ROWS, 4)
+    assert.equal(CONTINUATION_MIN_FILL, 0.75)
+    assert.isTrue(keepContinuation(rowsOf(6, long)))
+    // Too few rows, however long.
+    assert.isFalse(keepContinuation(rowsOf(3, long)))
+    // Enough rows, but short ones leave the page sparse.
+    assert.isFalse(keepContinuation(rowsOf(6, 'Short.')))
+    assert.isFalse(keepContinuation(undefined))
+  })
+
+  test('rows with an empty body do not count as printed', ({ assert }) => {
+    const page = rowsOf(6, long)
+    page.rows[0].body = ''
+    page.rows[1].body = ''
+    page.rows[2].body = ''
+    assert.isFalse(keepContinuation(page))
+  })
+
+  test('a dropped continuation page moves its notes to the brief with a note', ({ assert }) => {
+    const sparse = rowsOf(2, 'Short.')
+    const { page } = decideContinuation(brief(), sparse)
+    assert.isUndefined(page.continuation)
+    assert.include(page.reviewer_notes, 'Row 2 is thin.')
+    assert.include(
+      page.reviewer_notes,
+      'Continuation page dropped: not enough material to fill it.'
+    )
+    const kept = decideContinuation(brief(), rowsOf(6, long)).page
+    assert.isDefined(kept.continuation)
+    assert.notInclude(
+      kept.reviewer_notes,
+      'Continuation page dropped: not enough material to fill it.'
+    )
+  })
+
+  test('empty optional slots are named for the expand call', ({ assert }) => {
+    assert.deepEqual(emptySlots(brief()), ['results', 'steps', 'capabilities', 'roadmap', 'cta'])
   })
 })

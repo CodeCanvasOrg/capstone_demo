@@ -57,6 +57,11 @@ export type PortfolioImage = { imageId: string; alt: string; generated?: boolean
 export type EntryInput = {
   page: EntryPage
   images?: PortfolioImage[]
+  /**
+   * Real pictures for the continuation page's figure (at most 4, never generated, none the brief
+   * uses). Added by the writer phase; the continuation layout reads it.
+   */
+  continuationImages?: PortfolioImage[]
   /** Draws the design's sample thumbnails in the figure frame: for the template's own sample only. */
   sampleFigure?: boolean
 }
@@ -724,7 +729,10 @@ export function composePortfolio(input: PortfolioInput): CanvasDocument {
       sheets.push(composeBrief(entry, ctx()))
       if (entry.page.continuation)
         sheets.push(
-          composeContinuation(entry.page.continuation, { ...ctx(), images: entry.images })
+          composeContinuation(entry.page.continuation, {
+            ...ctx(),
+            images: entry.continuationImages,
+          })
         )
     })
     const groups = sourcesGroups(input.entries, sheets, input.sources, reps)

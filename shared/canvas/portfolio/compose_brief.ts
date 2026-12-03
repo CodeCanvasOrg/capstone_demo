@@ -550,6 +550,17 @@ export function briefFill(page: BriefPage, hasImage: boolean): number {
   return 1
 }
 
+/** Fields of the brief that are well under their slot, with their lines now and their target. */
+// TODO(v2 merge): stub; the brief-fill agent's real version wins at merge.
+export const briefShortFields = (
+  _page: BriefPage,
+  _hasImage: boolean
+): { field: string; lines: number; max: number }[] => []
+
+/** Minimum lines per field the brief should reach to fill its page, by field name. */
+// TODO(v2 merge): stub; the brief-fill agent's real version wins at merge.
+export const briefTargets = (): Record<string, number> => ({})
+
 /** Every field of the brief that is over its slot's line budget, measured at the real widths. */
 export function briefOverBudget(page: BriefPage, hasImage: boolean): BudgetIssue[] {
   const issues: BudgetIssue[] = []

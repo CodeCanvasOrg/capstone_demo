@@ -6,7 +6,12 @@ import CanvasService from '#services/canvas/canvas_service'
 import config from '#config/open_router'
 import EmbeddingService from '#services/documents/embedding_service'
 import OpenRouterService from '#services/open_router_service'
-import type { CoverPage, BriefPage, PortfolioPlan } from '../../shared/canvas/portfolio/content.ts'
+import type {
+  CoverPage,
+  BriefPage,
+  ContinuationPage,
+  PortfolioPlan,
+} from '../../shared/canvas/portfolio/content.ts'
 import { account, source } from './workspaces.ts'
 
 type Account = Awaited<ReturnType<typeof account>>
@@ -85,12 +90,18 @@ export type PortfolioModelOptions = {
   /** Throw for the entry writer. */
   fail?: boolean
   gaps?: string[]
+  /**
+   * Plan a continuation page for every entry and answer its call with a full page. The planner
+   * still clears the flag when the test sources are under 900 words, so this matters only for
+   * sources that are long enough.
+   */
+  continuation?: boolean
   /** The planner waits for this before answering. */
   gate?: Promise<void>
 }
 
 export type PortfolioCall = {
-  kind: 'plan' | 'entry' | 'cover'
+  kind: 'plan' | 'entry' | 'continuation' | 'cover'
   corrections: string[]
   model: string
 }
@@ -127,6 +138,7 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
         ],
         keyTerms: [],
         wantsImages: false,
+        continuation: !!options.continuation,
       })),
       coverageGaps: options.gaps ?? [],
     } satisfies PortfolioPlan
@@ -179,7 +191,23 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
       reviewer_notes: [],
     } as BriefPage
   }
-  proto.writeCaseStudyContinuation = async () => null
+  proto.writeCaseStudyContinuation = async (input) => {
+    calls.push({ kind: 'continuation', corrections: input.corrections ?? [], model: input.model })
+    if (!options.continuation) return null
+    const payload = JSON.parse(input.user)
+    const ids = [...String(payload.sources).matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
+    const chunks = ids.slice(0, 1)
+    const labels = ['Context', 'Research', 'Approach', 'Evaluation', 'Evidence', 'Lessons']
+    return {
+      title: payload.entry.title,
+      category: payload.entry.category,
+      intro: 'More detail on how the districts were studied and what the planners learned.',
+      rows: labels.map((label, i) => ({ label, body: BODIES[i], chunks })),
+      claims: [],
+      summary: `Entry ${payload.entry.number} continued.`,
+      reviewer_notes: [],
+    } as ContinuationPage
+  }
   proto.writePortfolioCover = async (input) => {
     calls.push({ kind: 'cover', corrections: input.corrections ?? [], model: input.model })
     return {
