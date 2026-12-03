@@ -21,8 +21,10 @@ import type { PortfolioImage } from '../../../../shared/canvas/portfolio/compose
 import type { PlanEntry } from '../../../../shared/canvas/portfolio/content.ts'
 import { ENTRY_FIGURE, HERO_FRAME_PT } from '../../../../shared/canvas/portfolio/tokens.ts'
 
-/** Pictures an entry's figure holds: the brief has one hero picture, detail pages get none. */
+/** Pictures an entry's brief holds: its one hero picture. */
 export const MAX_PICTURES = 1
+/** Pictures a continuation page's figure holds: real ones the brief does not use, never generated. */
+export const MAX_CONTINUATION_PICTURES = 4
 /** Shortest edge a picture may have in a figure cell, in pixels. */
 const MIN_EDGE = 300
 /** A picture scoring under this is not relevant enough to print beside an entry. */
@@ -125,6 +127,11 @@ export default class PortfolioImagePlanner {
     evidence: Map<number, ImageEvidence[]>
     /** The written briefs by entry index, when known: pictures are scored against them too. */
     briefs?: ReadonlyMap<number, IllustrationSubject>
+    /**
+     * Entries with a continuation page and the map to fill with its pictures: the best pictures the
+     * briefs did not take, up to MAX_CONTINUATION_PICTURES each. They are real pictures only.
+     */
+    continuation?: { entries: ReadonlySet<number>; into: Map<number, PictureChoice[]> }
     guard: () => Promise<void>
   }): Promise<Map<number, PictureChoice[]>> {
     const choices = new Map<number, PictureChoice[]>()
@@ -134,6 +141,7 @@ export default class PortfolioImagePlanner {
       .whereNotNull('height')
     const uploads = own.filter((image) => image.origin === 'upload')
     const used = { keys: new Set<string>(), hashes: [] as string[] }
+    const spare = new Map<number, PictureChoice[]>()
     for (const [index, entry] of input.entries.entries()) {
       const brief = input.briefs?.get(index)
       const subject = [
@@ -203,7 +211,22 @@ export default class PortfolioImagePlanner {
         if (c.phash) used.hashes.push(c.phash)
       }
       if (best.length) choices.set(index, best)
+      if (input.continuation?.entries.has(index)) spare.set(index, ranked)
     }
+    // Second pass: what the briefs left, so no entry's brief loses its picture to a continuation page.
+    if (input.continuation)
+      for (const [index, ranked] of spare) {
+        const more: PictureChoice[] = []
+        for (const c of ranked) {
+          if (more.length >= MAX_CONTINUATION_PICTURES) break
+          const key = c.imageId ? `upload:${c.imageId}` : `chunk:${c.chunkId}`
+          if (used.keys.has(key) || (c.phash && isDuplicate(c.phash, used.hashes))) continue
+          more.push(c)
+          used.keys.add(key)
+          if (c.phash) used.hashes.push(c.phash)
+        }
+        if (more.length) input.continuation.into.set(index, more)
+      }
     return choices
   }
 

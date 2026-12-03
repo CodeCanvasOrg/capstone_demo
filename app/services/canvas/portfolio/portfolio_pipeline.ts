@@ -255,6 +255,10 @@ export default class PortfolioPipeline {
     // Pictures come after the briefs: they are scored against what each brief says, and an entry
     // with no usable source picture gets a labelled AI illustration when that is switched on.
     await stage('images')
+    const spare = new Map<number, PictureChoice[]>()
+    const withContinuation = new Set(
+      entries.flatMap((_, i) => (written.get(i)!.page.continuation ? [i] : []))
+    )
     const choices = options.images
       ? await pictures.select({
           context: input.context,
@@ -262,6 +266,7 @@ export default class PortfolioPipeline {
           entries,
           evidence: imageEvidence,
           briefs: new Map(entries.map((_, i) => [i, written.get(i)!.page])),
+          continuation: { entries: withContinuation, into: spare },
           guard,
         })
       : new Map<number, PictureChoice[]>()
@@ -286,6 +291,15 @@ export default class PortfolioPipeline {
           guard,
         })
       : new Map<number, (PortfolioImage & { dpi: number })[]>()
+    // Real pictures only: the continuation figure never shows a generated one.
+    const placedSpare = spare.size
+      ? await pictures.place({
+          context: input.context,
+          documentId: input.documentId,
+          choices: spare,
+          guard,
+        })
+      : new Map<number, (PortfolioImage & { dpi: number })[]>()
 
     await stage('composing')
     const sources = new Map<string, SourceInfo>()
@@ -293,6 +307,7 @@ export default class PortfolioPipeline {
     const inputs: EntryInput[] = entries.map((_, i) => ({
       page: written.get(i)!.page,
       images: placed.get(i) ?? [],
+      continuationImages: (placedSpare.get(i) ?? []).filter((p) => !p.generated).slice(0, 4),
     }))
     const cited = new Set(inputs.flatMap((e) => entryChunks(e.page)))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
@@ -334,6 +349,7 @@ export default class PortfolioPipeline {
       canvas.sheets.length,
       choices,
       placed,
+      placedSpare,
       evidence,
       cover.cover
     )
@@ -381,6 +397,7 @@ export default class PortfolioPipeline {
     sheetCount: number,
     choices: Map<number, PictureChoice[]>,
     placed: Map<number, (PortfolioImage & { dpi: number })[]>,
+    placedSpare: Map<number, (PortfolioImage & { dpi: number })[]>,
     evidence: Map<number, { chunks: SourceChunk[] }>,
     cover: CoverPage
   ) {
@@ -427,7 +444,7 @@ export default class PortfolioPipeline {
           queries: [],
           chunkIds: [],
           citedChunkIds: continuationChunks(continuation),
-          imageIds: [],
+          imageIds: (placedSpare.get(i) ?? []).map((p) => p.imageId),
           content: continuation,
           wordCount: null,
           fillRatio: null,

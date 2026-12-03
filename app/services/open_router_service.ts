@@ -84,7 +84,6 @@ const IMAGE_TIMEOUT_MS = 150_000
 
 /**
  * The continuation call: a page, or `skip: true` when the sources hold nothing new for it.
- * TODO(v2 phase 2: writer): confirm the tool schema and prompt.
  */
 const continuationCallSchema = z.object({
   skip: z.boolean().default(false),
