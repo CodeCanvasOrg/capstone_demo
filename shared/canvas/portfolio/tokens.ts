@@ -400,3 +400,83 @@ export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle 
     ...extra,
   }
 }
+
+// ---------------------------------------------------------------------- DETAIL
+
+/**
+ * The detail page (design id `detail`, the 7/11 layout). Type roles live here, apart from `TYPE`,
+ * so the brief page's additions to that table cannot clash with them; `detailStyle` turns one
+ * into a frame style exactly as `style` does, and `measure.ts` accepts the specs directly.
+ */
+export const DETAIL_TYPE = {
+  badge: { size: 9, line: 12, weight: 700, tracking: 0.5, color: 'white' },
+  eyebrow: { size: 9, line: 12, weight: 700, tracking: 1.8, color: 'gold', caps: true },
+  heading: {
+    size: 26,
+    line: 31,
+    weight: 700,
+    tracking: -0.8,
+    color: 'navy',
+    display: true,
+  },
+  lead: { size: 12, line: 18, weight: 400, color: 'inkSecondary' },
+  tableHead: { size: 7.5, line: 12, weight: 700, tracking: 1.05, color: 'navy', caps: true },
+  cell: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
+  cellFirst: { size: 9.5, line: 13.5, weight: 700, color: 'navy' },
+  cardsTitle: { size: 15, line: 20, weight: 700, color: 'navy' },
+  cardTitle: { size: 10.5, line: 14, weight: 700, color: 'navy' },
+  cardBody: { size: 9, line: 13, weight: 400, color: 'inkSecondary' },
+  calloutTitle: { size: 8, line: 12, weight: 700, tracking: 1.2, color: 'navy', caps: true },
+  calloutBody: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
+} as const satisfies Record<string, TypeSpec>
+export type DetailTypeRole = keyof typeof DETAIL_TYPE
+
+/** A detail role as a canvas frame style. */
+export function detailStyle(role: DetailTypeRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = DETAIL_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+export const DETAIL = {
+  top: 57,
+  badge: { w: 24, h: 17, radius: 4, gap: 9 },
+  heading: { y: 84, lines: 1 },
+  rule: { gap: 8, w: 110, h: 4 },
+  lead: { gap: 17, w: 370, lines: 3 },
+  /** Space kept between the last block and the footer. */
+  bottomGap: 20,
+  /** Space above each block that follows another. */
+  blockGap: 24,
+  table: {
+    maxLines: 4,
+    head: { h: 24, padTop: 8 },
+    ruleH: 1.5,
+    rowPad: 9,
+    padRight: 14,
+    minColW: 80,
+    minRows: 2,
+  },
+  cards: {
+    titleH: 20,
+    titleGap: 12,
+    gap: 12,
+    pad: 12,
+    radius: 5,
+    titleLines: 2,
+    bodyLines: 4,
+    titleBodyGap: 4,
+    perRow: 3,
+  },
+  callout: { pad: 12, edge: 4, titleGap: 3, bodyLines: 3 },
+} as const
+
+export const DETAIL_LEAD_W = DETAIL.lead.w
