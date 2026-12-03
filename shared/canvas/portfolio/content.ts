@@ -187,7 +187,7 @@ export type CoverMeta = { label: string; value: string; secondary?: string }
 
 export type BudgetIssue = { field: string; lines: number; max: number }
 
-const SUP_CHARS_PER_SOURCE = 1
+const SUP_CHARS_PER_SOURCE = 2
 
 /** Text of a row as it prints: the constraint, then the body. */
 export const rowText = (row: Pick<EntryRow, 'body' | 'constraint'>) =>
@@ -198,9 +198,7 @@ export const printedRows = (rows: readonly EntryRow[]) =>
   rows.filter((row) => row.label.trim() && rowText(row).trim())
 
 /** Lines `row` takes, with room kept for its footnote marks. */
-export function rowBodyLines(row: EntryRow, count: number, index: number) {
-  void index
-  void count
+export function rowBodyLines(row: EntryRow) {
   const marks = new Set(row.chunks).size * SUP_CHARS_PER_SOURCE
   return lineCount(rowText(row) + '0'.repeat(marks), ENTRY.rowsW, 'rowBody')
 }
@@ -218,7 +216,7 @@ export function entryOverBudget(page: ContinuationPage): BudgetIssue[] {
   const budgets = rowLines(rows.length)
   rows.forEach((row, i) => {
     add(`rows[${i}].label`, lineCount(row.label, ENTRY.rowsW, 'rowLabel'), 1)
-    add(`rows[${i}].body`, rowBodyLines(row, rows.length, i), budgets[i])
+    add(`rows[${i}].body`, rowBodyLines(row), budgets[i])
     if (hasOverlongWord(rowText(row), ENTRY.rowsW, 'rowBody'))
       issues.push({ field: `rows[${i}].body`, lines: 99, max: budgets[i] })
   })
@@ -314,6 +312,8 @@ export function fitEntry(page: ContinuationPage): { page: ContinuationPage; note
   const budgets = rowLines(next.rows.length)
   next.rows = next.rows.map((row, i) => {
     const marks = '0'.repeat(new Set(row.chunks).size * SUP_CHARS_PLACEHOLDER)
+    const strip = (t: string) =>
+      (marks && t.endsWith(marks) ? t.slice(0, -marks.length) : t).trimEnd()
     const label = cut(`Row ${i + 1} label`, row.label, ENTRY.rowsW, 'rowLabel', 1)
     // The constraint is kept whole when it fits alone; the body gives way first.
     const limit = budgets[i]
@@ -321,16 +321,14 @@ export function fitEntry(page: ContinuationPage): { page: ContinuationPage; note
       ? cut(`Row ${i + 1} constraint`, row.constraint, ENTRY.rowsW, 'rowBody', limit)
       : undefined
     let body = row.body
-    if (rowBodyLines({ ...row, label, constraint, body }, next.rows.length, i) > limit) {
+    if (rowBodyLines({ ...row, label, constraint, body }) > limit) {
       const joined = trimToLines(
         [constraint, body].filter(Boolean).join(' ') + marks,
         ENTRY.rowsW,
         'rowBody',
         limit
       )
-      body = constraint
-        ? joined.text.slice(constraint.length).trim().replace(/0+$/, '')
-        : joined.text.replace(/0+$/, '')
+      body = constraint ? strip(joined.text.slice(constraint.length).trim()) : strip(joined.text)
       notes.push(`Row ${i + 1} was shortened to fit its space.`)
     }
     return { ...row, label, constraint, body }
@@ -437,10 +435,7 @@ export function entryFill(page: Pick<ContinuationPage, 'rows'>): number {
   const rows = printedRows(page.rows)
   if (!rows.length) return 0
   const budgets = rowLines(rows.length)
-  const used = rows.reduce(
-    (n, row, i) => n + Math.min(rowBodyLines(row, rows.length, i), budgets[i]),
-    0
-  )
+  const used = rows.reduce((n, row, i) => n + Math.min(rowBodyLines(row), budgets[i]), 0)
   const room = budgets.reduce((a, b) => a + b, 0)
   return Number((used / room).toFixed(3))
 }

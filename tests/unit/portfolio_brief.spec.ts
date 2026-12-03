@@ -150,6 +150,24 @@ test.group('portfolio brief budgets', () => {
     assert.isTrue(briefOverBudget(page, true).some((i) => i.field === 'headline'))
   })
 
+  test('a brief step body reserves room for the marks of two sources', ({ assert }) => {
+    const words = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
+    const stepOver = (text: string, chunks: string[]) =>
+      briefOverBudget(
+        withPage((p) => {
+          p.steps[0].body = text
+          p.steps[0].chunks = chunks
+        }).page,
+        true
+      ).some((i) => i.field === 'steps[0].body')
+    let found = false
+    for (let n = 1; n < 200 && !found; n++) {
+      const text = Array.from({ length: n }, (_, i) => words[i % words.length]).join(' ')
+      if (!stepOver(text, []) && stepOver(text, ['sample-r01', 'sample-t01'])) found = true
+    }
+    assert.isTrue(found)
+  })
+
   test('fitBrief brings an over-long page within budget', ({ assert }) => {
     const sentence = 'The pipeline reads every document on site and fills the declaration. '
     const page = withPage((p) => {

@@ -10,6 +10,7 @@ import {
   fitEntry,
   citedChunks,
   printedRows,
+  rowBodyLines,
   sanitizeEntry,
   validateEntry,
   planEntrySchema,
@@ -23,6 +24,8 @@ import {
   portfolioReport,
 } from '../../shared/canvas/portfolio/quality.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
+import { lineCount } from '../../shared/canvas/portfolio/measure.ts'
+import { ENTRY, rowLines } from '../../shared/canvas/portfolio/tokens.ts'
 import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRIES_BY_DEPTH,
@@ -238,6 +241,36 @@ test.group('portfolio content: continuation page', () => {
     const thin = page()
     thin.rows = thin.rows.map((r) => ({ ...r, body: 'Short.', constraint: undefined }))
     assert.isBelow(entryFill(thin), full)
+  })
+
+  test('footnote marks take room: two sources can push a row past its lines', ({ assert }) => {
+    const budget = rowLines(3)[0]
+    const words = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
+    let body = ''
+    for (let n = 1; n < 400; n++) {
+      const text = Array.from({ length: n }, (_, i) => words[i % words.length]).join(' ')
+      const bare = lineCount(text, ENTRY.rowsW, 'rowBody')
+      const twoSources = lineCount(text + '0000', ENTRY.rowsW, 'rowBody')
+      if (bare === budget && twoSources === budget + 1) {
+        body = text
+        break
+      }
+    }
+    assert.isNotEmpty(body)
+    const row = { ...page().rows[0], label: 'Context', constraint: undefined, body }
+    assert.equal(rowBodyLines({ ...row, chunks: [] }), budget)
+    assert.equal(rowBodyLines({ ...row, chunks: ['sample-r01', 'sample-t01'] }), budget + 1)
+  })
+
+  test('fitEntry keeps real trailing zeros when it cuts a row', ({ assert }) => {
+    const p = page()
+    p.rows[0] = {
+      ...p.rows[0],
+      constraint: undefined,
+      body: 'Each reviewer cleared 400. ' + 'More context about the study design. '.repeat(40),
+    }
+    const fitted = fitEntry(p)
+    assert.isTrue(fitted.page.rows[0].body.startsWith('Each reviewer cleared 400.'))
   })
 
   test('cited chunks are in reading order without repeats', ({ assert }) => {
