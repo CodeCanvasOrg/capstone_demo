@@ -151,8 +151,11 @@ export default class EvalCanvas extends BaseCommand {
               ? validateDetail(row.content as never, evidence)
               : []
         )
-        // A figure in a result that the chunks it cites do not contain is an invented figure.
-        const invented = problems.filter((problem) => problem.code === 'result_unsupported')
+        // A figure that the chunks it cites do not contain is an invented figure.
+        const invented = problems.filter(
+          (problem) =>
+            problem.code === 'result_unsupported' || problem.code === 'unsupported_number'
+        )
         const checks = [
           ['the document has a brief page for its entries', entries.length > 0],
           ['no source talk in client copy', !problems.some((p) => p.code === 'source_talk')],

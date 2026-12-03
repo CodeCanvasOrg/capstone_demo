@@ -133,6 +133,23 @@ test.group('brief copy quality', () => {
       'source_talk'
     )
   })
+
+  test('a figure in brief prose or a detail row must appear in its cited chunks', ({ assert }) => {
+    const page = brief()
+    page.challenge.text = 'Officers retyped 3,000 invoices by hand.'
+    assert.deepEqual(
+      validateBrief(page, evidence).map((p) => `${p.code}:${p.field}:${p.detail}`),
+      ['unsupported_number:challenge:3000']
+    )
+    const detail = structuredClone(SAMPLE_DETAIL)
+    detail.table!.rows[0] = { cells: ['Stage', 'Took 7 days'], chunks: ['a'] }
+    assert.deepEqual(
+      validateDetail(detail, evidence)
+        .filter((p) => p.code === 'unsupported_number')
+        .map((p) => `${p.code}:${p.field}:${p.detail}`),
+      ['unsupported_number:table.rows[0]:7']
+    )
+  })
 })
 
 test.group('detail page bound', () => {

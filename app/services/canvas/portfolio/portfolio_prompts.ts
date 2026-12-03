@@ -136,6 +136,7 @@ const PROBLEM_TEXT: Record<string, string> = {
   result_unsupported: 'has a figure its cited chunks do not contain',
   result_uncited: 'cites no chunk',
   uncited: 'cites no chunk',
+  unsupported_number: 'has a figure its cited chunks do not contain',
   duplicate_step: 'repeats an earlier title',
   duplicate_capability: 'repeats an earlier title',
 }
