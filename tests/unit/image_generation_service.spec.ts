@@ -8,6 +8,7 @@ import ImageGenerationService, {
   GENERATION_ASPECT,
   PRINT_SIZE,
 } from '#services/canvas/image_generation_service'
+import { HERO_FRAME_PT } from '../../shared/canvas/portfolio/tokens.ts'
 import { composePortfolio, frameIdFor } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
 import { SAMPLE_BRIEF } from '../../shared/canvas/portfolio/sample.ts'
@@ -46,10 +47,13 @@ test.group('ImageGenerationService', (group) => {
     assert.equal(ImageGenerationService.model(), 'vendor/other-image')
   })
 
-  test('the print size is the 190 x 150 pt hero card at 300 dpi, landscape', ({ assert }) => {
-    assert.deepEqual(PRINT_SIZE, { width: 792, height: 625 })
+  test('the print size is the hero card picture area at 300 dpi, landscape', ({ assert }) => {
+    assert.deepEqual(PRINT_SIZE, {
+      width: Math.round((HERO_FRAME_PT.w / 72) * 300),
+      height: Math.round(((HERO_FRAME_PT.h - HERO_FRAME_PT.labelStrip) / 72) * 300),
+    })
     assert.isAbove(PRINT_SIZE.width, PRINT_SIZE.height)
-    assert.equal(GENERATION_ASPECT, '4:3')
+    assert.equal(GENERATION_ASPECT, '3:2')
   })
 
   test('the provider is asked for the landscape aspect', async ({ assert }) => {
@@ -59,9 +63,9 @@ test.group('ImageGenerationService', (group) => {
       return answer(1184, 864)
     })
     const made = await new ImageGenerationService().generate({ prompt: 'p' })
-    assert.equal(aspect, '4:3')
-    assert.equal(made.width, 792)
-    assert.equal(made.height, 625)
+    assert.equal(aspect, GENERATION_ASPECT)
+    assert.equal(made.width, PRINT_SIZE.width)
+    assert.equal(made.height, PRINT_SIZE.height)
   })
 
   test('the prompt states the subject, scene and each object, in the palette', ({ assert }) => {
