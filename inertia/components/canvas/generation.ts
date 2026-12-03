@@ -99,9 +99,10 @@ export const stepIndex = (run: Run) =>
 export type Quality = { level: 'ok' | 'warn' | 'bad'; reasons: string[] }
 
 /**
- * Amber when an entry uses under 70% of its rows' space, cites fewer than two sources or has a
- * picture under 200 dpi; red when it has placeholders to fill in. The cover and the sources
- * pages (which the application writes) have no quality to show.
+ * Amber when a page is under its fill floor (70% of its space for an entry; 35% for a brief,
+ * whose fill counts only the challenge and solution, matching the backend's `minFill / 2`),
+ * cites fewer than two sources or has a picture under 200 dpi; red when it has placeholders to
+ * fill in. The cover and the sources pages (which the application writes) have no quality to show.
  */
 export function quality(page: RunPage): Quality | null {
   if (page.design !== 'brief' && page.design !== 'entry') return null
@@ -115,7 +116,8 @@ export function quality(page: RunPage): Quality | null {
     if (level === 'ok') level = 'warn'
     reasons.push(reason)
   }
-  if (page.fill !== null && page.fill < 0.7) warn(`${Math.round(page.fill * 100)}% full`)
+  const floor = page.design === 'brief' ? 0.35 : 0.7
+  if (page.fill !== null && page.fill < floor) warn(`${Math.round(page.fill * 100)}% full`)
   if (page.citations < 2) warn(page.citations ? 'One citation' : 'No citations')
   if (page.dpi !== null && page.dpi < 200)
     warn(`Picture is ${page.dpi} dpi (200 or more prints sharp)`)

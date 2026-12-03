@@ -89,7 +89,7 @@ Several items touch the same file in different functions (noted per item); the h
   - Fix: Hints: concise `'1 to 3 entries on Auto'`, standard `'2 to 4 entries on Auto'`, detailed `'3 to 6 entries on Auto'` (from `ENTRIES_BY_DEPTH`; update the comment above `DEPTHS`). `pageSummary('auto')` → `'A cover, a one-page brief per entry (with up to two detail pages where the sources allow), then the sources: 2 to 4 entries for most sources.'`; for N: `` `A cover, ${N} ${N === 1 ? 'brief' : 'briefs'} (up to two detail pages each where the sources allow) and the sources: ${N + 2} to ${3 * N + 2} pages.` ``.
   - Verify: `npm run typecheck && npm run lint && node ace test functional --files tests/functional/canvas_generation_ui.spec.ts`
 
-- [ ] **E13 — Page strip marks a normal brief amber below 70% fill; the backend floor for a brief is 35%** (severity: low)
+- [x] **E13 — Page strip marks a normal brief amber below 70% fill; the backend floor for a brief is 35%** (severity: low)
   - Files: `inertia/components/canvas/generation.ts:106-121` (`quality`)
   - Problem: `portfolioProblems` holds a brief to `minFill / 2` (0.35) because its fill counts only the challenge and solution; `quality()` warns at `< 0.7` for `brief` as for the old `entry`, so a brief with two four-line paragraphs shows "60% full".
   - Fix: `const floor = page.design === 'brief' ? 0.35 : 0.7` and warn when `page.fill < floor`. Update the doc comment.
