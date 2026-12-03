@@ -16,15 +16,18 @@ import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
   COVER,
+  DETAIL,
+  DETAIL_LEAD_W,
+  DETAIL_TYPE,
   FOOTER,
   HAIRLINE,
-  HEADER,
   MARGIN,
   CONTENT_W,
   PAGE,
   SOURCES,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
+  detailStyle,
   pt,
   style,
   TYPE,
@@ -260,61 +263,6 @@ export const TYPE_LINE = {
 
 // ------------------------------------------------------------------ page chrome
 
-export function header(
-  b: SheetBuilder,
-  kind: 'entry' | 'sources' | 'brief' | 'detail',
-  number: string,
-  label: string,
-  title: string,
-  intro: string
-) {
-  const slot = (name: string) => `${kind}.${name}`
-  b.text(
-    slot('section_number'),
-    MARGIN,
-    HEADER.tag.y,
-    HEADER.tag.w,
-    HEADER.tag.h,
-    [paragraph(number)],
-    {
-      ...style('tagNumber'),
-      fill: tone('navy'),
-      radius: pt(HEADER.tag.radius),
-      align: 'center',
-      valign: 'middle',
-    }
-  )
-  const labelX = MARGIN + HEADER.tag.w + HEADER.tag.gap
-  b.text(
-    slot('section_label'),
-    labelX,
-    HEADER.label.y,
-    250,
-    TYPE_LINE.metaLabel,
-    [paragraph(label)],
-    style('tagLabel')
-  )
-  b.text(
-    slot('title'),
-    MARGIN,
-    HEADER.title.y,
-    HEADER.title.w,
-    HEADER.title.h,
-    [paragraph(title)],
-    style('heading')
-  )
-  b.rect('rule', MARGIN, HEADER.rule.y, HEADER.rule.w, HEADER.rule.h, { fill: tone('gold') })
-  b.text(
-    slot('intro'),
-    MARGIN,
-    HEADER.intro.y,
-    HEADER.intro.w,
-    linesHeight('intro', HEADER.intro.lines),
-    [paragraph(intro)],
-    style('intro')
-  )
-}
-
 export function footer(
   b: SheetBuilder,
   kind: 'entry' | 'sources' | 'brief' | 'detail',
@@ -523,8 +471,13 @@ export function sourcesGroups(
 }
 
 /** Geometry of the appendix: where rows may start and stop, and what a group's subheading takes. */
+/** Top of the appendix's lead, placed as the detail page places it: under the heading and gold rule. */
+const APPENDIX_LEAD_TOP =
+  DETAIL.heading.y + DETAIL_TYPE.heading.line + DETAIL.rule.gap + DETAIL.rule.h + DETAIL.lead.gap
+
 export const APPENDIX = {
-  top: SOURCES.top,
+  /** The lead is one line, then the detail page's block gap before the first group. */
+  top: APPENDIX_LEAD_TOP + DETAIL_TYPE.lead.line + DETAIL.blockGap,
   /** Last point a row may reach: clear of the footer. */
   bottom: FOOTER.y - 24,
   groupHead: 30,
@@ -572,6 +525,61 @@ export const appendixPageCount = (groups: readonly { refs: readonly unknown[] }[
 
 export const SOURCES_LEAD = 'Superscript numbers in the text refer to the documents below.'
 
+/** The appendix header, drawn with the detail page's geometry: badge "S", eyebrow, heading, gold rule, lead. */
+function appendixHeader(b: SheetBuilder, lead: string) {
+  const badge = DETAIL.badge
+  const eyebrowLine = DETAIL_TYPE.eyebrow.line
+  b.text(
+    'sources.section_number',
+    MARGIN,
+    DETAIL.top,
+    badge.w,
+    badge.h,
+    [paragraph('S')],
+    detailStyle('badge', {
+      fill: tone('navy'),
+      radius: pt(badge.radius),
+      align: 'center',
+      valign: 'middle',
+    })
+  )
+  b.text(
+    'sources.section_label',
+    MARGIN + badge.w + badge.gap,
+    DETAIL.top + (badge.h - eyebrowLine) / 2,
+    CONTENT_W - badge.w - badge.gap,
+    eyebrowLine,
+    [paragraph('SOURCES')],
+    detailStyle('eyebrow')
+  )
+  b.text(
+    'sources.title',
+    MARGIN,
+    DETAIL.heading.y,
+    CONTENT_W,
+    DETAIL_TYPE.heading.line,
+    [paragraph('Sources and evidence')],
+    detailStyle('heading')
+  )
+  b.rect(
+    'sources-rule',
+    MARGIN,
+    DETAIL.heading.y + DETAIL_TYPE.heading.line + DETAIL.rule.gap,
+    DETAIL.rule.w,
+    DETAIL.rule.h,
+    { fill: tone('gold') }
+  )
+  b.text(
+    'sources.intro',
+    MARGIN,
+    APPENDIX_LEAD_TOP,
+    DETAIL_LEAD_W,
+    DETAIL_TYPE.lead.line,
+    [paragraph(lead)],
+    detailStyle('lead')
+  )
+}
+
 /**
  * The sources appendix: one or more sheets with the detail page's header (badge "S", eyebrow
  * "SOURCES"), a subheading per entry and a row per document. Sheet `n` is `s${firstSheet + n}`.
@@ -583,12 +591,8 @@ export function composeSourcesAppendix(
   const pages = paginateAppendix(groups)
   return pages.map((blocks, p) => {
     const b = new SheetBuilder(`s${ctx.firstSheet + p}`)
-    header(
+    appendixHeader(
       b,
-      'sources',
-      'S',
-      'SOURCES',
-      'Sources and evidence',
       groups.some((g) => g.refs.length) ? SOURCES_LEAD : 'No source documents are cited.'
     )
     let y = APPENDIX.top
