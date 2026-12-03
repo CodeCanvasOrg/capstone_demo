@@ -59,6 +59,8 @@ export type StoredPlan = {
     questions: string[]
     keyTerms: string[]
     wantsImage: boolean
+    /** How many detail pages the entry was planned with, so a rewrite keeps them. */
+    detailPages?: number
   }[]
   /** Where every cited chunk is, so the sources pages can be composed again without the sources. */
   sources?: Record<string, SourceInfo>
@@ -71,6 +73,7 @@ const pageOf = (design: string, e: PlanEntry) => ({
   questions: e.questions,
   keyTerms: e.keyTerms,
   wantsImage: e.wantsImages,
+  detailPages: e.detailPages ?? 0,
 })
 
 /** What to look for in the sources for each entry: its subject first, then one query per question. */
