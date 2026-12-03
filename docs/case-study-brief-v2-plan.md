@@ -37,7 +37,7 @@ At most **one** continuation page per entry (was two detail pages). Page strip l
 The old layout, unchanged in look. Differences in content only:
 - header: same tag pill with the entry number, the entry's category as the section label, the entry
   title, and an intro that says what this page adds (not a repeat of the brief subhead);
-- rows: 4 to 8 rows with labels the brief does not already carry. The brief already shows Challenge,
+- rows: 6 to 8 rows with labels the brief does not already carry. The brief already shows Challenge,
   Solution and the steps, so continuation rows use: Context, Research, Approach (detail beyond the
   steps), Evaluation, Evidence, Constraints, Lessons, Next steps — in that order where they apply;
 - figure: only real source/uploaded pictures not already used on the brief (never a second AI
@@ -73,7 +73,7 @@ top of the challenge/solution band and the footnote rule the content uses. Targe
 **Continuation threshold.** A continuation page is written only when the planner's `detailPages`
 (renamed `continuation: boolean`) is true and the entry's retrieved source words exceed
 `CONTINUATION_MIN_WORDS` (start at 900, a documented constant). After writing, it is kept only when it
-has at least 4 printed rows and its row fill (`entryFill`, restored from 08ff780) ≥ 0.75; otherwise it
+has at least 6 printed rows (fewer cannot fill the page even with spread rows) and its row fill (`entryFill`, restored from 08ff780) ≥ 0.75; otherwise it
 is dropped and its reviewer notes move to the brief. Never print a sparse page.
 
 ## Work split (one Sonnet agent each, own worktree off `feature/case-study-brief-v2`)

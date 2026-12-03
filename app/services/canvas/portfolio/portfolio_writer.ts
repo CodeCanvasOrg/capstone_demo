@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/canvas/copy_rules.ts'
 import { wordCount } from '../../../../shared/canvas/fit.ts'
 import {
+  CONTINUATION_MIN_ROWS,
   coverOverBudget,
   entryFill,
   entryOverBudget,
@@ -60,9 +61,8 @@ const HAS_IMAGE = true
 
 /** A brief filling less of its page than this gets one expand call. */
 export const BRIEF_FILL_TARGET = 0.9
-/** A continuation page is kept only with at least this many printed rows... */
-export const CONTINUATION_MIN_ROWS = 4
-/** ...and rows that fill at least this share of their lines. */
+export { CONTINUATION_MIN_ROWS }
+/** A continuation page is kept only with at least CONTINUATION_MIN_ROWS printed rows, and rows that fill at least this share of their lines. */
 export const CONTINUATION_MIN_FILL = 0.75
 
 /** Whether a brief that fills `fill` of its page is expanded. */

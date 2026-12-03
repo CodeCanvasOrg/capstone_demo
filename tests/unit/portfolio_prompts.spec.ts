@@ -89,7 +89,8 @@ test.group('portfolio prompts', () => {
     assert.include(prompt, 'do not repeat the brief')
     assert.include(prompt, 'skip: true')
     assert.include(prompt, 'rows[0].body')
-    assert.include(prompt, '4 to 8 short rows')
+    assert.include(prompt, '6 to 8 short rows')
+    assert.include(prompt, 'If the sources cannot fill 6 rows with new detail, return skip: true.')
     assert.include(prompt, 'It prints first, in bold')
   })
 
