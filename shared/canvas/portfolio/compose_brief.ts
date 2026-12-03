@@ -86,7 +86,10 @@ const TAG_LABEL: Record<string, string> = {
 }
 
 /** Room for the superscripts at the end of a text, in the budget: one character per cited document. */
-const marks = (chunks: readonly string[]) => '0'.repeat(Math.min(new Set(chunks).size, 2))
+const marks = (chunks: readonly string[]) => '00'.repeat(Math.min(new Set(chunks).size, 2))
+
+/** A result value prints one superscript only (its first document), so it reserves one character. */
+const valueMarks = (chunks: readonly string[]) => (chunks.length ? '0' : '')
 
 /** One citation node per source document, in order of first mention. */
 function citations(
@@ -735,7 +738,7 @@ export function briefOverBudget(page: BriefPage, hasImage: boolean): BudgetIssue
   const results = page.results.slice(0, 3)
   const rw = resultW(results.length)
   results.forEach((r, i) => {
-    add(`results[${i}].value`, r.value + marks(r.chunks), rw, 'value', 1)
+    add(`results[${i}].value`, r.value + valueMarks(r.chunks), rw, 'value', 1)
     add(`results[${i}].label`, r.label, rw, 'label', BRIEF.band.labelLines)
   })
   const cw = colW()
@@ -865,7 +868,7 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
   const rw0 = resultW(next.results.length)
   const tooLong = new Set<number>()
   next.results.forEach((r, i) => {
-    if (count(r.value + marks(r.chunks), rw0, 'value') > 1) tooLong.add(i)
+    if (count(r.value + valueMarks(r.chunks), rw0, 'value') > 1) tooLong.add(i)
   })
   if (tooLong.size) {
     for (const i of tooLong)
@@ -874,7 +877,7 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
   }
   const rw = resultW(next.results.length)
   next.results.forEach((r, i) => {
-    r.value = fit(`Result ${i + 1} value`, r.value, rw, 'value', 1, marks(r.chunks))
+    r.value = fit(`Result ${i + 1} value`, r.value, rw, 'value', 1, valueMarks(r.chunks))
     r.label = fit(`Result ${i + 1} label`, r.label, rw, 'label', BRIEF.band.labelLines)
   })
   const cw = colW()
