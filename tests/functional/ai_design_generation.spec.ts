@@ -275,7 +275,7 @@ test.group('AI design generation', (group) => {
     assert.deepEqual(saved!.project.template, { id: 'portfolio', version: 1 })
     assert.deepEqual(
       pages.map((p) => p.designId),
-      ['cover', 'entry', 'sources', 'entry', 'sources']
+      ['cover', 'brief', 'brief', 'sources']
     )
     assert.match(
       pages[0].notes[0],
