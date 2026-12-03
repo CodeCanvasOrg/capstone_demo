@@ -28,15 +28,17 @@ export default class PortfolioTemplateCheck extends BaseCommand {
     const service = new PortfolioCheckService()
     const geometry = await service.geometry(this.tolerance)
     const visual = this.skipVisual ? [] : await service.visual()
-    const failed = geometry.failures.length > 0 || visual.some((v) => !v.ok)
+    const overflow = await service.overflow()
+    const failed = geometry.failures.length > 0 || visual.some((v) => !v.ok) || overflow.length > 0
     if (this.json) {
-      this.logger.log(JSON.stringify({ ...geometry, visual, ok: !failed }, null, 2))
+      this.logger.log(JSON.stringify({ ...geometry, visual, overflow, ok: !failed }, null, 2))
     } else {
       this.logger.info(`${geometry.checked} slots measured, ${geometry.drift.length} with drift`)
       for (const d of geometry.drift)
         this.logger.log(
           `${d.page.padEnd(8)} ${d.slot.padEnd(34)} ${d.metric.padEnd(5)} expected ${d.expected} got ${d.actual} (${d.delta > 0 ? '+' : ''}${d.delta})`
         )
+      for (const o of overflow) this.logger.error(`${o.sheet} ${o.frame}: text overflows its frame`)
       for (const v of visual)
         this.logger[v.ok ? 'success' : 'error'](
           `${v.page}: ${(v.differing * 100).toFixed(2)}% of pixels differ (limit ${(v.tolerance * 100).toFixed(1)}%)`

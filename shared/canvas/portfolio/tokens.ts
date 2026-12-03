@@ -139,14 +139,6 @@ export const COVER = {
   meta: { y: 738.2, w: 154.99, gap: 15.08, valueGap: 3 },
 } as const
 
-export const HEADER = {
-  tag: { y: 57, w: 20.25, h: 13.5, gap: 8.14, radius: 3.5 },
-  label: { y: 57.75 },
-  title: { y: 75.49, w: CONTENT_W, h: 29 },
-  rule: { y: 114, w: 79.5, h: 3 },
-  intro: { y: 127.99, w: 430, lines: 4 },
-} as const
-
 /** The label an AI-generated picture carries on the page and in the image library. */
 export const ILLUSTRATION_LABEL = 'AI-generated illustration'
 
@@ -328,3 +320,170 @@ export function thumbnailsSvg() {
 
 /** Millimetres per point, for sizing figure cells against picture pixels. */
 export const ENTRY_FIGURE = { mmPerPt: 25.4 / 72 } as const
+
+// ------------------------------------------------------------------- brief page
+
+/**
+ * The brief page (design id `brief`, the 6/11 mockup): navy hero, gold stat band, two columns,
+ * step flow, capability cards, roadmap strip, CTA bar and footnotes. Points; bands stack from the
+ * top with these gaps and a dropped band closes up.
+ */
+export const BRIEF = {
+  hero: {
+    height: 220,
+    bottomPad: 18,
+    eyebrowY: 50,
+    headlineY: 66,
+    headlineLines: 2,
+    gap: 10,
+    cardY: 58,
+  },
+  subhead: { lines: 3, wWithCard: 296, gap: 14 },
+  card: { w: 190, h: 142, radius: 6, pad: 8, labelStrip: 12 },
+  band: {
+    height: 120,
+    padTop: 22,
+    valueGap: 3,
+    labelLines: 2,
+    gap: 20,
+    pill: { h: 15, pad: 8, gap: 6 },
+  },
+  cols: { gap: 28, labelGap: 5, bodyLines: 5, gapAbove: 18 },
+  steps: { gapAbove: 18, rule: 2, ruleGap: 9, gap: 18, titleLines: 1, bodyLines: 3 },
+  caps: { gapAbove: 14, gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 3 },
+  roadmap: { gapAbove: 10, h: 24, radius: 5, padX: 10, labelW: 56, border: 0.75 },
+  cta: {
+    gapAbove: 10,
+    h: 36,
+    radius: 5,
+    padX: 14,
+    buttonH: 20,
+    buttonPadX: 12,
+    buttonMaxW: 168,
+    gap: 12,
+  },
+  foot: { ruleY: 770, textY: 776, lines: 2 },
+  /** The last y the stack may reach before the footnote rule; beyond it bands are dropped. */
+  limit: 762,
+} as const
+
+/** The picture area inside the brief's hero card, in points (a generated picture also gives up the label strip). */
+export const HERO_FRAME_PT = {
+  w: BRIEF.card.w - BRIEF.card.pad * 2,
+  h: BRIEF.card.h - BRIEF.card.pad * 2,
+  labelStrip: BRIEF.card.labelStrip,
+} as const
+
+/** Text roles of the brief page. Kept beside the geometry so the shared TYPE table stays as is. */
+export const BRIEF_TYPE = {
+  headline: { size: 24, line: 26.5, weight: 700, tracking: -0.7, color: 'white', display: true },
+  subhead: { size: 10, line: 15, weight: 400, color: 'light' },
+  value: { size: 28, line: 32, weight: 700, tracking: -0.7, color: 'navy', display: true },
+  label: { size: 9.5, line: 13, weight: 600, color: 'navy' },
+  tag: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'navy', caps: true },
+  section: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'goldDark', caps: true },
+  body: { size: 9.2, line: 13.2, weight: 400, color: 'navy' },
+  stepNumber: { size: 15, line: 18, weight: 700, color: 'gold', display: true },
+  stepTitle: { size: 10, line: 14, weight: 700, color: 'navy' },
+  small: { size: 8.3, line: 11.6, weight: 400, color: 'inkSecondary' },
+  cardTitle: { size: 9.5, line: 13, weight: 700, color: 'navy' },
+  ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
+  ctaButton: { size: 8.8, line: 12, weight: 700, color: 'navy' },
+  footnote: { size: 7, line: 10, weight: 400, color: 'muted' },
+} as const satisfies Record<string, TypeSpec>
+export type BriefRole = keyof typeof BRIEF_TYPE
+
+/** A brief role as a canvas frame style, the way `style` does it for the shared roles. */
+export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = BRIEF_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+// ---------------------------------------------------------------------- DETAIL
+
+/**
+ * The detail page (design id `detail`, the 7/11 layout). Type roles live here, apart from `TYPE`,
+ * so the brief page's additions to that table cannot clash with them; `detailStyle` turns one
+ * into a frame style exactly as `style` does, and `measure.ts` accepts the specs directly.
+ */
+export const DETAIL_TYPE = {
+  badge: { size: 9, line: 12, weight: 700, tracking: 0.5, color: 'white' },
+  eyebrow: { size: 9, line: 12, weight: 700, tracking: 1.8, color: 'gold', caps: true },
+  heading: {
+    size: 26,
+    line: 31,
+    weight: 700,
+    tracking: -0.8,
+    color: 'navy',
+    display: true,
+  },
+  lead: { size: 12, line: 18, weight: 400, color: 'inkSecondary' },
+  tableHead: { size: 7.5, line: 12, weight: 700, tracking: 1.05, color: 'navy', caps: true },
+  cell: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
+  cellFirst: { size: 9.5, line: 13.5, weight: 700, color: 'navy' },
+  cardsTitle: { size: 15, line: 20, weight: 700, color: 'navy' },
+  cardTitle: { size: 10.5, line: 14, weight: 700, color: 'navy' },
+  cardBody: { size: 9, line: 13, weight: 400, color: 'inkSecondary' },
+  calloutTitle: { size: 8, line: 12, weight: 700, tracking: 1.2, color: 'navy', caps: true },
+  calloutBody: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
+} as const satisfies Record<string, TypeSpec>
+export type DetailTypeRole = keyof typeof DETAIL_TYPE
+
+/** A detail role as a canvas frame style. */
+export function detailStyle(role: DetailTypeRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = DETAIL_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+export const DETAIL = {
+  top: 57,
+  badge: { w: 24, h: 17, radius: 4, gap: 9 },
+  heading: { y: 84, lines: 1 },
+  rule: { gap: 8, w: 110, h: 4 },
+  lead: { gap: 17, w: 370, lines: 3 },
+  /** Space kept between the last block and the footer. */
+  bottomGap: 20,
+  /** Space above each block that follows another. */
+  blockGap: 24,
+  table: {
+    maxLines: 4,
+    head: { h: 24, padTop: 8 },
+    ruleH: 1.5,
+    rowPad: 9,
+    padRight: 14,
+    minColW: 80,
+    minRows: 2,
+  },
+  cards: {
+    titleH: 20,
+    titleGap: 12,
+    gap: 12,
+    pad: 12,
+    radius: 5,
+    titleLines: 2,
+    bodyLines: 4,
+    titleBodyGap: 4,
+    perRow: 3,
+  },
+  callout: { pad: 12, edge: 4, titleGap: 3, bodyLines: 3 },
+} as const
+
+export const DETAIL_LEAD_W = DETAIL.lead.w

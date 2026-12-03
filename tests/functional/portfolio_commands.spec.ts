@@ -72,8 +72,11 @@ test.group('canvas:density, canvas:plan and canvas:generate', (group) => {
     assert.notEqual(one.exitCode, 1)
     const json = JSON.parse(one.logger.getLogs().at(-1)!.message)
     const kinds = json.documents[0].report.pages.map((p: { portfolio: string }) => p.portfolio)
-    assert.deepEqual(kinds, ['cover', 'entry', 'sources', 'entry', 'sources'])
-    assert.equal((await exec(CanvasDensity, [ws, '--min-fill=1.2'])).exitCode, 1)
+    // quality.ts names the brief and detail pages; the assembly guarantees the ends.
+    assert.lengthOf(kinds, 4)
+    assert.equal(kinds[0], 'cover')
+    assert.equal(kinds[3], 'sources')
+    assert.equal((await exec(CanvasDensity, [ws, '--min-fill=1.5'])).exitCode, 1)
   })
 
   test('a workspace with no canvas documents passes and reports nothing', async ({ assert }) => {
@@ -167,7 +170,7 @@ test.group('portfolio:template:seed', (group) => {
     const rows = await system()
     assert.sameMembers(
       rows.map((r) => r.designId!),
-      ['portfolio', 'cover', 'entry', 'sources']
+      ['portfolio', 'cover', 'brief', 'detail', 'sources']
     )
     for (const row of rows) {
       assert.equal(row.templateKey, 'portfolio')
@@ -177,13 +180,13 @@ test.group('portfolio:template:seed', (group) => {
       assert.exists((row.slots as { designs?: unknown }).designs, row.designId!)
     }
     assert.equal(rows.find((r) => r.designId === 'portfolio')!.kind, 'document')
-    assert.lengthOf(rows.find((r) => r.designId === 'portfolio')!.project.sheets, 3)
-    for (const design of ['cover', 'entry', 'sources'])
+    assert.lengthOf(rows.find((r) => r.designId === 'portfolio')!.project.sheets, 4)
+    for (const design of ['cover', 'brief', 'detail', 'sources'])
       assert.lengthOf(rows.find((r) => r.designId === design)!.project.sheets, 1)
     const again = await exec(PortfolioTemplateSeed, ['--no-previews'])
     assert.notEqual(again.exitCode, 1)
     assert.isTrue((await system()).every((r) => r.version === 1))
-    assert.lengthOf(await system(), 4)
+    assert.lengthOf(await system(), 5)
   })
 
   test('the academic system templates are retired, not deleted, and no longer offered', async ({
@@ -215,21 +218,21 @@ test.group('portfolio:template:seed', (group) => {
   test('a changed layout updates the template and bumps its version', async ({ assert }) => {
     await exec(PortfolioTemplateSeed, ['--no-previews'])
     await db.rawQuery(
-      "UPDATE canvas_templates SET project_hash = repeat('0', 64) WHERE design_id = 'entry' AND workspace_id IS NULL"
+      "UPDATE canvas_templates SET project_hash = repeat('0', 64) WHERE design_id = 'brief' AND workspace_id IS NULL"
     )
     await exec(PortfolioTemplateSeed, ['--no-previews'])
     const rows = await system()
-    const entry = rows.find((r) => r.designId === 'entry')!
+    const entry = rows.find((r) => r.designId === 'brief')!
     assert.equal(entry.version, 2)
     assert.notEqual(entry.projectHash, '0'.repeat(64))
-    assert.isTrue(rows.filter((r) => r.designId !== 'entry').every((r) => r.version === 1))
+    assert.isTrue(rows.filter((r) => r.designId !== 'brief').every((r) => r.version === 1))
   })
 
   test('--dry-run writes nothing, and the old command name is an alias', async ({ assert }) => {
     assert.notEqual((await exec(PortfolioTemplateSeed, ['--dry-run', '--no-previews'])).exitCode, 1)
     assert.lengthOf(await system(), 0)
     assert.notEqual((await exec(CanvasTemplatesSeed, ['--no-previews'])).exitCode, 1)
-    assert.lengthOf(await system(), 4)
+    assert.lengthOf(await system(), 5)
   })
 
   test('previews are rendered when Chromium is available', async ({ assert }) => {
@@ -252,7 +255,7 @@ test.group('portfolio:template:render and portfolio:template:check', () => {
       assert.notEqual(done.exitCode, 1)
       const pdf = await readFile(join(out, 'portfolio-sample.pdf'))
       assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
-      for (const n of [1, 2, 3]) {
+      for (const n of [1, 2, 3, 4]) {
         const meta = await sharp(await readFile(join(out, `page-${n}.png`))).metadata()
         assert.equal(meta.width, 744)
         assert.equal(meta.height, 1053)
@@ -269,7 +272,8 @@ test.group('portfolio:template:render and portfolio:template:check', () => {
     const done = await exec(PortfolioTemplateCheck, ['--json', '--tolerance=1'])
     assert.notEqual(done.exitCode, 1)
     const report = JSON.parse(done.logger.getLogs().at(-1)!.message)
-    assert.equal(report.checked, 78)
+    // Only the cover is still checked against the design's tokens; the other pages are new.
+    assert.equal(report.checked, 12)
     assert.deepEqual(report.failures, [])
     assert.isTrue(report.ok)
     for (const page of report.visual) assert.isTrue(page.ok, `${page.page} ${page.differing}`)

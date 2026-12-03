@@ -4,7 +4,6 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 type Thresholds = {
-  minRows: number
   minAvgFill: number
   maxAvgFill: number
   minCitations: number
@@ -68,7 +67,7 @@ export default class EvalCanvas extends BaseCommand {
       await import('#services/canvas/generation/canvas_generation_service')
     const { portfolioProblems, portfolioReport } =
       await import('../shared/canvas/portfolio/quality.ts')
-    const { validateEntry } = await import('../shared/canvas/portfolio/content.ts')
+    const { validateBrief, validateDetail } = await import('../shared/canvas/portfolio/quality.ts')
     const { randomUUID } = await import('node:crypto')
 
     const corpus = JSON.parse(await readFile(app.makePath(this.corpus), 'utf8')) as Corpus
@@ -142,17 +141,23 @@ export default class EvalCanvas extends BaseCommand {
         })
 
         const report = portfolioReport(generated.canvas)
-        const entries = report.pages.filter((p) => p.portfolio === 'entry')
-        // A number in a row that the chunks it cites do not contain is an invented figure.
-        const invented = generated.pages
-          .filter((row) => row.design === 'entry')
-          .flatMap((row) =>
-            validateEntry(row.content as never, new Map(Object.entries(generated.evidence))).filter(
-              (problem) => problem.code === 'unsupported_number'
-            )
-          )
+        const entries = report.pages.filter((p) => p.portfolio === 'brief')
+        const evidence = new Map(Object.entries(generated.evidence))
+        const problems = generated.pages.flatMap((row) =>
+          row.design === 'brief'
+            ? validateBrief(row.content as never, evidence)
+            : row.design === 'detail'
+              ? validateDetail(row.content as never, evidence)
+              : []
+        )
+        // A figure that the chunks it cites do not contain is an invented figure.
+        const invented = problems.filter(
+          (problem) =>
+            problem.code === 'result_unsupported' || problem.code === 'unsupported_number'
+        )
         const checks = [
-          ['every entry has at least minRows rows', entries.every((p) => p.rows >= t.minRows)],
+          ['the document has a brief page for its entries', entries.length > 0],
+          ['no source talk in client copy', !problems.some((p) => p.code === 'source_talk')],
           [
             'average fill is within the band',
             report.avgFill >= t.minAvgFill && report.avgFill <= t.maxAvgFill,
@@ -180,6 +185,7 @@ export default class EvalCanvas extends BaseCommand {
             placeholders: p.placeholders,
           })),
           problems: report.pages.flatMap((p) => portfolioProblems(p)),
+          copyProblems: problems,
           coverageGaps: generated.plan.coverageGaps,
           maxOverlap: report.maxOverlap,
           checks: checks.map(([name, ok]) => ({ name, ok })),

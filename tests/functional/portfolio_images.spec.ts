@@ -164,7 +164,7 @@ test.group('Portfolio generation: images', (group) => {
     assert.isNotNull(image.phash)
 
     // The entry row records the picture it placed.
-    const entryPages = r.pages.filter((p) => p.designId === 'entry')
+    const entryPages = r.pages.filter((p) => p.designId === 'brief')
     assert.deepEqual(
       entryPages.flatMap((p) => p.imageIds),
       [image.id]
@@ -192,7 +192,7 @@ test.group('Portfolio generation: images', (group) => {
     assert.equal(r.row.status, 'ready')
     assert.lengthOf(await DocumentImage.query().where('documentId', g.a.document.id), 0)
     assert.deepEqual(
-      r.pages.filter((p) => p.designId === 'entry').flatMap((p) => p.imageIds),
+      r.pages.filter((p) => p.designId === 'brief').flatMap((p) => p.imageIds),
       []
     )
     assert.notExists(
@@ -208,7 +208,7 @@ test.group('Portfolio generation: images', (group) => {
     assert.equal(r.row.status, 'ready')
     assert.lengthOf(await DocumentImage.query().where('documentId', g.a.document.id), 0)
     assert.deepEqual(
-      r.pages.filter((p) => p.designId === 'entry').flatMap((p) => p.imageIds),
+      r.pages.filter((p) => p.designId === 'brief').flatMap((p) => p.imageIds),
       []
     )
     assert.notExists(

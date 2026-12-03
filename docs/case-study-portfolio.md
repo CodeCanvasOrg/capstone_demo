@@ -39,6 +39,15 @@ redirect is to the case study page. The form tells the user so under the options
 
 Options the portfolio does not offer (6+ entries, an unknown depth) answer 422 and create nothing.
 
+## What the portfolio contains
+
+`cover`, then for each entry a `brief` page (the one-page case study) and 0 to 2 `detail` pages when
+the sources hold the material, then one `sources` appendix for the whole document
+(`docs/case-study-brief-plan.md`). The pipeline's order is: plan, retrieve, write each entry
+(`writeCaseStudyBrief`, then `writeCaseStudyDetail` per planned detail page), write the cover, then
+choose pictures (scored against the written briefs, so they follow what each brief says), illustrate
+the briefs that have none, and compose. Detail pages get no pictures.
+
 ## Tests
 
 - `tests/functional/case_study_portfolio.spec.ts`: both modes, the flag off, plain text, invalid options, the workspace templates route.
