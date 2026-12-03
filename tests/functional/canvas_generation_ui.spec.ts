@@ -29,7 +29,7 @@ test.group('Portfolio template gallery and image text', (group) => {
     }
   })
 
-  test('the gallery lists the one portfolio template and its three page designs, with their slots', async ({
+  test('the gallery lists the one portfolio template and its four page designs, with their slots', async ({
     client,
     assert,
   }) => {
@@ -38,22 +38,26 @@ test.group('Portfolio template gallery and image text', (group) => {
     const res = await client.get(base).headers(json).loginAs(a.user)
     res.assertStatus(200)
     const portfolio = res.body().data.filter((t: any) => t.category === 'portfolio')
-    // The whole sample first, then cover, entry and sources in reading order.
+    // The whole sample first, then cover, brief, entry and sources in reading order.
     assert.deepEqual(
       portfolio.map((t: any) => [t.kind, t.designId]),
       [
         ['document', 'portfolio'],
         ['sheet', 'cover'],
+        ['sheet', 'brief'],
         ['sheet', 'entry'],
         ['sheet', 'sources'],
       ]
     )
-    const entry = portfolio.find((t: any) => t.designId === 'entry')
-    assert.isTrue(entry.system)
-    assert.equal(entry.templateKey, 'portfolio')
-    assert.isNull(entry.previewUrl)
-    assert.deepInclude(entry.slots.entry.rows, { min: 3, max: 8 })
-    assert.notProperty(entry, 'project')
+    const brief = portfolio.find((t: any) => t.designId === 'brief')
+    assert.isTrue(brief.system)
+    assert.equal(brief.templateKey, 'portfolio')
+    assert.isNull(brief.previewUrl)
+    assert.deepInclude(brief.slots.brief.images, { max: 1 })
+    assert.deepInclude(portfolio.find((t: any) => t.designId === 'entry').slots.entry.perEntry, {
+      max: 1,
+    })
+    assert.notProperty(brief, 'project')
     // No academic page design is offered any more.
     assert.isEmpty(res.body().data.filter((t: any) => t.category === 'academic'))
     const only = await client.get(`${base}?category=brochure`).headers(json).loginAs(a.user)
@@ -99,11 +103,11 @@ test.group('Portfolio template gallery and image text', (group) => {
     const b = await account('bob@example.test')
     const row = await CanvasTemplate.query()
       .whereNull('workspaceId')
-      .where('designId', 'entry')
+      .where('designId', 'brief')
       .where('kind', 'sheet')
       .firstOrFail()
-    await drive.use().put('canvas-templates/portfolio/entry.v1.png', png(30, 40))
-    row.merge({ previewKey: 'canvas-templates/portfolio/entry.v1.png' })
+    await drive.use().put('canvas-templates/portfolio/brief.v1.png', png(30, 40))
+    row.merge({ previewKey: 'canvas-templates/portfolio/brief.v1.png' })
     await row.save()
     const base = `/workspaces/${a.workspace.id}/canvas-templates`
     const list = await client.get(base).headers(json).loginAs(a.user)

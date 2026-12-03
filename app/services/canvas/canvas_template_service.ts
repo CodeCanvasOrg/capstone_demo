@@ -19,8 +19,10 @@ export default class CanvasTemplateService {
         query.where('category', category!)
       )
       .orderBy('category')
-      // The whole sample first, then its pages in reading order (cover, entry, sources).
-      .orderByRaw("kind asc, array_position(array['cover','entry','sources'], design_id), name")
+      // The whole sample first, then its pages in reading order (cover, brief, entry, sources).
+      .orderByRaw(
+        "kind asc, array_position(array['cover','brief','entry','sources'], design_id), name"
+      )
     return rows.map((row) => ({
       id: row.id,
       name: row.name,

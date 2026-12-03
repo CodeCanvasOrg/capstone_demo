@@ -179,15 +179,14 @@ test.group('Portfolio generation: HTTP', (group) => {
     assert.equal(run.plan.coverageGaps[0], 'Cost data is not in the sources.')
     assert.deepEqual(
       run.pages.map((p: any) => p.design),
-      ['cover', 'entry', 'sources', 'entry', 'sources']
+      ['cover', 'brief', 'brief', 'sources']
     )
-    assert.isAbove(run.pages[1].fill, 0.5)
-    assert.isAbove(run.pages[1].citations, 1)
-    assert.equal(run.metrics.pages, 5)
+    assert.isAtLeast(run.pages[1].citations, 1)
+    assert.equal(run.metrics.pages, 4)
     assert.notProperty(run.pages[1], 'content')
   })
 
-  test('rewriting an entry changes that entry and the sources pages; other pages are kept exactly', async ({
+  test('rewriting an entry changes that entry and the sources appendix; other pages are kept exactly', async ({
     client,
     assert,
   }) => {
@@ -210,14 +209,16 @@ test.group('Portfolio generation: HTTP', (group) => {
     assert.equal(after.source, 'generated')
     assert.equal(after.sheetCount, before.sheets.length)
     assert.notEqual(hashOf(after.project.sheets[1]), hashOf(before.sheets[1]))
-    // The cover and the second entry are the author's sheets and stay as they were.
+    // The cover and the second entry's brief are the author's sheets and stay as they were.
     assert.equal(hashOf(after.project.sheets[0]), hashOf(before.sheets[0]))
-    assert.equal(hashOf(after.project.sheets[3]), hashOf(before.sheets[3]))
-    // One writer call for the entry, with its own evidence; nothing else was asked again.
-    assert.deepEqual(
-      model.calls.map((c) => c.kind),
-      ['entry']
-    )
+    assert.equal(hashOf(after.project.sheets[2]), hashOf(before.sheets[2]))
+    // The entry is written once, or twice when its brief is short of the page: every call is the
+    // entry writer, and the second one (the expand call) names the short part of the page.
+    const kinds = model.calls.map((c) => c.kind)
+    assert.isTrue(kinds.every((kind) => kind === 'entry'))
+    assert.isAtMost(kinds.length, 2)
+    if (kinds.length === 2)
+      assert.match(model.calls[1].corrections.join(' '), /leaves part of the page empty/)
     const run = await CanvasGenerationRun.findOrFail(res.body().data.runId)
     assert.equal(run.status, 'ready')
   })
@@ -240,8 +241,8 @@ test.group('Portfolio generation: HTTP', (group) => {
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
     assert.lengthOf(model.calls, 1)
-    assert.include(model.calls[0].corrections.join('\n'), 'The entry you wrote')
-    assert.match(model.calls[0].corrections.join('\n'), /write at least \d+/)
+    assert.include(model.calls[0].corrections.join('\n'), 'The brief you wrote')
+    assert.match(model.calls[0].corrections.join('\n'), /more depth/)
     const second = await Document.findOrFail(g.a.document.id)
     model.restore()
     model = installPortfolioModel({ entries: 1 })
@@ -253,7 +254,7 @@ test.group('Portfolio generation: HTTP', (group) => {
       })
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
-    assert.match(model.calls[0].corrections.join('\n'), /Shorten the entry/)
+    assert.match(model.calls[0].corrections.join('\n'), /Shorten the brief/)
   })
 
   test('the cover can be rewritten; the sources pages and unknown pages cannot', async ({

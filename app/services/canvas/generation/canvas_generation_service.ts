@@ -3,7 +3,11 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import CanvasGenerationPage from '#models/canvas_generation_page'
 import DocumentImage from '#models/document_image'
 import { FIGURE_PLACEHOLDER, PLACEHOLDER } from '../../../../shared/brochure/content.ts'
-import { figureCells, ENTRY_FIGURE } from '../../../../shared/canvas/portfolio/tokens.ts'
+import {
+  figureCells,
+  ENTRY_FIGURE,
+  HERO_FRAME_PT,
+} from '../../../../shared/canvas/portfolio/tokens.ts'
 import { printDpi } from '../../../../shared/canvas/image_rules.ts'
 import CanvasGenerationRun, { ACTIVE_RUN_STATUSES } from '#models/canvas_generation_run'
 import type WorkspaceTask from '#models/workspace_task'
@@ -17,6 +21,7 @@ import AccessService, {
 import { PORTFOLIO_PIPELINE_VERSION } from '#services/canvas/portfolio/portfolio_pipeline'
 import { AI_DESIGN_PIPELINE_VERSION } from '#services/canvas/ai_design/ai_design_pipeline'
 import { AI_PAGE_ACTIONS } from '#services/canvas/generation/canvas_pipeline'
+import { olderLayout } from '#services/canvas/portfolio/portfolio_regenerate'
 import { Exception } from '@adonisjs/core/exceptions'
 import { canvasOptionsSchema, type CanvasOptions } from '../../../../shared/canvas/options.ts'
 
@@ -145,9 +150,10 @@ export default class CanvasGenerationService {
     const rows = await CanvasGenerationPage.query().where('runId', run.id).orderBy('pageIndex')
     if (!canvas || rows.length !== canvas.sheetCount)
       throw conflict('The pages were rearranged after they were generated. Generate them again.')
+    if (olderLayout(rows)) throw conflict('These pages use an older layout. Generate them again.')
     const row = rows.find((r) => r.pageIndex === index)
     if (!row) throw missingResource()
-    if (row.designId !== 'cover' && row.designId !== 'entry')
+    if (!['cover', 'brief', 'entry'].includes(row.designId))
       throw conflict('The application writes this page; there is nothing to regenerate.')
     return { doc, run, canvas, rows, row }
   }
@@ -220,7 +226,8 @@ export default class CanvasGenerationService {
         const pictures = page.imageIds
           .map((id) => images.get(id))
           .filter((image): image is DocumentImage => !!image?.width && !!image.height)
-        const cells = figureCells(pictures.length)
+        // The brief's picture is one card (about 190 x 150 pt); older entries had a grid of cells.
+        const cells = page.designId === 'brief' ? [HERO_FRAME_PT] : figureCells(pictures.length)
         return {
           index: page.pageIndex,
           design: page.designId,
@@ -233,7 +240,7 @@ export default class CanvasGenerationService {
             text.split(PLACEHOLDER).length - 1 + text.split(FIGURE_PLACEHOLDER).length - 1,
           // The lowest print resolution of the page's pictures, when there are any.
           dpi:
-            page.designId === 'entry' && pictures.length
+            (page.designId === 'brief' || page.designId === 'entry') && pictures.length
               ? Math.min(
                   ...pictures.map((p, i) =>
                     printDpi(

@@ -6,7 +6,12 @@ import CanvasService from '#services/canvas/canvas_service'
 import config from '#config/open_router'
 import EmbeddingService from '#services/documents/embedding_service'
 import OpenRouterService from '#services/open_router_service'
-import type { CoverPage, EntryPage, PortfolioPlan } from '../../shared/canvas/portfolio/content.ts'
+import type {
+  CoverPage,
+  BriefPage,
+  ContinuationPage,
+  PortfolioPlan,
+} from '../../shared/canvas/portfolio/content.ts'
 import { account, source } from './workspaces.ts'
 
 type Account = Awaited<ReturnType<typeof account>>
@@ -62,16 +67,6 @@ export async function portfolioGeneratable(count = 4) {
   return g
 }
 
-const LABELS = [
-  'Context',
-  'Research',
-  'Challenge',
-  'Approach',
-  'Solution',
-  'Evaluation',
-  'Evidence',
-  'Next steps',
-]
 /** A body that fits `lines` lines of a row (about 56 characters a line) and uses numbers the test chunks contain. */
 const BODIES = [
   'Surface temperatures fell by 83% across 12 monitored districts in the pilot years. Planners reviewed the results every summer against the baseline.',
@@ -95,12 +90,18 @@ export type PortfolioModelOptions = {
   /** Throw for the entry writer. */
   fail?: boolean
   gaps?: string[]
+  /**
+   * Plan a continuation page for every entry and answer its call with a full page. The planner
+   * still clears the flag when the test sources are under 900 words, so this matters only for
+   * sources that are long enough.
+   */
+  continuation?: boolean
   /** The planner waits for this before answering. */
   gate?: Promise<void>
 }
 
 export type PortfolioCall = {
-  kind: 'plan' | 'entry' | 'cover'
+  kind: 'plan' | 'entry' | 'continuation' | 'cover'
   corrections: string[]
   model: string
 }
@@ -110,7 +111,8 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
   const proto = OpenRouterService.prototype
   const original = {
     plan: proto.planPortfolio,
-    entry: proto.writePortfolioEntry,
+    entry: proto.writeCaseStudyBrief,
+    detail: proto.writeCaseStudyContinuation,
     cover: proto.writePortfolioCover,
     embed: EmbeddingService.prototype.embedQuery,
   }
@@ -136,38 +138,75 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
         ],
         keyTerms: [],
         wantsImages: false,
+        continuation: !!options.continuation,
       })),
       coverageGaps: options.gaps ?? [],
     } satisfies PortfolioPlan
   }
-  proto.writePortfolioEntry = async (input) => {
+  proto.writeCaseStudyBrief = async (input) => {
     calls.push({ kind: 'entry', corrections: input.corrections ?? [], model: input.model })
     if (options.fail) throw Object.assign(new Error('boom'), { status: 500 })
     const payload = JSON.parse(input.user)
     const ids = [...String(payload.sources).matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
-    const wanted: number = payload.entry.rows.max
+    const evidence = ids.slice(0, 1)
     const condensed = (input.corrections ?? []).some((c) => /over their space/.test(c))
-    const rows = Array.from({ length: wanted }, (_, i) => ({
-      label: LABELS[wanted === 8 ? i : i % LABELS.length],
-      body: BODIES[i % BODIES.length],
-      chunks: ids.length ? [ids[i % ids.length]] : [],
-    }))
-    if (options.alternate) rows[0].body = 'Planners review the results every summer.'
-    if (options.overflow && (!condensed || options.stubborn))
-      rows[0].body = `${BODIES[0]} ${BODIES[1]} ${BODIES[2]} ${BODIES[4]} Surface temperatures fell by 83% everywhere.`
+    const challenge = options.alternate ? 'Planners review the results every summer.' : BODIES[2]
     return {
       title: payload.entry.title,
       category: payload.entry.category,
-      intro:
-        'How a set of districts was cooled with trees and paving, measured against a baseline, and reviewed every summer by the planners.',
-      rows,
-      claims: [{ claim: 'Surface temperatures fell', row: 1, kind: 'measured' }],
-      sourceNotes: ids
-        .slice(0, 1)
-        .map((chunk) => ({ chunk, note: 'Measured results of the pilot districts.' })),
+      headline: 'Cooling twelve districts with trees and paving',
+      subhead: 'How planners cooled a set of districts and measured the result against a baseline.',
+      results: [
+        { value: '83%', label: 'Surface temperature fall', evidence: 'measured', chunks: evidence },
+      ],
+      challenge: {
+        text:
+          options.overflow && (!condensed || options.stubborn)
+            ? `${BODIES[0]} ${BODIES[1]} ${BODIES[2]} ${BODIES[4]} ${BODIES[5]} ${BODIES[3]}`
+            : challenge,
+        chunks: evidence,
+      },
+      solution: { text: BODIES[4], chunks: evidence },
+      steps: [
+        {
+          title: 'Map the districts',
+          body: 'Find where tree cover is thinnest.',
+          chunks: evidence,
+        },
+        { title: 'Plant and pave', body: 'Add trees and permeable paving.', chunks: evidence },
+        {
+          title: 'Measure again',
+          body: 'Compare each summer with the baseline.',
+          chunks: evidence,
+        },
+      ],
+      capabilities: [],
+      footnotes: [],
+      illustration: {
+        subject: 'Street trees and permeable paving in a city district',
+        scene: 'Planners map a district while trees are planted along a paved street.',
+        objects: ['street trees', 'paving', 'city map'],
+      },
       summary: `Entry ${payload.entry.number} showed measured cooling.`,
       reviewer_notes: [],
-    } as EntryPage
+    } as BriefPage
+  }
+  proto.writeCaseStudyContinuation = async (input) => {
+    calls.push({ kind: 'continuation', corrections: input.corrections ?? [], model: input.model })
+    if (!options.continuation) return null
+    const payload = JSON.parse(input.user)
+    const ids = [...String(payload.sources).matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
+    const chunks = ids.slice(0, 1)
+    const labels = ['Context', 'Research', 'Approach', 'Evaluation', 'Evidence', 'Lessons']
+    return {
+      title: payload.entry.title,
+      category: payload.entry.category,
+      intro: 'More detail on how the districts were studied and what the planners learned.',
+      rows: labels.map((label, i) => ({ label, body: BODIES[i], chunks })),
+      claims: [],
+      summary: `Entry ${payload.entry.number} continued.`,
+      reviewer_notes: [],
+    } as ContinuationPage
   }
   proto.writePortfolioCover = async (input) => {
     calls.push({ kind: 'cover', corrections: input.corrections ?? [], model: input.model })
@@ -182,7 +221,8 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
     calls,
     restore() {
       proto.planPortfolio = original.plan
-      proto.writePortfolioEntry = original.entry
+      proto.writeCaseStudyBrief = original.entry
+      proto.writeCaseStudyContinuation = original.detail
       proto.writePortfolioCover = original.cover
       EmbeddingService.prototype.embedQuery = original.embed
     },

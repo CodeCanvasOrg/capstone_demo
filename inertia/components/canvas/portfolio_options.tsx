@@ -2,11 +2,11 @@ import { Switch } from '@/components/ui/switch'
 import type { Depth } from '../../../shared/canvas/options.ts'
 import type { GenerationOptions } from './generation'
 
-/** Rows an entry carries at each depth (the template shows three to eight). */
+/** Entries the planner picks on Auto at each depth (ENTRIES_BY_DEPTH in the prompts module). */
 const DEPTHS: { value: Depth; label: string; hint: string }[] = [
-  { value: 'concise', label: 'Concise', hint: '4 to 5 rows an entry' },
-  { value: 'standard', label: 'Standard', hint: '6 to 7 rows an entry' },
-  { value: 'detailed', label: 'Detailed', hint: '8 rows an entry' },
+  { value: 'concise', label: 'Concise', hint: '1 to 3 entries on Auto' },
+  { value: 'standard', label: 'Standard', hint: '2 to 4 entries on Auto' },
+  { value: 'detailed', label: 'Detailed', hint: '3 to 6 entries on Auto' },
 ]
 
 const ENTRY_CHOICES = ['auto', 1, 2, 3, 4, 5, 6] as const
@@ -15,12 +15,11 @@ const ENTRY_CHOICES = ['auto', 1, 2, 3, 4, 5, 6] as const
 const radio =
   'flex flex-1 flex-col gap-0.5 rounded-lg border p-2.5 text-left text-sm outline-none transition-[transform,background-color,border-color] duration-[160ms] ease-out focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97] aria-checked:border-primary aria-checked:bg-primary/5 [@media(hover:hover)]:hover:border-foreground/40 motion-reduce:transition-none motion-reduce:active:scale-100'
 
-/** What the choices add up to, in pages: a cover, then each entry with its sources page. */
+/** What the choices add up to: a cover, one brief per entry, then the sources appendix. */
 export function pageSummary(entries: GenerationOptions['entries']) {
   if (entries === 'auto')
-    return 'A cover, then each entry with its sources page: 2 to 4 entries for most sources.'
-  const pages = 1 + entries * 2
-  return `A cover and ${entries} ${entries === 1 ? 'entry' : 'entries'} with ${entries === 1 ? 'its sources page' : 'their sources pages'}: about ${pages} pages.`
+    return 'A cover, a one-page brief per entry (with an optional second page where the sources allow), then the sources: 2 to 4 entries for most sources.'
+  return `A cover, ${entries} ${entries === 1 ? 'brief' : 'briefs'} (up to one extra page each where the sources allow) and the sources: ${entries + 2} to ${2 * entries + 2} pages.`
 }
 
 /**

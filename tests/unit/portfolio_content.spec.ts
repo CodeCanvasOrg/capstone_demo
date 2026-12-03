@@ -1,45 +1,36 @@
 import { test } from '@japa/runner'
 import {
-  citedChunks,
+  briefPageSchema,
+  continuationPageSchema,
   coverOverBudget,
   entryFill,
   entryOverBudget,
   entryPageSchema,
-  entrySlotBudgets,
   fitCover,
   fitEntry,
-  planEntrySchema,
-  portfolioPlanSchema,
+  citedChunks,
   printedRows,
+  rowBodyLines,
   sanitizeEntry,
   validateEntry,
-  type EntryPage,
+  planEntrySchema,
+  portfolioPlanSchema,
 } from '../../shared/canvas/portfolio/content.ts'
-import { lineCount } from '../../shared/canvas/portfolio/measure.ts'
 import {
-  PORTFOLIO_THRESHOLDS,
+  briefSheetFill,
   isPortfolio,
   portfolioKind,
   portfolioProblems,
   portfolioReport,
 } from '../../shared/canvas/portfolio/quality.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
-import { ENTRY } from '../../shared/canvas/portfolio/tokens.ts'
+import { lineCount } from '../../shared/canvas/portfolio/measure.ts'
+import { ENTRY, rowLines } from '../../shared/canvas/portfolio/tokens.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRIES_BY_DEPTH,
-  ROWS_BY_DEPTH,
   entryCount,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
-import { lengthTargets } from '../../shared/canvas/copy_rules.ts'
-
-const entry = (): EntryPage => structuredClone(SAMPLE.entries[0].page)
-const evidence = new Map(
-  [...SAMPLE.sources.keys()].map((id) => [
-    id,
-    'Six staff interviews, 40 records and 4 of 5 participants. 3 sessions.',
-  ])
-)
 
 test.group('portfolio content: schemas', () => {
   test('a plan names entries with one-line headings and a category, and at most eight', ({
@@ -58,79 +49,15 @@ test.group('portfolio content: schemas', () => {
     assert.isFalse(portfolioPlanSchema.safeParse({ ...plan, entries: [] }).success)
   })
 
-  test('a row’s evidence kind is mapped from the words models use', ({ assert }) => {
-    const parsed = entryPageSchema.parse({
-      ...entry(),
-      claims: [
-        { claim: 'a', row: 1, kind: 'target' },
-        { claim: 'b', row: 2, kind: 'Reported' },
-        { claim: 'c', row: 3 },
-      ],
-    })
-    assert.deepEqual(
-      parsed.claims.map((c) => c.kind),
-      ['design_target', 'client_reported', 'measured']
-    )
-  })
-
-  test('the number of entries and rows follow the depth', ({ assert }) => {
+  test('the number of entries follows the depth', ({ assert }) => {
     assert.deepEqual(entryCount('standard', 'auto'), ENTRIES_BY_DEPTH.standard)
     assert.deepEqual(entryCount('concise', 3), { min: 3, max: 3 })
-    assert.deepEqual(ROWS_BY_DEPTH.detailed, { min: 8, max: 8 })
-    assert.isTrue(
-      Object.values(ROWS_BY_DEPTH).every((r) => r.min >= ENTRY.minRows && r.max <= ENTRY.maxRows)
-    )
   })
 })
 
 test.group('portfolio content: budgets and fitting', () => {
-  test('the design’s own entry is within every budget', ({ assert }) => {
-    assert.deepEqual(entryOverBudget(entry()), [])
+  test('the cover sample is within every budget', ({ assert }) => {
     assert.deepEqual(coverOverBudget({ ...SAMPLE.cover }), [])
-  })
-
-  test('an over-long intro, row or title is named with its lines and limit', ({ assert }) => {
-    const page = entry()
-    page.intro = 'A long sentence about a project that goes on and on and on. '.repeat(8)
-    page.rows[3].body =
-      'Map the journey, simplify intake and test the triage flow, then test it again with the staff.'
-    page.title = 'An entry heading that is far too long to stay on a single line of the page'
-    const issues = entryOverBudget(page)
-    assert.sameMembers(
-      issues.map((i) => i.field),
-      ['title', 'intro', 'rows[3].body']
-    )
-    assert.equal(issues.find((i) => i.field === 'rows[3].body')!.max, 1)
-  })
-
-  test('a footnote mark takes room: a row that fills its last line with one is over', ({
-    assert,
-  }) => {
-    const page = entry()
-    const words =
-      'a service team handled requests across email and shared spreadsheets and follow-up'
-    const row = { ...page.rows[0], body: words, chunks: ['sample-r01'] }
-    const plain = lineCount(words, ENTRY.rowsW, 'rowBody')
-    const marked = lineCount(`${words}0`, ENTRY.rowsW, 'rowBody')
-    assert.isAtLeast(marked, plain)
-    assert.isArray(entryOverBudget({ ...page, rows: [row, ...page.rows.slice(1)] }))
-  })
-
-  test('fitting cuts over-long text at a sentence, drops empty rows and says what it did', ({
-    assert,
-  }) => {
-    const page = entry()
-    page.rows[0].body =
-      'Short first sentence. A second sentence that adds a great deal more detail than the lines of this row can ever hold at this size, and then it carries on and on with still more detail about the work, the people and the places involved in it, well past any budget.'
-    page.rows[1].body = ''
-    page.intro = 'Fine intro.'
-    const fitted = fitEntry(page)
-    assert.deepEqual(entryOverBudget(fitted.page), [])
-    assert.lengthOf(fitted.page.rows, 7)
-    assert.isTrue(fitted.page.rows[0].body.startsWith('Short first sentence.'))
-    assert.match(fitted.notes.join(' '), /Row 1 was shortened to fit its space/)
-    // Claims that pointed at a dropped or uncited row are removed with it.
-    assert.isTrue(fitted.page.claims.every((c) => fitted.page.rows[c.row - 1]?.chunks.length))
   })
 
   test('the cover is fitted too', ({ assert }) => {
@@ -142,36 +69,255 @@ test.group('portfolio content: budgets and fitting', () => {
     assert.deepEqual(coverOverBudget(out.cover), [])
     assert.isAbove(out.notes.length, 0)
   })
+})
 
-  test('fill is lines used over lines budgeted', ({ assert }) => {
-    assert.approximately(entryFill(entry()), 1, 0.2)
-    assert.equal(entryFill({ rows: [] }), 0)
-    const thin = entry()
-    thin.rows = thin.rows.slice(0, 3).map((r) => ({ ...r, body: 'Short.' }))
-    assert.isBelow(entryFill(thin), 0.5)
+test.group('portfolio quality', () => {
+  test('the sample is cover, brief, continuation and a sources appendix, in that order', ({
+    assert,
+  }) => {
+    const canvas = composePortfolio(SAMPLE)
+    assert.isTrue(isPortfolio(canvas))
+    assert.lengthOf(canvas.sheets, 4)
+    assert.deepEqual(canvas.sheets.map(portfolioKind), ['cover', 'brief', 'entry', 'sources'])
+    const report = portfolioReport(canvas)
+    assert.lengthOf(report.pages, canvas.sheets.length)
+    assert.deepEqual(portfolioProblems(report.pages[0]), [])
   })
 
-  test('the prompt’s slot budgets come from the template’s lines and widths', ({ assert }) => {
-    const targets = lengthTargets(entrySlotBudgets(8))
-    const names = targets.map((t) => t.name)
-    assert.include(names, 'intro')
-    assert.include(names, 'rows[3].body (constraint included)')
-    const intro = targets.find((t) => t.name === 'intro')!
-    const oneLine = targets.find((t) => t.name === 'rows[3].body (constraint included)')!
-    const threeLines = targets.find((t) => t.name === 'rows[2].body (constraint included)')!
-    assert.isAbove(intro.maxChars, 200)
-    assert.isBelow(oneLine.maxChars, threeLines.maxChars)
-    assert.approximately(threeLines.maxChars / oneLine.maxChars, 3, 0.2)
+  test('a brief reports its fill and is held to its citations; the other pages have no problems', ({
+    assert,
+  }) => {
+    const canvas = composePortfolio(SAMPLE)
+    const report = portfolioReport(canvas)
+    const brief = report.pages[1]
+    assert.equal(brief.portfolio, 'brief')
+    assert.equal(brief.kind, 'content')
+    assert.isAbove(brief.fill ?? 0, 0.5)
+    assert.approximately(brief.fill ?? 0, briefSheetFill(canvas.sheets[1]).fill, 0.001)
+    assert.isAbove(brief.citations, 0)
+    assert.deepEqual(portfolioProblems(brief), [])
+    assert.deepEqual(
+      portfolioProblems(brief, { minFill: 2, minCitations: 0, minRows: 0 }).map((p) => p.code),
+      ['fill']
+    )
+    assert.deepEqual(
+      portfolioProblems({ ...brief, citations: 0 }).map((p) => p.code),
+      ['citations']
+    )
+    assert.deepEqual(portfolioProblems(report.pages[2]), [])
+    assert.deepEqual(portfolioProblems(report.pages[3]), [])
+  })
+
+  test('a wide continuation with no pictures is measured at the full width, so it fills less than the same page with one picture', ({
+    assert,
+  }) => {
+    const entry = SAMPLE.entries[0]
+    const wide = composePortfolio({
+      ...SAMPLE,
+      entries: [{ ...entry, sampleFigure: false, continuationImages: [] }],
+    })
+    const narrow = composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...entry,
+          sampleFigure: false,
+          continuationImages: [{ imageId: 'sample-picture', alt: 'A picture' }],
+        },
+      ],
+    })
+    assert.equal(portfolioKind(wide.sheets[2]), 'entry')
+    const wideFill = portfolioReport(wide).pages[2].fill ?? 0
+    const narrowFill = portfolioReport(narrow).pages[2].fill ?? 0
+    assert.isAbove(wideFill, 0)
+    assert.isBelow(wideFill, narrowFill)
   })
 })
 
-test.group('portfolio content: citations and validation', () => {
-  test('cited chunks are listed in reading order without repeats', ({ assert }) => {
-    assert.deepEqual(citedChunks(entry()), [
+test.group('portfolio content: brief and continuation contract', () => {
+  const brief = () => structuredClone(SAMPLE_BRIEF.page)
+  const result = () => structuredClone(SAMPLE_BRIEF.page.results[0])
+
+  test('the sample brief and continuation page parse', ({ assert }) => {
+    assert.isTrue(briefPageSchema.safeParse(SAMPLE_BRIEF.page).success)
+    assert.isTrue(continuationPageSchema.safeParse(SAMPLE_CONTINUATION).success)
+    assert.equal(SAMPLE_BRIEF.page.results.length, 3)
+    assert.equal(SAMPLE_BRIEF.page.steps.length, 4)
+  })
+
+  test('evidence tags accept the aliases models use', ({ assert }) => {
+    const parsed = briefPageSchema.parse({
+      ...brief(),
+      results: [
+        { ...result(), evidence: 'target' },
+        { ...result(), evidence: 'reported' },
+      ],
+    })
+    assert.deepEqual(
+      parsed.results.map((r) => r.evidence),
+      ['design_target', 'client_reported']
+    )
+  })
+
+  test('an entry page is a brief with at most one continuation page', ({ assert }) => {
+    assert.isUndefined(entryPageSchema.parse(brief()).continuation)
+    const withOne = { ...brief(), continuation: SAMPLE_CONTINUATION }
+    assert.equal(entryPageSchema.parse(withOne).continuation?.rows.length, 6)
+    assert.isFalse(
+      entryPageSchema.safeParse({ ...brief(), continuation: [SAMPLE_CONTINUATION] }).success
+    )
+  })
+
+  test('the plan flags a continuation page, false by default', ({ assert }) => {
+    const planned = {
+      title: 'A',
+      category: 'B',
+      purpose: 'P',
+      questions: ['one?', 'two?'],
+    }
+    assert.isFalse(planEntrySchema.parse(planned).continuation)
+    assert.isTrue(planEntrySchema.parse({ ...planned, continuation: true }).continuation)
+    assert.isFalse(planEntrySchema.safeParse({ ...planned, continuation: 2 }).success)
+  })
+
+  test('bad briefs are rejected', ({ assert }) => {
+    const bad = (change: (page: ReturnType<typeof brief>) => unknown) =>
+      briefPageSchema.safeParse(change(brief())).success
+    assert.isFalse(bad((p) => ({ ...p, results: [result(), result(), result(), result()] })))
+    assert.isFalse(bad((p) => ({ ...p, headline: 'x'.repeat(71) })))
+    assert.isFalse(bad((p) => ({ ...p, results: [{ ...result(), evidence: 7 }] })))
+  })
+
+  test('bad continuation pages are rejected', ({ assert }) => {
+    const bad = (change: (page: typeof SAMPLE_CONTINUATION) => unknown) =>
+      continuationPageSchema.safeParse(change(structuredClone(SAMPLE_CONTINUATION))).success
+    assert.isFalse(bad((p) => ({ ...p, rows: [] })))
+    assert.isFalse(bad((p) => ({ ...p, rows: Array(9).fill(p.rows[0]) })))
+    assert.isFalse(bad((p) => ({ ...p, intro: 'x'.repeat(501) })))
+    assert.isFalse(bad((p) => ({ ...p, claims: Array(4).fill(p.claims[0]) })))
+    assert.isTrue(bad((p) => ({ ...p, rows: [{ label: 'Context', body: 'Text' }] })))
+  })
+
+  test('a model count off by one or two is normalised, not refused', ({ assert }) => {
+    const step = SAMPLE_BRIEF.page.steps[0]
+    const capability = SAMPLE_BRIEF.page.capabilities[0]
+    const parseBrief = (page: unknown) => briefPageSchema.safeParse(page)
+    const two = parseBrief({ ...brief(), steps: [step, step] })
+    assert.isTrue(two.success)
+    assert.deepEqual(two.data?.steps, [])
+    const five = parseBrief({ ...brief(), steps: Array(5).fill(step) })
+    assert.isTrue(five.success)
+    assert.lengthOf(five.data!.steps, 4)
+    const one = parseBrief({ ...brief(), capabilities: [capability] })
+    assert.isTrue(one.success)
+    assert.deepEqual(one.data?.capabilities, [])
+  })
+
+  test('a result with no evidence tag is estimated', ({ assert }) => {
+    const withoutEvidence = { ...result(), evidence: undefined }
+    const parsed = briefPageSchema.parse({ ...brief(), results: [withoutEvidence] })
+    assert.equal(parsed.results[0].evidence, 'estimated')
+  })
+})
+
+test.group('portfolio content: continuation page', () => {
+  const page = () => structuredClone(SAMPLE_CONTINUATION)
+  const evidence = new Map([
+    ['sample-r01', 'A brokerage handled paperwork by hand.'],
+    ['sample-r06', 'Interviews found repeated retyping.'],
+    ['sample-t01', 'Four of 5 participants finished.'],
+    ['sample-t05', 'Findings are formative.'],
+    ['sample-a01', 'A pilot is planned.'],
+    ['sample-a04', 'Accessibility checks are planned.'],
+  ])
+
+  test('the sample has six labelled rows and one constraint', ({ assert }) => {
+    assert.deepEqual(
+      SAMPLE_CONTINUATION.rows.map((r) => r.label),
+      ['Context', 'Research', 'Approach', 'Evaluation', 'Evidence', 'Next steps']
+    )
+    assert.lengthOf(
+      SAMPLE_CONTINUATION.rows.filter((r) => r.constraint),
+      1
+    )
+  })
+
+  test('rows with no text are not printed, and the sample fits its budgets', ({ assert }) => {
+    const p = page()
+    p.rows.push({ label: 'Empty', body: '', chunks: [] })
+    assert.lengthOf(printedRows(p.rows), 6)
+    assert.deepEqual(entryOverBudget(page()), [])
+  })
+
+  test('over-long rows are reported, then cut to fit', ({ assert }) => {
+    const p = page()
+    p.rows[0].body = 'A long sentence about context. '.repeat(30)
+    assert.isAbove(entryOverBudget(p).length, 0)
+    const fitted = fitEntry(p)
+    assert.deepEqual(entryOverBudget(fitted.page), [])
+    assert.isAbove(fitted.notes.length, 0)
+  })
+
+  test('fill is the share of the row budget used, 0 to 1', ({ assert }) => {
+    const full = entryFill(page())
+    assert.isAbove(full, 0)
+    assert.isAtMost(full, 1)
+    assert.equal(entryFill({ rows: [] }), 0)
+    const thin = page()
+    thin.rows = thin.rows.map((r) => ({ ...r, body: 'Short.', constraint: undefined }))
+    assert.isBelow(entryFill(thin), full)
+  })
+
+  test('footnote marks take room: two sources can push a row past its lines', ({ assert }) => {
+    const budget = rowLines(3)[0]
+    const words = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta']
+    let body = ''
+    for (let n = 1; n < 400; n++) {
+      const text = Array.from({ length: n }, (_, i) => words[i % words.length]).join(' ')
+      const bare = lineCount(text, ENTRY.rowsW, 'rowBody')
+      const twoSources = lineCount(text + '0000', ENTRY.rowsW, 'rowBody')
+      if (bare === budget && twoSources === budget + 1) {
+        body = text
+        break
+      }
+    }
+    assert.isNotEmpty(body)
+    const row = { ...page().rows[0], label: 'Context', constraint: undefined, body }
+    assert.equal(rowBodyLines({ ...row, chunks: [] }), budget)
+    assert.equal(rowBodyLines({ ...row, chunks: ['sample-r01', 'sample-t01'] }), budget + 1)
+  })
+
+  test('fitEntry keeps real trailing zeros when it cuts a row', ({ assert }) => {
+    const p = page()
+    p.rows[0] = {
+      ...p.rows[0],
+      constraint: undefined,
+      body: 'Each reviewer cleared 400. ' + 'More context about the study design. '.repeat(40),
+    }
+    const fitted = fitEntry(p)
+    assert.isTrue(fitted.page.rows[0].body.startsWith('Each reviewer cleared 400.'))
+  })
+
+  test('fitEntry keeps room for the marks when it cuts mid-sentence or cuts a constraint', ({
+    assert,
+  }) => {
+    const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '
+    const rows = Array.from({ length: 8 }, (_, i) => ({
+      label: `Row ${i + 1}`,
+      body: words.repeat(12),
+      constraint: i % 2 ? words.repeat(3) : undefined,
+      chunks: [`d${i}-c0`, `d${i + 1}-c1`],
+    }))
+    const fitted = fitEntry({ ...page(), rows }).page
+    assert.lengthOf(fitted.rows, 8)
+    for (const [i, budget] of rowLines(8).entries())
+      assert.isAtMost(rowBodyLines(fitted.rows[i]), budget, `row ${i + 1}`)
+  })
+
+  test('cited chunks are in reading order without repeats', ({ assert }) => {
+    assert.deepEqual(citedChunks(page()), [
       'sample-r01',
       'sample-r06',
-      'sample-p01',
-      'sample-p08',
       'sample-t01',
       'sample-t05',
       'sample-a01',
@@ -179,69 +325,26 @@ test.group('portfolio content: citations and validation', () => {
     ])
   })
 
-  test('chunk ids the application never supplied are dropped, never turned into citations', ({
-    assert,
-  }) => {
-    const { page, dropped } = sanitizeEntry(entry(), new Set(['sample-r01']))
-    assert.isTrue(dropped)
-    assert.deepEqual(citedChunks(page), ['sample-r01'])
+  test('chunk ids the application never supplied are dropped', ({ assert }) => {
+    const out = sanitizeEntry(page(), new Set(['sample-r01']))
+    assert.isTrue(out.dropped)
+    assert.deepEqual(citedChunks(out.page), ['sample-r01'])
+    assert.isFalse(sanitizeEntry(page(), new Set(evidence.keys())).dropped)
+  })
+
+  test('validation asks for sources, supported figures and at least six rows', ({ assert }) => {
+    const p = page()
+    p.rows[0].body = 'It took 7 days.'
+    p.rows[1].chunks = []
     assert.deepEqual(
-      page.sourceNotes.map((n) => n.chunk),
-      ['sample-r01']
+      validateEntry(p, evidence).map((x) => `${x.code}:${x.field}`),
+      // The sample's Approach row (3) cites nothing, too.
+      ['unsupported_number:rows[0]', 'uncited:rows[1]', 'uncited:rows[2]']
     )
-  })
-
-  test('rows with facts need a source, and numbers must be in the cited chunks', ({ assert }) => {
-    const page = entry()
-    page.rows[0].chunks = []
-    page.rows[1].body = 'Seven interviews and 41 records were reviewed.'
-    const found = validateEntry(page, evidence)
-    assert.deepInclude(found, { code: 'uncited', field: 'rows[0]' })
-    assert.isTrue(found.some((p) => p.code === 'unsupported_number' && p.field === 'rows[1]'))
-    assert.deepEqual(validateEntry(page, new Map()), [])
-    assert.deepInclude(validateEntry({ ...page, rows: page.rows.slice(0, 2) }, new Map()), {
-      code: 'too_few_rows',
-      field: 'rows',
-      detail: 'need at least 3',
-    })
-  })
-
-  test('a row with only a constraint still prints; an empty one does not', ({ assert }) => {
-    const rows = printedRows([
-      { label: 'A', body: '', constraint: 'Limit.', chunks: [] },
-      { label: 'B', body: '  ', chunks: [] },
-      { label: '', body: 'No label', chunks: [] },
-    ])
-    assert.lengthOf(rows, 1)
-  })
-})
-
-test.group('portfolio quality', () => {
-  test('sheets are recognised by the slots they carry, and entries are measured by their rows', ({
-    assert,
-  }) => {
-    const canvas = composePortfolio(SAMPLE)
-    assert.isTrue(isPortfolio(canvas))
-    assert.deepEqual(canvas.sheets.map(portfolioKind), ['cover', 'entry', 'sources'])
-    const report = portfolioReport(canvas)
-    assert.deepEqual(
-      report.pages.map((p) => p.portfolio),
-      ['cover', 'entry', 'sources']
+    p.rows = p.rows.slice(0, 5)
+    assert.include(
+      validateEntry(p, evidence).map((x) => x.code),
+      'too_few_rows'
     )
-    const entryPage = report.pages[1]
-    assert.equal(entryPage.rows, 8)
-    assert.equal(entryPage.citations, 6)
-    assert.isAbove(entryPage.fill!, 0.7)
-    assert.deepEqual(portfolioProblems(entryPage), [])
-    assert.deepEqual(portfolioProblems(report.pages[0]), [])
-  })
-
-  test('an entry with few rows, thin text or no sources is reported', ({ assert }) => {
-    const thin = entry()
-    thin.rows = thin.rows.slice(0, 2).map((r) => ({ ...r, body: 'Short.', chunks: [] }))
-    const canvas = composePortfolio({ ...SAMPLE, entries: [{ page: thin }] })
-    const [, page] = portfolioReport(canvas).pages
-    const codes = portfolioProblems(page, PORTFOLIO_THRESHOLDS).map((p) => p.code)
-    assert.sameMembers(codes, ['rows', 'fill', 'citations'])
   })
 })

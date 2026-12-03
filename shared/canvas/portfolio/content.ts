@@ -35,8 +35,13 @@ export const planEntrySchema = z.object({
   questions: z.array(text(200)).min(2).max(5),
   keyTerms: z.array(text(60)).max(6).default([]),
   wantsImages: z.boolean().default(false),
+  /** Whether the sources can fill one continuation page after the brief; the writer may still drop it. */
+  continuation: z.boolean().default(false),
 })
-export type PlanEntry = Loose<z.infer<typeof planEntrySchema>>
+/** `continuation` is optional in the type so hand-written plans need not list it: absent means false. */
+export type PlanEntry = Omit<Loose<z.infer<typeof planEntrySchema>>, 'continuation'> & {
+  continuation?: boolean
+}
 
 export const portfolioPlanSchema = z.object({
   /** The cover's title: three composed lines. */
@@ -47,9 +52,78 @@ export const portfolioPlanSchema = z.object({
   entries: z.array(planEntrySchema).min(1).max(8),
   coverageGaps: z.array(text(300)).max(10).default([]),
 })
-export type PortfolioPlan = Loose<z.infer<typeof portfolioPlanSchema>>
+export type PortfolioPlan = Omit<Loose<z.infer<typeof portfolioPlanSchema>>, 'entries'> & {
+  entries: PlanEntry[]
+}
 
-// ---------------------------------------------------------------------- entry
+// ---------------------------------------------------------------------- brief
+
+/** One of the four evidence tags; models say "target" or "reported", the stored kind is one of the four. */
+export const evidenceTagSchema = z.preprocess(
+  // `evidenceKind` falls back to `measured`; on a brief an unrecognised word must not claim more
+  // than the sources show, so it becomes the cautious `estimated`.
+  (v) =>
+    v === undefined || v === null
+      ? 'estimated'
+      : typeof v === 'string'
+        ? evidenceKind(v) === 'measured' && !/^(measured|measurement|actual)$/i.test(v.trim())
+          ? 'estimated'
+          : evidenceKind(v)
+        : v,
+  z.enum(EVIDENCE_KINDS)
+)
+
+export const briefPageSchema = z.object({
+  /** Entry heading, used by the page strip and regenerate. */
+  title: text(60),
+  /** "Trade and customs", used in the eyebrow. */
+  category: text(40),
+  headline: text(70),
+  subhead: text(200),
+  results: z
+    .array(
+      z.object({
+        value: text(16),
+        label: text(70),
+        evidence: evidenceTagSchema,
+        chunks: ids,
+      })
+    )
+    .max(3)
+    .default([]),
+  challenge: z.object({ text: text(420), chunks: ids }),
+  solution: z.object({ text: text(420), chunks: ids }),
+  steps: z
+    .array(z.object({ title: text(30), body: text(110), chunks: ids }))
+    // Normalised, not refused: a model's 2 or 5 steps must not fail the whole call.
+    .transform((a) => (a.length < 3 ? [] : a.slice(0, 4)))
+    .default([]),
+  capabilities: z
+    .array(z.object({ title: text(40), body: text(130), chunks: ids }))
+    .transform((a) => (a.length < 2 ? [] : a.slice(0, 3)))
+    .default([]),
+  roadmap: optional(160),
+  cta: z
+    .object({ text: text(70), button: text(24) })
+    .nullish()
+    .transform((v) => v ?? undefined),
+  /** Caveats behind the evidence tags: not chunk references. */
+  footnotes: z
+    .array(z.object({ text: text(200) }))
+    .max(3)
+    .default([]),
+  illustration: z.object({
+    subject: text(200),
+    scene: text(400),
+    objects: z.array(text(60)).max(6).default([]),
+  }),
+  /** One line for the entries written after this one; never part of the layout. */
+  summary: text(300),
+  reviewer_notes: z.array(text(300)).max(8).default([]),
+})
+export type BriefPage = Loose<z.infer<typeof briefPageSchema>>
+
+// --------------------------------------------------------------- continuation
 
 export const rowSchema = z.object({
   label: text(40),
@@ -75,28 +149,29 @@ export const claimSchema = z.object({
 })
 export type EntryClaim = Loose<z.infer<typeof claimSchema>>
 
-export const entryPageSchema = z.object({
+export const continuationPageSchema = z.object({
   title: text(60),
   category: text(40),
   intro: text(500),
   rows: z.array(rowSchema).min(1).max(ENTRY.maxRows),
   claims: z.array(claimSchema).max(3).default([]),
-  sourceNotes: z
-    .array(z.object({ chunk: text(200), note: text(160) }))
-    .max(12)
-    .default([]),
-  /** Replaces the reading note on the sources page. */
-  evidenceNote: optional(300),
-  /** Printed under the heading of the sources page, in place of the standard sentence. */
-  sourcesIntro: optional(500),
   /** One line for the entries written after this one; never part of the layout. */
   summary: text(300),
   reviewer_notes: z.array(text(300)).max(8).default([]),
 })
-export type EntryPage = Omit<Loose<z.infer<typeof entryPageSchema>>, 'rows' | 'claims'> & {
+export type ContinuationPage = Omit<
+  Loose<z.infer<typeof continuationPageSchema>>,
+  'rows' | 'claims'
+> & {
   rows: EntryRow[]
   claims: EntryClaim[]
 }
+
+/** What the pipeline stores per entry: its brief and at most one continuation page. */
+export const entryPageSchema = briefPageSchema.extend({
+  continuation: continuationPageSchema.optional(),
+})
+export type EntryPage = BriefPage & { continuation?: ContinuationPage }
 
 export const coverPageSchema = z.object({
   eyebrow: optional(40),
@@ -110,7 +185,9 @@ export type CoverMeta = { label: string; value: string; secondary?: string }
 
 // -------------------------------------------------------------------- budgets
 
-const SUP_CHARS_PER_SOURCE = 1
+export type BudgetIssue = { field: string; lines: number; max: number }
+
+const SUP_CHARS_PER_SOURCE = 2
 
 /** Text of a row as it prints: the constraint, then the body. */
 export const rowText = (row: Pick<EntryRow, 'body' | 'constraint'>) =>
@@ -120,18 +197,14 @@ export const rowText = (row: Pick<EntryRow, 'body' | 'constraint'>) =>
 export const printedRows = (rows: readonly EntryRow[]) =>
   rows.filter((row) => row.label.trim() && rowText(row).trim())
 
-export type BudgetIssue = { field: string; lines: number; max: number }
-
 /** Lines `row` takes, with room kept for its footnote marks. */
-export function rowBodyLines(row: EntryRow, count: number, index: number) {
-  void index
-  void count
+export function rowBodyLines(row: EntryRow) {
   const marks = new Set(row.chunks).size * SUP_CHARS_PER_SOURCE
   return lineCount(rowText(row) + '0'.repeat(marks), ENTRY.rowsW, 'rowBody')
 }
 
 /** Every field of an entry page that is over its slot's line budget. */
-export function entryOverBudget(page: EntryPage): BudgetIssue[] {
+export function entryOverBudget(page: ContinuationPage): BudgetIssue[] {
   const issues: BudgetIssue[] = []
   const add = (field: string, lines: number, max: number) => {
     if (lines > max) issues.push({ field, lines, max })
@@ -143,7 +216,7 @@ export function entryOverBudget(page: EntryPage): BudgetIssue[] {
   const budgets = rowLines(rows.length)
   rows.forEach((row, i) => {
     add(`rows[${i}].label`, lineCount(row.label, ENTRY.rowsW, 'rowLabel'), 1)
-    add(`rows[${i}].body`, rowBodyLines(row, rows.length, i), budgets[i])
+    add(`rows[${i}].body`, rowBodyLines(row), budgets[i])
     if (hasOverlongWord(rowText(row), ENTRY.rowsW, 'rowBody'))
       issues.push({ field: `rows[${i}].body`, lines: 99, max: budgets[i] })
   })
@@ -198,7 +271,6 @@ export function entrySlotBudgets(rowCount: number): SlotBudget[] {
       // Footnote marks take a little room at the end of the last line.
       charsPerLine: charsPerLine(ENTRY.rowsW, 'rowBody') - 2,
     })),
-    { name: 'sourceNotes[].note', maxChars: 90 },
     { name: 'claims[].claim', maxChars: 34 },
   ]
 }
@@ -219,17 +291,18 @@ export function coverSlotBudgets(): SlotBudget[] {
  * An entry page made to fit its budgets without the model: over-long text is cut at a sentence
  * or word, and rows with nothing to say are removed. Returns what was cut, for reviewer notes.
  */
-export function fitEntry(page: EntryPage): { page: EntryPage; notes: string[] } {
+export function fitEntry(page: ContinuationPage): { page: ContinuationPage; notes: string[] } {
   const notes: string[] = []
-  const next: EntryPage = structuredClone(page)
+  const next: ContinuationPage = structuredClone(page)
   const cut = (
     field: string,
     value: string,
     width: number,
     role: keyof typeof TYPE,
-    max: number
+    max: number,
+    suffix = ''
   ) => {
-    const out = trimToLines(value, width, role, max)
+    const out = trimToLines(value, width, role, max, suffix)
     if (out.cut) notes.push(`${field} was shortened to fit its space.`)
     return out.text
   }
@@ -241,22 +314,22 @@ export function fitEntry(page: EntryPage): { page: EntryPage; notes: string[] } 
   next.rows = next.rows.map((row, i) => {
     const marks = '0'.repeat(new Set(row.chunks).size * SUP_CHARS_PLACEHOLDER)
     const label = cut(`Row ${i + 1} label`, row.label, ENTRY.rowsW, 'rowLabel', 1)
-    // The constraint is kept whole when it fits alone; the body gives way first.
+    // The constraint is kept whole when it fits alone with the marks; the body gives way first.
     const limit = budgets[i]
     const constraint = row.constraint
-      ? cut(`Row ${i + 1} constraint`, row.constraint, ENTRY.rowsW, 'rowBody', limit)
+      ? cut(`Row ${i + 1} constraint`, row.constraint, ENTRY.rowsW, 'rowBody', limit, marks)
       : undefined
     let body = row.body
-    if (rowBodyLines({ ...row, label, constraint, body }, next.rows.length, i) > limit) {
+    if (rowBodyLines({ ...row, label, constraint, body }) > limit) {
+      // The marks' room is measured with every cut, so they never wrap past the last line.
       const joined = trimToLines(
-        [constraint, body].filter(Boolean).join(' ') + marks,
+        [constraint, body].filter(Boolean).join(' '),
         ENTRY.rowsW,
         'rowBody',
-        limit
+        limit,
+        marks
       )
-      body = constraint
-        ? joined.text.slice(constraint.length).trim().replace(/0+$/, '')
-        : joined.text.replace(/0+$/, '')
+      body = constraint ? joined.text.slice(constraint.length).trim() : joined.text
       notes.push(`Row ${i + 1} was shortened to fit its space.`)
     }
     return { ...row, label, constraint, body }
@@ -301,24 +374,26 @@ export function fitCover<T extends { eyebrow?: string; title: string; subtitle: 
 }
 
 /** Chunk ids an entry cites, in reading order without repeats. */
-export function citedChunks(page: Pick<EntryPage, 'rows'>): string[] {
+export function citedChunks(page: Pick<ContinuationPage, 'rows'>): string[] {
   const out: string[] = []
   for (const row of page.rows) for (const id of row.chunks) if (!out.includes(id)) out.push(id)
   return out
 }
 
 /** Drops chunk ids the application never supplied: the model may choose among ids, never create one. */
-export function sanitizeEntry(page: EntryPage, allowed: ReadonlySet<string>) {
+export function sanitizeEntry(page: ContinuationPage, allowed: ReadonlySet<string>) {
   let dropped = false
   const keep = (chunks: string[]) =>
     chunks.filter((id) => allowed.has(id) || ((dropped = true), false))
-  const next: EntryPage = {
+  const next: ContinuationPage = {
     ...page,
     rows: page.rows.map((r) => ({ ...r, chunks: keep(r.chunks) })),
-    sourceNotes: page.sourceNotes.filter((n) => allowed.has(n.chunk)),
   }
   return { page: next, dropped }
 }
+
+/** Printed rows a continuation page needs to fill its page (see ENTRY.rowSpreadMax). */
+export const CONTINUATION_MIN_ROWS = 6
 
 export type EntryProblem = {
   code: 'uncited' | 'too_few_rows' | 'unsupported_number'
@@ -334,13 +409,17 @@ const digits = (value: string) =>
  * rows, and numbers in a row that its cited chunks do not contain.
  */
 export function validateEntry(
-  page: EntryPage,
+  page: ContinuationPage,
   evidence: ReadonlyMap<string, string>
 ): EntryProblem[] {
   const found: EntryProblem[] = []
   const rows = printedRows(page.rows)
-  if (rows.length < ENTRY.minRows)
-    found.push({ code: 'too_few_rows', field: 'rows', detail: `need at least ${ENTRY.minRows}` })
+  if (rows.length < CONTINUATION_MIN_ROWS)
+    found.push({
+      code: 'too_few_rows',
+      field: 'rows',
+      detail: `need at least ${CONTINUATION_MIN_ROWS}`,
+    })
   if (!evidence.size) return found
   rows.forEach((row, i) => {
     if (!row.chunks.length) return void found.push({ code: 'uncited', field: `rows[${i}]` })
@@ -353,14 +432,11 @@ export function validateEntry(
 }
 
 /** How full an entry's rows are: lines used over lines budgeted, 0 to 1 (a row cannot use more than its budget once fitted). */
-export function entryFill(page: Pick<EntryPage, 'rows'>): number {
+export function entryFill(page: Pick<ContinuationPage, 'rows'>): number {
   const rows = printedRows(page.rows)
   if (!rows.length) return 0
   const budgets = rowLines(rows.length)
-  const used = rows.reduce(
-    (n, row, i) => n + Math.min(rowBodyLines(row, rows.length, i), budgets[i]),
-    0
-  )
+  const used = rows.reduce((n, row, i) => n + Math.min(rowBodyLines(row), budgets[i]), 0)
   const room = budgets.reduce((a, b) => a + b, 0)
   return Number((used / room).toFixed(3))
 }

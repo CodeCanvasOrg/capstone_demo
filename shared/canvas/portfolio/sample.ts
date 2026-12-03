@@ -1,8 +1,9 @@
 import type { SourceInfo, PortfolioInput } from './compose.ts'
+import type { BriefInput } from './compose_brief.ts'
+import type { ContinuationPage } from './content.ts'
 
 /**
- * The design's own sample document (docs/design/portfolio-template/template.html): a cover,
- * one entry and its sources page. It is what the template thumbnails, `portfolio:template:render`
+ * The sample document: a cover, one entry (its brief and a continuation page) and the sources appendix. It is what the template thumbnails, `portfolio:template:render`
  * and `portfolio:template:check` draw, so the output can be compared with the design.
  * Explicit line breaks match the design's rhythm; generated text wraps by itself.
  */
@@ -32,7 +33,7 @@ export const SAMPLE_SOURCES = new Map<string, SourceInfo>([
 
 export const SAMPLE_FOOTER = 'Selected work · Research and product design'
 
-export const SAMPLE: PortfolioInput = {
+const SAMPLE_BASE: PortfolioInput = {
   footer: SAMPLE_FOOTER,
   sources: SAMPLE_SOURCES,
   cover: {
@@ -50,98 +51,166 @@ export const SAMPLE: PortfolioInput = {
       { label: 'Date', value: '26 November 2026', secondary: 'Selected work, 2025–2026' },
     ],
   },
-  entries: [
-    {
-      page: {
-        title: 'Entry 01: a clearer path to support',
-        category: 'Service design',
-        intro:
-          'A clearer path from request to resolution for a community service team.\nResearch connected staff interviews with real service records, then turned\nthose findings into a focused intake and triage prototype. The evidence\nand project decisions are recorded on the following page.',
-        sourcesIntro:
-          'Supporting material for “A clearer path to support”. Superscript numbers\nin the entry point to the documents below. Locators identify the exact\npages or chunks used to support each statement.',
-        rows: [
-          {
-            label: 'Context',
-            body: 'A local service team handled requests across email and shared spreadsheets. Follow-up was difficult to track.',
-            chunks: ['sample-r01'],
-          },
-          {
-            label: 'Research',
-            body: 'Six staff interviews and a review of 40 anonymised records identified repeated handoffs and missing details.',
-            chunks: ['sample-r06'],
-          },
-          {
-            label: 'Challenge',
-            constraint: 'Incomplete intake led to repeat contact.',
-            body: 'The design needed to clarify the next action without adding work for staff.',
-            chunks: [],
-          },
-          {
-            label: 'Approach',
-            body: 'Map the journey, simplify intake and test the triage flow.',
-            chunks: [],
-          },
-          {
-            label: 'Solution',
-            body: 'A guided request form, shared queue and visible status history gave the team one place to review each case.',
-            chunks: ['sample-p01', 'sample-p08'],
-          },
-          {
-            label: 'Evaluation',
-            body: 'Four of five participants completed the prototype task without assistance in a moderated session.',
-            chunks: ['sample-t01'],
-          },
-          {
-            label: 'Evidence',
-            body: 'Prototype findings; production impact unmeasured.',
-            chunks: ['sample-t05'],
-          },
-          {
-            label: 'Next steps',
-            body: 'Validate accessibility with service users, then measure repeat contact during a limited pilot.',
-            chunks: ['sample-a01', 'sample-a04'],
-          },
-        ],
-        claims: [
-          { claim: 'Repeated handoffs', row: 2, kind: 'measured', label: 'Research finding' },
-          {
-            claim: '4 of 5 completed the task',
-            row: 6,
-            kind: 'measured',
-            label: 'Prototype observation',
-          },
-          {
-            claim: 'Reduced repeat contact',
-            row: 8,
-            kind: 'design_target',
-            label: 'Pilot objective',
-          },
-        ],
-        sourceNotes: [
-          {
-            chunk: 'sample-r01',
-            note: 'Interview themes, current journey and anonymised record review.',
-          },
-          {
-            chunk: 'sample-p01',
-            note: 'Guided intake, shared queue and status history in the tested flow.',
-          },
-          {
-            chunk: 'sample-t01',
-            note: 'Task outcomes for five participants; formative findings and limitations.',
-          },
-          {
-            chunk: 'sample-a01',
-            note: 'Proposed checks and measurement plan; no pilot outcomes claimed.',
-          },
-        ],
-        evidenceNote:
-          'All documents and outcomes in this sample are illustrative. In a published portfolio, include only traceable sources, preserve locator IDs and distinguish observations from future targets.',
-        summary: 'Intake and triage prototype for a community service team.',
-        reviewer_notes: [],
+  entries: [],
+}
+
+/**
+ * The 6/11 "brief" mockup content: the customs entry as one page. Its figure is the AI
+ * illustration the `illustration` block describes.
+ */
+export const SAMPLE_BRIEF: BriefInput = {
+  page: {
+    title: 'Automating customs documentation',
+    category: 'Trade and customs',
+    headline: 'Automating customs documentation with local AI',
+    subhead:
+      "Computer vision and on-premise OCR and language models that digitize invoices, packing lists and IDs for a customs brokerage, without sensitive data leaving the client's network.",
+    results: [
+      {
+        value: 'Up to 90%',
+        label: 'less time spent processing documents',
+        evidence: 'estimated',
+        chunks: ['sample-r01'],
       },
-      images: [],
-      sampleFigure: true,
+      {
+        value: '97%',
+        label: 'reduction in transcription errors',
+        evidence: 'client_reported',
+        chunks: ['sample-t01'],
+      },
+      {
+        value: '1,000',
+        label: 'declarants supported by the MVP architecture',
+        evidence: 'design_target',
+        chunks: ['sample-a01'],
+      },
+    ],
+    challenge: {
+      text: 'A customs brokerage re-typed data from invoices, packing lists and identity documents by hand. Declarations were slow and error-prone, and the documents were too sensitive to send to a cloud service.',
+      chunks: ['sample-r01'],
+    },
+    solution: {
+      text: "A local pipeline reads each document with computer vision and OCR, extracts the fields with a language model running on the client's own servers, and hands a reviewer a pre-filled declaration.",
+      chunks: ['sample-p01'],
+    },
+    steps: [
+      {
+        title: 'Upload',
+        body: 'Staff drop scanned or photographed documents into one queue.',
+        chunks: [],
+      },
+      {
+        title: 'Detect',
+        body: 'Computer vision finds the document type and its regions.',
+        chunks: [],
+      },
+      {
+        title: 'Extract',
+        body: 'OCR and a local language model read the fields into a structure.',
+        chunks: [],
+      },
+      {
+        title: 'Review and export',
+        body: 'A reviewer confirms the fields and exports the declaration.',
+        chunks: ['sample-p08'],
+      },
+    ],
+    capabilities: [
+      {
+        title: 'Data stays on-premise',
+        body: 'Documents and extracted fields never leave the client network.',
+        chunks: [],
+      },
+      {
+        title: 'Secure by design',
+        body: 'Access is role-based and every extraction is logged for audit.',
+        chunks: [],
+      },
+      {
+        title: 'Runs on existing servers',
+        body: 'The models are sized for the hardware the brokerage already owns.',
+        chunks: [],
+      },
+    ],
+    roadmap:
+      'Automatic document classification, deeper ERP integration, and end-to-end declaration generation.',
+    cta: {
+      text: 'Building document automation that has to stay in-house?',
+      button: 'Talk to our team',
+    },
+    footnotes: [
+      {
+        text: 'Estimated from timed samples of manual and assisted processing; not a production measurement.',
+      },
+      { text: 'Reported by the client after the first month; not independently verified.' },
+    ],
+    illustration: {
+      subject: 'A customs officer feeding documents into an on-premise automated processing line',
+      scene:
+        'A stylised person feeds invoices and ID cards onto a short conveyor that passes under a camera, past a padlock, and ends at a monitor showing extracted fields as a simple form.',
+      objects: ['conveyor', 'documents', 'camera', 'padlock', 'monitor'],
+    },
+    summary: 'On-premise document automation for a customs brokerage.',
+    reviewer_notes: [],
+  },
+  images: [],
+  sampleFigure: true,
+}
+
+/** The continuation page of the customs entry: the classic row layout, six rows the brief does not carry. */
+export const SAMPLE_CONTINUATION: ContinuationPage = {
+  title: 'Automating customs documentation',
+  category: 'Trade and customs',
+  intro:
+    'What the brief does not show: the context, the research behind the design, how it was evaluated, and what comes next. Superscript numbers point to the sources at the end.',
+  rows: [
+    {
+      label: 'Context',
+      body: 'A customs brokerage handled invoices, packing lists and identity documents by hand. Follow-up on missing papers was difficult to track.',
+      chunks: ['sample-r01'],
+    },
+    {
+      label: 'Research',
+      body: 'Staff interviews and a review of anonymised declarations identified repeated retyping, missing fields and late corrections as the main sources of delay.',
+      chunks: ['sample-r06'],
+    },
+    {
+      label: 'Approach',
+      constraint: 'No document leaves the client network.',
+      body: 'Map the journey, keep every model on-premise and test the review step with declarants.',
+      chunks: [],
+    },
+    {
+      label: 'Evaluation',
+      body: 'Four of five participants completed the prototype task without assistance in a moderated session, and every participant checked the extracted fields first.',
+      chunks: ['sample-t01'],
+    },
+    {
+      label: 'Evidence',
+      body: 'Findings come from a moderated prototype study with five participants; production impact has not been measured and no live declarations were processed.',
+      chunks: ['sample-t05'],
+    },
+    {
+      label: 'Next steps',
+      body: 'Validate accessibility with service users, then measure repeat contact and correction time during a limited pilot with one brokerage team.',
+      chunks: ['sample-a01', 'sample-a04'],
     },
   ],
+  claims: [
+    { claim: 'Repeated retyping', row: 2, kind: 'measured', label: 'Research finding' },
+    {
+      claim: '4 of 5 completed the task',
+      row: 4,
+      kind: 'measured',
+      label: 'Prototype observation',
+    },
+  ],
+  summary: 'Context, research and evaluation of the customs automation entry.',
+  reviewer_notes: [],
+}
+
+/** The template's sample document: cover, brief with its continuation page, sources. */
+export const SAMPLE: PortfolioInput = {
+  ...SAMPLE_BASE,
+  entries: [{ ...SAMPLE_BRIEF, page: { ...SAMPLE_BRIEF.page, continuation: SAMPLE_CONTINUATION } }],
 }

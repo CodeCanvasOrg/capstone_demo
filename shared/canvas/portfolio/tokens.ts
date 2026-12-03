@@ -27,6 +27,8 @@ export const COLORS = {
   goldDark: '#8a6a10',
   paper: '#f6f4ee',
   white: '#ffffff',
+  /** All text of the continuation page, the pill number on navy apart. */
+  black: '#000000',
   muted: '#6b7280',
   /** Soft text on navy. */
   light: '#c9d0e0',
@@ -160,6 +162,10 @@ export const ENTRY = {
   rowPad: 6,
   maxRows: 8,
   minRows: 3,
+  /** The last point a continuation row may reach: the footer is at FOOTER.y, with 24 pt above it. */
+  bottom: 795,
+  /** Most extra height one continuation row receives, so the rows reach `bottom` without gaps. */
+  rowSpreadMax: 40,
 } as const
 
 /** Body lines of each row of an eight-row entry, and the heights the design gives those rows. */
@@ -328,3 +334,135 @@ export function thumbnailsSvg() {
 
 /** Millimetres per point, for sizing figure cells against picture pixels. */
 export const ENTRY_FIGURE = { mmPerPt: 25.4 / 72 } as const
+
+// ------------------------------------------------------------------- brief page
+
+/**
+ * The brief page (design id `brief`, the 6/11 mockup): navy hero, gold stat band, two columns,
+ * step flow, capability cards, roadmap strip, CTA bar and footnotes. Points; bands stack from the
+ * top with these gaps and a dropped band closes up.
+ */
+/**
+ * The gaps above each band are the natural ones: with every slot at its maximum the stack ends at
+ * `limit`, so a full brief needs no spreading and a thinner one gets the leftover as extra gap.
+ */
+export const BRIEF = {
+  hero: {
+    height: 220,
+    bottomPad: 18,
+    eyebrowY: 50,
+    headlineY: 66,
+    headlineLines: 2,
+    gap: 10,
+    cardY: 58,
+  },
+  subhead: { lines: 3, wWithCard: 296, gap: 14 },
+  card: { w: 190, h: 142, radius: 6, pad: 8, labelStrip: 12 },
+  band: {
+    height: 120,
+    padTop: 22,
+    valueGap: 3,
+    labelLines: 2,
+    gap: 20,
+    pill: { h: 15, pad: 8, gap: 6 },
+  },
+  cols: { gap: 28, labelGap: 5, bodyLines: 5, gapAbove: 30 },
+  steps: { gapAbove: 30, rule: 2, ruleGap: 9, gap: 18, titleLines: 1, bodyLines: 3 },
+  caps: { gapAbove: 26, gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 3 },
+  roadmap: { gapAbove: 22, h: 24, radius: 5, padX: 10, labelW: 56, border: 0.75 },
+  cta: {
+    gapAbove: 22,
+    h: 36,
+    radius: 5,
+    padX: 14,
+    buttonH: 20,
+    buttonPadX: 12,
+    buttonMaxW: 168,
+    gap: 12,
+  },
+  foot: { ruleY: 770, textY: 776, lines: 2 },
+  /** The last y the stack may reach before the footnote rule; beyond it bands are dropped. */
+  limit: 762,
+} as const
+
+/** The picture area inside the brief's hero card, in points (a generated picture also gives up the label strip). */
+export const HERO_FRAME_PT = {
+  w: BRIEF.card.w - BRIEF.card.pad * 2,
+  h: BRIEF.card.h - BRIEF.card.pad * 2,
+  labelStrip: BRIEF.card.labelStrip,
+} as const
+
+/** Text roles of the brief page. Kept beside the geometry so the shared TYPE table stays as is. */
+export const BRIEF_TYPE = {
+  headline: { size: 24, line: 26.5, weight: 700, tracking: -0.7, color: 'white', display: true },
+  subhead: { size: 10, line: 15, weight: 400, color: 'light' },
+  value: { size: 28, line: 32, weight: 700, tracking: -0.7, color: 'navy', display: true },
+  label: { size: 9.5, line: 13, weight: 600, color: 'navy' },
+  tag: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'navy', caps: true },
+  section: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'goldDark', caps: true },
+  body: { size: 9.2, line: 13.2, weight: 400, color: 'navy' },
+  stepNumber: { size: 15, line: 18, weight: 700, color: 'gold', display: true },
+  stepTitle: { size: 10, line: 14, weight: 700, color: 'navy' },
+  small: { size: 8.3, line: 11.6, weight: 400, color: 'inkSecondary' },
+  cardTitle: { size: 9.5, line: 13, weight: 700, color: 'navy' },
+  ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
+  ctaButton: { size: 8.8, line: 12, weight: 700, color: 'navy' },
+  footnote: { size: 7, line: 10, weight: 400, color: 'muted' },
+} as const satisfies Record<string, TypeSpec>
+export type BriefRole = keyof typeof BRIEF_TYPE
+
+/** A brief role as a canvas frame style, the way `style` does it for the shared roles. */
+export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = BRIEF_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+// -------------------------------------------------------------------- APPENDIX
+
+/**
+ * The sources appendix header: badge "S", eyebrow, heading, gold rule and one lead line. These
+ * are the values the removed v1 detail page gave it, kept so the appendix looks the same.
+ */
+export const APPENDIX_TYPE = {
+  badge: { size: 9, line: 12, weight: 700, tracking: 0.5, color: 'white' },
+  eyebrow: { size: 9, line: 12, weight: 700, tracking: 1.8, color: 'gold', caps: true },
+  heading: { size: 26, line: 31, weight: 700, tracking: -0.8, color: 'navy', display: true },
+  lead: { size: 12, line: 18, weight: 400, color: 'inkSecondary' },
+} as const satisfies Record<string, TypeSpec>
+export type AppendixTypeRole = keyof typeof APPENDIX_TYPE
+
+/** An appendix header role as a canvas frame style. */
+export function appendixStyle(role: AppendixTypeRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = APPENDIX_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: 'display' in t && t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...('tracking' in t && t.tracking
+      ? { tracking: Math.round((t.tracking / t.size) * 1000) }
+      : {}),
+    ...('caps' in t && t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+export const APPENDIX = {
+  top: 57,
+  badge: { w: 24, h: 17, radius: 4, gap: 9 },
+  heading: { y: 84 },
+  rule: { gap: 8, w: 110, h: 4 },
+  lead: { gap: 17, w: 370 },
+  /** Space above the first group, under the lead. */
+  blockGap: 24,
+} as const

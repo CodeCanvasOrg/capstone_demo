@@ -25,7 +25,10 @@ function syntheticPng(width, height) {
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
   header.set([8, 2, 0, 0, 0], 8)
-  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width }, () => [0x14, 0x21, 0x3d]).flat())])
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    Buffer.from(Array.from({ length: width }, () => [0x14, 0x21, 0x3d]).flat()),
+  ])
   const raw = Buffer.concat(Array.from({ length: height }, () => row))
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),
@@ -60,7 +63,11 @@ http
         usage: { prompt_tokens: 10, total_tokens: 10 },
       })
     }
-    if (req.url === '/api/v1/chat/completions' && Array.isArray(body.modalities) && body.modalities.includes('image')) {
+    if (
+      req.url === '/api/v1/chat/completions' &&
+      Array.isArray(body.modalities) &&
+      body.modalities.includes('image')
+    ) {
       // Image output (docs/image-generation-research.md): one synthetic picture in message.images.
       if (!Array.isArray(body.messages) || !body.messages.length)
         return send(400, { error: { message: 'messages are required' } })
@@ -76,7 +83,10 @@ http
               role: 'assistant',
               content: null,
               images: [
-                { type: 'image_url', image_url: { url: `data:image/png;base64,${png.toString('base64')}` } },
+                {
+                  type: 'image_url',
+                  image_url: { url: `data:image/png;base64,${png.toString('base64')}` },
+                },
               ],
             },
           },
@@ -122,6 +132,7 @@ http
           questions: [`Synthetic question ${n}a?`, `Synthetic question ${n}b?`],
           keyTerms: [],
           wantsImages: false,
+          continuation: false,
         })
         generated = {
           title: 'Synthetic portfolio for transport verification',
@@ -132,25 +143,43 @@ http
           coverageGaps: [],
         }
       }
-      if (name === 'write_portfolio_entry') {
+      if (name === 'write_case_study_brief') {
         const input = lastJson()
-        const ids = [...String(input.sources ?? '').matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
-        const labels = ['Context', 'Research', 'Challenge', 'Approach', 'Solution', 'Evaluation']
+        const ids = [...String(input.sources ?? '').matchAll(/Source chunk ID: ([^;]+);/g)].map(
+          (m) => m[1]
+        )
         generated = {
           title: input.entry?.title ?? 'Synthetic entry',
           category: input.entry?.category ?? 'Synthetic category',
-          intro: 'Synthetic introduction for transport verification only.',
-          rows: labels.map((label) => ({
-            label,
-            body: 'Synthetic row text for transport verification only.',
+          headline: 'Synthetic headline for transport verification',
+          subhead: 'Synthetic subhead for transport verification only.',
+          results: [],
+          challenge: {
+            text: 'Synthetic challenge text for transport verification only.',
+            chunks: ids.slice(0, 1),
+          },
+          solution: {
+            text: 'Synthetic solution text for transport verification only.',
+            chunks: ids.slice(0, 1),
+          },
+          steps: ['First', 'Second', 'Third'].map((title) => ({
+            title: `${title} synthetic step`,
+            body: 'Synthetic step text.',
             chunks: ids.slice(0, 1),
           })),
-          claims: [],
-          sourceNotes: [],
+          capabilities: [],
+          footnotes: [],
+          illustration: {
+            subject: 'Synthetic scene',
+            scene: 'A generic person works at a desk with a laptop and a notebook.',
+            objects: ['desk', 'laptop', 'notebook'],
+          },
           summary: 'Synthetic summary.',
           reviewer_notes: ['Synthetic output: not a quality assertion.'],
         }
       }
+      // The synthetic planner asks for no continuation page; a continuation call reports that the evidence is not there.
+      if (name === 'write_case_study_continuation') generated = { skip: true }
       if (name === 'write_portfolio_cover')
         generated = {
           eyebrow: 'Synthetic portfolio',
@@ -163,14 +192,32 @@ http
         const input = lastJson()
         const count = Math.min(Math.max(Number(input.pages) || 3, 1), 16)
         const text = (id, role, x, y, w, h, style = {}) => ({
-          id, kind: 'text', role, x, y, w, h, style, brief: `Synthetic ${role} for transport verification only.`,
+          id,
+          kind: 'text',
+          role,
+          x,
+          y,
+          w,
+          h,
+          style,
+          brief: `Synthetic ${role} for transport verification only.`,
         })
         const cover = {
           purpose: 'Synthetic cover for transport verification only.',
           questions: ['Synthetic question?'],
           background: 'paper',
           frames: [
-            { id: 'band', kind: 'shape', role: 'panel', x: 0, y: 0, w: 2100, h: 1700, shape: 'rect', style: { fill: 'primary' } },
+            {
+              id: 'band',
+              kind: 'shape',
+              role: 'panel',
+              x: 0,
+              y: 0,
+              w: 2100,
+              h: 1700,
+              shape: 'rect',
+              style: { fill: 'primary' },
+            },
             text('title', 'title', 200, 480, 1500, 760, { color: 'paper', size: 40 }),
             text('subtitle', 'subtitle', 200, 1300, 1400, 260, { color: 'paper', size: 13 }),
           ],
@@ -187,7 +234,14 @@ http
         generated = {
           system: {
             name: 'Synthetic system',
-            palette: { ink: '#14213d', paper: '#f6f4ee', surface: '#ebe7dc', primary: '#14213d', accent: '#f2a900', muted: '#4b5563' },
+            palette: {
+              ink: '#14213d',
+              paper: '#f6f4ee',
+              surface: '#ebe7dc',
+              primary: '#14213d',
+              accent: '#f2a900',
+              muted: '#4b5563',
+            },
             fonts: { heading: 'display', body: 'sans' },
             scale: { caption: 8, body: 10, lead: 12, heading: 26, title: 40 },
             grid: { margin: 200, columns: 6, gutter: 60 },
@@ -198,7 +252,9 @@ http
       }
       if (name === 'write_design_page') {
         const input = lastJson()
-        const ids = [...String(input.sources ?? '').matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
+        const ids = [...String(input.sources ?? '').matchAll(/Source chunk ID: ([^;]+);/g)].map(
+          (m) => m[1]
+        )
         generated = {
           frames: (input.frames ?? []).map((frame) => ({
             id: frame.id,

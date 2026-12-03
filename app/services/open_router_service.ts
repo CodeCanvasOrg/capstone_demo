@@ -1,9 +1,11 @@
 import {
+  briefPageSchema,
   coverPageSchema,
-  entryPageSchema,
+  continuationPageSchema,
   portfolioPlanSchema,
+  type BriefPage,
   type CoverPage,
-  type EntryPage,
+  type ContinuationPage,
   type PortfolioPlan,
 } from '../../shared/canvas/portfolio/content.ts'
 import type { SectionEvidence } from '#services/documents/retrieval_service'
@@ -79,6 +81,14 @@ type TextContent = {
 const MAX_SOURCE_IMAGES = 4
 /** One picture from an image model: they take 10 to 90 s, so the deadline is generous. */
 const IMAGE_TIMEOUT_MS = 150_000
+
+/**
+ * The continuation call: a page, or `skip: true` when the sources hold nothing new for it.
+ */
+const continuationCallSchema = z.object({
+  skip: z.boolean().default(false),
+  page: continuationPageSchema.nullish(),
+})
 
 export default class OpenRouterService {
   /** Structured output that failed its schema or contradicted itself. */
@@ -568,17 +578,32 @@ export default class OpenRouterService {
     return this.portfolioCall('plan_portfolio', 'portfolio plan', portfolioPlanSchema, input, guard)
   }
 
-  writePortfolioEntry(
+  writeCaseStudyBrief(
     input: { system: string; user: string; model: string; corrections?: string[] },
     guard?: () => Promise<void>
-  ): Promise<EntryPage> {
+  ): Promise<BriefPage> {
     return this.portfolioCall(
-      'write_portfolio_entry',
-      'portfolio entry',
-      entryPageSchema,
+      'write_case_study_brief',
+      'case study brief',
+      briefPageSchema,
       input,
       guard
     )
+  }
+
+  /** A continuation page, or null when the model reports the evidence is not there (`skip: true`). */
+  async writeCaseStudyContinuation(
+    input: { system: string; user: string; model: string; corrections?: string[] },
+    guard?: () => Promise<void>
+  ): Promise<ContinuationPage | null> {
+    const call = await this.portfolioCall(
+      'write_case_study_continuation',
+      'case study continuation page',
+      continuationCallSchema,
+      input,
+      guard
+    )
+    return call.skip || !call.page ? null : call.page
   }
 
   writePortfolioCover(

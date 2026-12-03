@@ -6,17 +6,23 @@ import type { GenerationRecord } from '#models/document_image'
 import DocumentImageService from '#services/documents/document_image_service'
 import OpenRouterService from '#services/open_router_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
-import { COLORS, figureCells, ILLUSTRATION_LABEL } from '../../../shared/canvas/portfolio/tokens.ts'
+import {
+  COLORS,
+  HERO_FRAME_PT,
+  ILLUSTRATION_LABEL,
+} from '../../../shared/canvas/portfolio/tokens.ts'
 
 /** Model used when `CANVAS_IMAGE_MODEL` is not set (docs/image-generation-research.md). */
 export const DEFAULT_IMAGE_MODEL = 'google/gemini-3.1-flash-image'
 export { ILLUSTRATION_LABEL }
 
-/** Pixels of the single-picture figure cell at 300 dpi: what a generated picture is fitted to. */
-export const PRINT_SIZE = (() => {
-  const cell = figureCells(1)[0]
-  return { width: Math.round((cell.w / 72) * 300), height: Math.round((cell.h / 72) * 300) }
-})()
+/** The aspect ratio asked of the model: the hero card's picture area is about 3:2 (174 x 114 pt). */
+export const GENERATION_ASPECT = '3:2'
+/** Pixels of the hero card's picture area at 300 dpi, without the label strip: what a generated picture is fitted to. */
+export const PRINT_SIZE = {
+  width: Math.round((HERO_FRAME_PT.w / 72) * 300),
+  height: Math.round(((HERO_FRAME_PT.h - HERO_FRAME_PT.labelStrip) / 72) * 300),
+}
 /** Shortest edge a model's picture may have: under this it would print soft after fitting. */
 const MIN_SOURCE_EDGE = 640
 /** The largest the fitting may enlarge a picture; beyond it the print would be visibly soft. */
@@ -40,9 +46,29 @@ export type ImageProvider = (input: {
   model: string
   prompt: string
   references: ImageReference[]
+  aspectRatio?: string
 }) => ReturnType<OpenRouterService['generateImage']>
 
 let override: ImageProvider | null = null
+
+/** What an illustration shows: the brief's fields (a whole `BriefPage` can be passed). */
+export type IllustrationSubject = {
+  headline: string
+  category?: string
+  illustration?: { subject: string; scene: string; objects: string[] }
+  /** Text, or the brief's `{ text }` block so a whole `BriefPage` can be passed. */
+  solution?: string | { text: string }
+  steps?: { title: string }[]
+}
+/** The subject with the solution as plain text. */
+export function toIllustrationSubject(
+  input: IllustrationSubject
+): IllustrationSubject & { solution?: string } {
+  return {
+    ...input,
+    solution: typeof input.solution === 'string' ? input.solution : input.solution?.text,
+  }
+}
 
 export class ImageGenerationFailure extends Error {
   constructor(
@@ -80,19 +106,39 @@ export default class ImageGenerationService {
   }
 
   /**
-   * The prompt for an entry's illustration: its title, intro and category, in the Navy/Gold style,
-   * with no text, people or data graphics that could pass for evidence.
+   * The prompt for the brief's hero illustration: what the picture must communicate, the scene and
+   * the objects that must appear (or, without an `illustration`, a scene derived from the solution
+   * and step titles), a flat editorial vector style in the Navy/Gold palette, landscape 4:3, and
+   * the strict rules: no readable text, logos, real data, charts, maps or screenshots.
    */
-  static illustrationPrompt(entry: { title: string; intro?: string; category?: string }) {
+  static illustrationPrompt(input: IllustrationSubject) {
+    const subject = toIllustrationSubject(input)
     const clean = (text: string | undefined, max: number) =>
       (text ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
+    const art = subject.illustration
+    const objects = (art?.objects ?? []).map((o) => clean(o, 60)).filter(Boolean)
+    const steps = (subject.steps ?? []).map((s) => clean(s.title, 30)).filter(Boolean)
+    const scene: string[] = []
+    if (art && (art.subject || art.scene)) {
+      if (art.subject) scene.push(`The picture must communicate: ${clean(art.subject, 200)}.`)
+      if (art.scene) scene.push(`Scene: ${clean(art.scene, 400)}`)
+      if (objects.length)
+        scene.push(`Objects that must appear, drawn clearly: ${objects.join(', ')}.`)
+    } else {
+      scene.push(`The picture must communicate: ${clean(subject.headline, 120)}.`)
+      if (subject.solution) scene.push(`What the project did: ${clean(subject.solution, 300)}`)
+      scene.push(
+        steps.length
+          ? `Show the workflow: ${steps.join(' \u2192 ')} as objects moving through a process, left to right.`
+          : 'Show the workflow as objects moving through a process, left to right.'
+      )
+    }
     return [
-      'Create a portrait editorial illustration to sit beside one page of a project portfolio.',
-      `Subject: ${clean(entry.title, 120)}.`,
-      entry.category ? `Category: ${clean(entry.category, 40)}.` : '',
-      entry.intro ? `Theme: ${clean(entry.intro, 300)}` : '',
-      `Style: flat, minimal, abstract vector illustration. Palette: deep navy ${COLORS.navy}, warm gold ${COLORS.gold}, off-white ${COLORS.paper}, with at most one muted accent. Generous negative space, calm composition.`,
-      'Strict rules: no text, no letters, no numbers, no logos, no watermarks, no charts, graphs, tables, maps or screenshots, no recognisable people or faces. It must read clearly as an illustration, not a photograph or a document.',
+      'Create a landscape editorial illustration for the hero card of a one-page project case study. It must show concretely what the project did, not an abstract pattern.',
+      subject.category ? `Field: ${clean(subject.category, 40)}.` : '',
+      ...scene,
+      `Style: flat editorial vector illustration with clean outlines and soft rounded shapes, front-on and flat (not isometric). One or two stylised generic people are allowed, simplified, with no likeness to any real person. Devices and screens show icon-level abstract UI only: blocks, checkmarks and generic icons. Palette: deep navy ${COLORS.navy}, warm gold ${COLORS.gold}, off-white ${COLORS.paper}, with one soft accent. Light off-white background so it sits on a white card. Landscape 4:3 composition, the subject centred with a clear margin around it.`,
+      'Strict rules: no readable text, no letters, no numbers, no logos or brands, no watermarks, no real data, no charts or graphs presented as results, no maps, no screenshots. It must read as an illustration, not a photograph or a document.',
     ]
       .filter(Boolean)
       .join('\n')
@@ -116,7 +162,12 @@ export default class ImageGenerationService {
     try {
       const call: ImageProvider =
         override ?? ((i) => new OpenRouterService().generateImage({ ...i, imageSize: '1K' }))
-      result = await call({ model, prompt: input.prompt, references })
+      result = await call({
+        model,
+        prompt: input.prompt,
+        references,
+        aspectRatio: GENERATION_ASPECT,
+      })
     } catch (error) {
       const failure = error as { status?: number; unusableOutput?: boolean; name?: string }
       if (failure.unusableOutput)

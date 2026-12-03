@@ -9,7 +9,15 @@ import { wordCount } from '../../../../shared/canvas/fit.ts'
 import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
 import type { PlanEntry, PortfolioPlan } from '../../../../shared/canvas/portfolio/content.ts'
 import { anchor } from '../generation/page_queries.ts'
-import { entryCount, plannerSystem, sourcesText } from './portfolio_prompts.ts'
+import {
+  CONTINUATION_MIN_WORDS,
+  continuationAllowed,
+  entryCount,
+  plannerSystem,
+  sourcesText,
+} from './portfolio_prompts.ts'
+
+export { CONTINUATION_MIN_WORDS, continuationAllowed }
 
 export type PlannerInput = {
   context: WorkspaceAccessContext
@@ -44,6 +52,16 @@ export const entryLimit = (chunks: SourceChunk[]) =>
     1,
     Math.floor(wordCount(chunks.map((c) => c.content).join(' ')) / SOURCE_WORDS_PER_ENTRY)
   )
+
+/**
+ * The plan's `continuation` flags cleared where an entry's share of the retrieved words is under
+ * CONTINUATION_MIN_WORDS (900, see portfolio_prompts.ts): the model asks for a continuation page only
+ * when the sources hold more than a full brief carries, and this keeps it from asking when they cannot.
+ */
+export function boundContinuation(entries: PlanEntry[], words: number): PlanEntry[] {
+  const allowed = continuationAllowed(entries.length ? words / entries.length : 0)
+  return entries.map((e) => ({ ...e, continuation: !!e.continuation && allowed }))
+}
 
 /**
  * Stage 1. A model call plans the entries from the brief and a broad look at the sources. The
@@ -117,6 +135,10 @@ export default class PortfolioPlanner {
       plan = again
     }
     const repaired = this.repair(plan, options, bound)
+    repaired.entries = boundContinuation(
+      repaired.entries,
+      wordCount(chunks.map((c) => c.content).join(' '))
+    )
     return {
       title: repaired.title,
       eyebrow: repaired.eyebrow,

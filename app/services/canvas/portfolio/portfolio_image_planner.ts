@@ -13,15 +13,18 @@ import {
   scoreCandidate,
 } from '../../../../shared/canvas/image_rules.ts'
 import ImageGenerationService, {
+  type IllustrationSubject,
   ILLUSTRATION_LABEL,
   ImageGenerationFailure,
 } from '#services/canvas/image_generation_service'
 import type { PortfolioImage } from '../../../../shared/canvas/portfolio/compose.ts'
 import type { PlanEntry } from '../../../../shared/canvas/portfolio/content.ts'
-import { figureCells } from '../../../../shared/canvas/portfolio/tokens.ts'
+import { ENTRY_FIGURE, HERO_FRAME_PT } from '../../../../shared/canvas/portfolio/tokens.ts'
 
-/** Pictures an entry's figure frame holds. */
-export const MAX_PICTURES = 4
+/** Pictures an entry's brief holds: its one hero picture. */
+export const MAX_PICTURES = 1
+/** Pictures a continuation page's figure holds: real ones the brief does not use, never generated. */
+export const MAX_CONTINUATION_PICTURES = 4
 /** Shortest edge a picture may have in a figure cell, in pixels. */
 const MIN_EDGE = 300
 /** A picture scoring under this is not relevant enough to print beside an entry. */
@@ -58,11 +61,28 @@ function overlap(page: string, picture: string) {
   return Math.min(1, shared / Math.min(b.size, 6))
 }
 
+/** Score of an uploaded picture's caption/alt/filename against the subject text: starts at 0.25. */
+export const uploadScore = (subject: string, text: string) =>
+  scoreCandidate({ similarity: 0.25 + 0.75 * overlap(subject, text) })
+
 /** Entries illustrated at once: each call takes up to a minute, and each costs a few cents. */
 const GENERATION_CONCURRENCY = 3
 
-/** The page fields an entry's illustration is made from. */
-export type IllustrationSubject = { title: string; intro?: string; category?: string }
+/** The words the brief gives a picture to be about: illustration, headline, solution, step titles. */
+export function briefSubjectText(input: IllustrationSubject) {
+  const subject = input
+  return [
+    subject.illustration?.subject,
+    subject.illustration?.scene,
+    ...(subject.illustration?.objects ?? []),
+    subject.headline,
+    subject.category,
+    typeof subject.solution === 'string' ? subject.solution : subject.solution?.text,
+    ...(subject.steps ?? []).map((s) => s.title),
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
 
 const EXTENSION: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg' }
 
@@ -105,6 +125,13 @@ export default class PortfolioImagePlanner {
     documentId: string
     entries: readonly PlanEntry[]
     evidence: Map<number, ImageEvidence[]>
+    /** The written briefs by entry index, when known: pictures are scored against them too. */
+    briefs?: ReadonlyMap<number, IllustrationSubject>
+    /**
+     * Entries with a continuation page and the map to fill with its pictures: the best pictures the
+     * briefs did not take, up to MAX_CONTINUATION_PICTURES each. They are real pictures only.
+     */
+    continuation?: { entries: ReadonlySet<number>; into: Map<number, PictureChoice[]> }
     guard: () => Promise<void>
   }): Promise<Map<number, PictureChoice[]>> {
     const choices = new Map<number, PictureChoice[]>()
@@ -114,8 +141,16 @@ export default class PortfolioImagePlanner {
       .whereNotNull('height')
     const uploads = own.filter((image) => image.origin === 'upload')
     const used = { keys: new Set<string>(), hashes: [] as string[] }
+    const spare = new Map<number, PictureChoice[]>()
     for (const [index, entry] of input.entries.entries()) {
-      const subject = [entry.title, entry.purpose, ...entry.questions, ...entry.keyTerms].join(' ')
+      const brief = input.briefs?.get(index)
+      const subject = [
+        entry.title,
+        entry.purpose,
+        ...entry.questions,
+        ...entry.keyTerms,
+        brief ? briefSubjectText(brief) : '',
+      ].join(' ')
       const found: PictureChoice[] = []
       for (const image of uploads) {
         if (used.keys.has(`upload:${image.id}`)) continue
@@ -136,7 +171,7 @@ export default class PortfolioImagePlanner {
           height: image.height!,
           phash: image.phash,
           // A picture the author uploaded was put there on purpose: it starts ahead.
-          score: scoreCandidate({ similarity: 0.25 + 0.75 * overlap(subject, text) }),
+          score: uploadScore(subject, text),
         })
       }
       for (const ev of input.evidence.get(index) ?? []) {
@@ -176,14 +211,29 @@ export default class PortfolioImagePlanner {
         if (c.phash) used.hashes.push(c.phash)
       }
       if (best.length) choices.set(index, best)
+      if (input.continuation?.entries.has(index)) spare.set(index, ranked)
     }
+    // Second pass: what the briefs left, so no entry's brief loses its picture to a continuation page.
+    if (input.continuation)
+      for (const [index, ranked] of spare) {
+        const more: PictureChoice[] = []
+        for (const c of ranked) {
+          if (more.length >= MAX_CONTINUATION_PICTURES) break
+          const key = c.imageId ? `upload:${c.imageId}` : `chunk:${c.chunkId}`
+          if (used.keys.has(key) || (c.phash && isDuplicate(c.phash, used.hashes))) continue
+          more.push(c)
+          used.keys.add(key)
+          if (c.phash) used.hashes.push(c.phash)
+        }
+        if (more.length) input.continuation.into.set(index, more)
+      }
     return choices
   }
 
   /**
    * When `CANVAS_IMAGE_GENERATION=on`, one illustrative AI picture for each entry that has no
-   * usable source or uploaded picture, from the entry's title, intro and category. Adds them to
-   * `choices` and never touches an entry that already has a picture. A picture that cannot be made
+   * usable source or uploaded picture, from the brief's illustration, headline, solution and
+   * steps. Adds them to `choices` and never touches an entry that already has a picture. A picture that cannot be made
    * leaves the entry without a figure frame and returns a reviewer note; this never throws for a
    * provider failure. The pictures are stored as `generated` document images, with no source
    * chunk, so they stay out of citations, the sources pages and claim review.
@@ -206,7 +256,7 @@ export default class PortfolioImagePlanner {
       try {
         const image = await service.generateAndStore(input.context, input.documentId, {
           prompt: ImageGenerationService.illustrationPrompt(page),
-          altText: sentence(page.title, 200),
+          altText: sentence(page.illustration?.subject || page.headline, 200),
         })
         input.choices.set(i, [
           {
@@ -266,15 +316,21 @@ export default class PortfolioImagePlanner {
         choice.imageId = image.id
         resolved.push({ image, choice, text })
       }
-      const cells = figureCells(resolved.length)
       const pictures: (PortfolioImage & { dpi: number })[] = []
-      for (const [i, { image, choice, text }] of resolved.entries()) {
-        const cell = cells[i] ?? cells[0]
+      for (const { image, choice, text } of resolved) {
+        // Only the brief's hero card holds a picture; a generated one also gives up the label strip.
+        const frame = {
+          w: HERO_FRAME_PT.w,
+          h: HERO_FRAME_PT.h - (image.origin === 'generated' ? HERO_FRAME_PT.labelStrip : 0),
+        }
         pictures.push({
           imageId: image.id,
           alt: image.altText ?? image.caption ?? sentence(text, 250),
           ...(image.origin === 'generated' ? { generated: true as const } : {}),
-          dpi: printDpi(choice, { w: cell.w * 3.5278, h: cell.h * 3.5278 }),
+          dpi: printDpi(choice, {
+            w: frame.w * ENTRY_FIGURE.mmPerPt * 10,
+            h: frame.h * ENTRY_FIGURE.mmPerPt * 10,
+          }),
         })
       }
       if (pictures.length) placed.set(index, pictures)

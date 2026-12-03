@@ -17,7 +17,8 @@ import TaskDispatchService from '#services/workspaces/task_dispatch_service'
 import { canvasOptionsSchema } from '../../shared/canvas/options.ts'
 import { walkNodes, type TextFrame } from '../../shared/canvas/model.ts'
 import { citationNumbers } from '../../shared/canvas/portfolio/citations.ts'
-import { entryOverBudget, type EntryPage } from '../../shared/canvas/portfolio/content.ts'
+import type { EntryPage } from '../../shared/canvas/portfolio/content.ts'
+import { briefOverBudget } from '../../shared/canvas/portfolio/compose_brief.ts'
 import { reset } from '../helpers/workspaces.ts'
 import {
   flagsOff,
@@ -107,7 +108,7 @@ test.group('Portfolio generation', (group) => {
     assert.equal(row.templateSet, 'portfolio')
   })
 
-  test('executing the task saves a portfolio: a cover, then each entry with its sources page', async ({
+  test('executing the task saves a portfolio: a cover, then each entry’s brief, then one sources appendix', async ({
     assert,
   }) => {
     model = installPortfolioModel({ entries: 2 })
@@ -123,30 +124,30 @@ test.group('Portfolio generation', (group) => {
     assert.equal(saved.templateVersion, 1)
     assert.deepEqual(saved.project.template, { id: 'portfolio', version: 1 })
 
-    // cover, entry, sources, entry, sources
+    // cover, brief, brief, sources: the sources come once, at the end.
     const pages = await CanvasGenerationPage.query().where('runId', row.id).orderBy('pageIndex')
     assert.deepEqual(
       pages.map((p) => p.designId),
-      ['cover', 'entry', 'sources', 'entry', 'sources']
+      ['cover', 'brief', 'brief', 'sources']
     )
-    assert.equal(saved.sheetCount, 5)
+    assert.equal(saved.sheetCount, 4)
 
-    // Every entry fits its slots, every row cites a document, and rows are within three to eight.
-    for (const p of pages.filter((x) => x.designId === 'entry')) {
+    // Every brief fits its slots and is stored as fitted.
+    for (const p of pages.filter((x) => x.designId === 'brief')) {
       const page = p.content as EntryPage
-      assert.deepEqual(entryOverBudget(page), [])
-      assert.isAtLeast(page.rows.length, 3)
-      assert.isAtMost(page.rows.length, 8)
-      assert.isTrue(page.rows.every((r) => r.chunks.length > 0))
+      assert.deepEqual(briefOverBudget(page, false), [])
+      if (page.continuation) assert.isAtLeast(page.continuation.rows.length, 1)
       assert.equal(p.status, 'fitted')
     }
 
-    // Footnote numbers: the sources page prints the numbers the export will give the superscripts.
+    // Footnote numbers: the appendix prints the numbers the export will give the superscripts.
     const numbers = citationNumbers(saved.project)
     assert.isAbove(numbers.size, 0)
-    const sourcesFrames = saved.project.sheets[2].frames.filter(
-      (f): f is TextFrame => f.kind === 'text' && f.id.includes('-sources-references-')
-    )
+    const sourcesFrames = saved.project.sheets
+      .at(-1)!
+      .frames.filter(
+        (f): f is TextFrame => f.kind === 'text' && f.id.includes('-sources-references-')
+      )
     const printed = sourcesFrames
       .filter((f) => f.id.endsWith('-number'))
       .map((f) => Number(textOf(f)))
@@ -161,8 +162,8 @@ test.group('Portfolio generation', (group) => {
 
     // Metrics, plan and models are recorded; the version's text is derived from the canvas.
     assert.equal(row.writerModel, 'test/canvas-writer')
-    assert.equal(row.metrics!.pages, 5)
-    assert.isAbove(row.metrics!.citations, 5)
+    assert.equal(row.metrics!.pages, 4)
+    assert.isAbove(row.metrics!.citations, 0)
     assert.equal((row.plan as { pages: unknown[] }).pages.length, 2)
     const version = await DocumentVersion.findOrFail(doc.currentVersionId!)
     assert.include(JSON.stringify(version.content), 'Cooling district 1')
@@ -232,12 +233,12 @@ test.group('Portfolio generation', (group) => {
     const saved = await DocumentCanvas.query()
       .where('versionId', doc.currentVersionId!)
       .firstOrFail()
-    assert.equal(saved.sheetCount, 3)
+    assert.equal(saved.sheetCount, 3) // cover, brief, sources
     // The planner was asked again once, then the plan was cut.
     assert.equal(model.calls.filter((c) => c.kind === 'plan').length, 2)
   })
 
-  test('a row over its space is condensed once', async ({ assert }) => {
+  test('a field over its space is condensed once', async ({ assert }) => {
     model = installPortfolioModel({ entries: 1, overflow: true })
     const g = await portfolioGeneratable()
     await request(g)
@@ -246,12 +247,12 @@ test.group('Portfolio generation', (group) => {
     assert.lengthOf(entryCalls, 2)
     assert.match(
       entryCalls[1].corrections.join(' '),
-      /rows\[0\]\.body takes \d+ lines \(limit \d\)/
+      /challenge\.text takes \d+ lines \(limit \d\)/
     )
     const [entry] = (
-      await CanvasGenerationPage.query().where('runId', row.id).where('designId', 'entry')
+      await CanvasGenerationPage.query().where('runId', row.id).where('designId', 'brief')
     ).map((p) => p.content as EntryPage)
-    assert.deepEqual(entryOverBudget(entry), [])
+    assert.deepEqual(briefOverBudget(entry, false), [])
   })
 
   test('a row that stays over its space after the condense call is cut and noted', async ({
@@ -263,8 +264,8 @@ test.group('Portfolio generation', (group) => {
     const { row: second } = await run(h)
     const [cut] = await CanvasGenerationPage.query()
       .where('runId', second.id)
-      .where('designId', 'entry')
-    assert.deepEqual(entryOverBudget(cut.content as EntryPage), [])
+      .where('designId', 'brief')
+    assert.deepEqual(briefOverBudget(cut.content as EntryPage, false), [])
     assert.match(cut.notes.join(' '), /shortened to fit/)
   })
 

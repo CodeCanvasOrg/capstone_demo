@@ -7,7 +7,10 @@ import EvidenceService from '#services/documents/evidence_service'
 import { DEPTH_TOKENS } from '../../../../shared/canvas/options.ts'
 import { parseCanvas, type CanvasDocument, type Sheet } from '../../../../shared/canvas/model.ts'
 import {
+  briefChunks,
   composePortfolio,
+  continuationChunks,
+  entryChunks,
   pagePlan,
   representatives,
   type EntryInput,
@@ -15,9 +18,8 @@ import {
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
-  citedChunks,
-  entryFill,
   type CoverPage,
+  type ContinuationPage,
   type EntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
@@ -35,9 +37,55 @@ const unusable = (message: string) =>
   Object.assign(new Error(message), { status: 422, unusableOutput: true })
 
 /**
- * One page of the current portfolio again. The stored content of every entry is the source of
- * truth for the sources pages, so they are always recomposed; the sheets of entries the author
- * did not ask about are kept as they are while the page count stays the same.
+ * True for a canvas written before the current layout: a `detail` row (v1), or an `entry` row that is not
+ * directly after its `brief` row (pre-v1, which has only entry rows).
+ */
+export function olderLayout(rows: readonly { designId: string }[]): boolean {
+  return rows.some(
+    (row, i) =>
+      row.designId === 'detail' || (row.designId === 'entry' && rows[i - 1]?.designId !== 'brief')
+  )
+}
+
+/** A brief is its own entry's page; a continuation page belongs to the brief before it. */
+const ownerOf = (stored: Pick<CanvasGenerationPage, 'pageIndex' | 'designId'>[], index: number) =>
+  Math.max(0, stored.filter((r) => r.designId === 'brief' && r.pageIndex <= index).length - 1)
+
+/**
+ * The entry a page belongs to, rebuilt for a rewrite: its planned purpose, questions and
+ * continuation flag, and the retrieval queries its own brief row was written from. `index` may be a continuation page,
+ * so the owning brief row is used, never the clicked row.
+ */
+export function entryToRegenerate(
+  stored: CanvasGenerationPage[],
+  plan: StoredPlan,
+  contents: EntryPage[],
+  index: number
+): { j: number; entry: PlanEntry; queries: string[] } {
+  const briefs = stored.filter((r) => r.designId === 'brief')
+  const j = ownerOf(stored, index)
+  const planned = plan.pages[j]
+  const queries = briefs[j].queries
+  return {
+    j,
+    queries,
+    entry: {
+      title: contents[j].title,
+      category: contents[j].category,
+      purpose: planned?.purpose ?? briefs[j].purpose,
+      questions: planned?.questions ?? queries.slice(1),
+      keyTerms: planned?.keyTerms ?? [],
+      wantsImages: false,
+      continuation: planned?.continuation ?? !!contents[j].continuation,
+    },
+  }
+}
+
+/**
+ * One page of the current portfolio again: the cover, or an entry (its brief and continuation page are
+ * written together, so a continuation page regenerates its entry). The stored content of every entry is
+ * the source of truth for the sources appendix, so it is always recomposed; the sheets of entries
+ * the author did not ask about are kept as they are while the page structure stays the same.
  */
 export default class PortfolioRegenerate {
   async run(
@@ -59,18 +107,20 @@ export default class PortfolioRegenerate {
     const stored = await CanvasGenerationPage.query()
       .where('runId', previous.id)
       .orderBy('pageIndex')
+    if (olderLayout(stored)) throw unusable('These pages use an older layout. Generate them again.')
     const current = input.baseVersionId
       ? await new CanvasService().forVersion(input.baseVersionId)
       : null
     if (!current || stored.length !== current.project.sheets.length)
       throw unusable('The pages changed after they were generated.')
     const row = stored.find((r) => r.pageIndex === index)
-    if (!row || !['cover', 'entry'].includes(row.designId))
+    if (!row || !['cover', 'brief', 'entry'].includes(row.designId))
       throw unusable('This page is written by the application; there is nothing to regenerate.')
     const plan = previous.plan as StoredPlan
-    const entryRows = stored.filter((r) => r.designId === 'entry')
+    const entryRows = stored.filter((r) => r.designId === 'brief')
     const contents = entryRows.map((r) => r.content as EntryPage)
     const previousEntries = entryRows.map((r) => ({ page: r.content as EntryPage }))
+    const ownerIndex = ownerOf(stored, index)
     const sources = new Map<string, SourceInfo>(Object.entries(plan.sources ?? {}))
     const writer = new PortfolioWriter()
     const ctx: WriteContext = {
@@ -111,23 +161,14 @@ export default class PortfolioRegenerate {
         fill: null,
       }
     } else {
-      const j = entryRows.findIndex((r) => r.pageIndex === index)
-      const planned = plan.pages[j]
-      const entry: PlanEntry = {
-        title: contents[j].title,
-        category: contents[j].category,
-        purpose: planned?.purpose ?? row.purpose,
-        questions: planned?.questions ?? row.queries.slice(1),
-        keyTerms: planned?.keyTerms ?? [],
-        wantsImages: false,
-      }
+      const { j, entry, queries } = entryToRegenerate(stored, plan, contents, index)
       await recorder?.stage('retrieving')
       const [found] = await new RetrievalService().searchPages({
         context: input.context,
         documentId: input.documentId,
         pins: input.pins,
         guard,
-        pages: [{ key: '0', label: entry.title, queries: row.queries }],
+        pages: [{ key: '0', label: entry.title, queries }],
         tokenBudget: DEPTH_TOKENS[options.depth],
       })
       const chunks = found?.chunks ?? []
@@ -138,16 +179,16 @@ export default class PortfolioRegenerate {
         written = await writer.write(ctx, entry, j, chunks, summariesBefore(j), extra)
       else {
         // The entry keeps the evidence it already cites, even where this retrieval does not return it.
-        const ids = [...new Set([...row.chunkIds, ...citedChunks(contents[j])])]
+        const ids = [...new Set([...entryRows[j].chunkIds, ...entryChunks(contents[j])])]
         const ev = new EvidenceService()
         const rows = await ev.rows(input.context, input.documentId, ids, input.pins)
         const kept = rows.map((r) => ev.source(input.context, input.documentId, r))
         for (const c of kept) sources.set(c.id, sourceInfo(c))
         const base: Written = {
           page: contents[j],
-          attempts: row.attempts,
+          attempts: entryRows[j].attempts,
           tokens: 0,
-          notes: row.notes,
+          notes: entryRows[j].notes,
           supplied: [...new Map([...kept, ...chunks].map((c) => [c.id, c])).values()],
         }
         written = await writer.adjust(ctx, entry, j, base, extra, summariesBefore(j), mode)
@@ -155,25 +196,24 @@ export default class PortfolioRegenerate {
       contents[j] = written.page
       for (const c of [...chunks, ...extra]) sources.set(c.id, sourceInfo(c))
       target = {
-        notes: [...new Set([...written.notes, ...written.page.reviewer_notes])],
+        notes: [...new Set([...written.notes, ...contents[j].reviewer_notes])],
         attempts: written.attempts,
         tokens: written.tokens,
-        fill: entryFill(written.page),
+        fill: null,
         chunkIds: chunks.map((c) => c.id),
       }
     }
     await recorder?.stage('composing')
     // Pictures stay as the author left them on each entry's sheet; the stored ids give their alt text.
-    const imageIds = [...new Set(entryRows.flatMap((r) => r.imageIds))]
+    const imageIds = [...new Set(stored.flatMap((r) => r.imageIds))]
     const found = imageIds.length
       ? await DocumentImage.query()
           .where('workspaceId', input.context.workspaceId)
           .whereIn('id', imageIds)
       : []
     const byId = new Map(found.map((image) => [image.id, image]))
-    const entries: EntryInput[] = contents.map((page, j) => ({
-      page,
-      images: entryRows[j].imageIds.flatMap((id): PortfolioImage[] => {
+    const pictures = (ids: string[]) =>
+      ids.flatMap((id): PortfolioImage[] => {
         const image = byId.get(id)
         return image
           ? [
@@ -184,9 +224,19 @@ export default class PortfolioRegenerate {
               },
             ]
           : []
-      }),
+      })
+    // A continuation row follows its brief row and keeps the real pictures it was given.
+    const continuationIds = (j: number) => {
+      const at = stored.findIndex((r) => r === entryRows[j])
+      const next = stored[at + 1]
+      return next?.designId === 'entry' ? next.imageIds : []
+    }
+    const entries: EntryInput[] = contents.map((page, j) => ({
+      page,
+      images: pictures(entryRows[j].imageIds),
+      continuationImages: pictures(continuationIds(j)).filter((p) => !p.generated),
     }))
-    const cited = new Set(entries.flatMap((e) => citedChunks(e.page)))
+    const cited = new Set(entries.flatMap((e) => entryChunks(e.page)))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
       .size
     const composed = composePortfolio({
@@ -209,15 +259,15 @@ export default class PortfolioRegenerate {
       composed,
       current.project,
       stored,
-      plan.pages.length,
       entries,
       previousEntries,
       sources,
-      index
+      index,
+      row.designId === 'cover' ? null : ownerIndex
     )
     if (!parseCanvas(canvas).ok) throw unusable('The composed canvas was not valid.')
     const report = portfolioReport(canvas)
-    // Rows follow the new structure: the cover, then each entry with its sources pages.
+    // Rows follow the new structure: the cover, each entry's brief and continuation page, then the appendix.
     const records: Partial<PageRecord>[] = [
       {
         design: 'cover',
@@ -237,40 +287,60 @@ export default class PortfolioRegenerate {
     const plans = pagePlan(entries, sources)
     entries.forEach((entry, j) => {
       const r = entryRows[j]
-      const mine = r.pageIndex === index
+      const mine = row.designId !== 'cover' && j === ownerIndex
       records.push({
-        design: 'entry',
+        design: 'brief',
         status: 'fitted',
         purpose: r.purpose,
         queries: r.queries,
         chunkIds: mine && target.chunkIds ? target.chunkIds : r.chunkIds,
-        citedChunkIds: citedChunks(entry.page),
+        citedChunkIds: briefChunks(entry.page),
         imageIds: r.imageIds,
         content: entry.page,
         wordCount: null,
-        fillRatio: mine && target.fill !== null ? target.fill : entryFill(entry.page),
+        fillRatio: mine ? target.fill : r.fillRatio === null ? null : Number(r.fillRatio),
         attempts: mine ? target.attempts : r.attempts,
         notes: mine ? target.notes : r.notes,
       })
-      for (let part = 1; part < plans[j]; part++)
+      if (plans.entries[j].continuation && entry.page.continuation) {
+        const continuation: ContinuationPage = entry.page.continuation
         records.push({
-          design: 'sources',
+          design: 'entry',
           status: 'fitted',
-          purpose: `Sources of entry ${j + 1}.`,
+          purpose: `Continuation page of entry ${j + 1}: ${continuation.title}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: citedChunks(entry.page),
-          imageIds: [],
-          content: null,
+          citedChunkIds: continuationChunks(continuation),
+          imageIds: continuationIds(j),
+          content: continuation,
           wordCount: null,
           fillRatio: null,
-          attempts: 1,
-          notes: [],
+          attempts: mine ? target.attempts : r.attempts,
+          notes: continuation.reviewer_notes,
         })
+      }
     })
+    const citedAll = [...cited]
+    while (records.length < canvas.sheets.length)
+      records.push({
+        design: 'sources',
+        status: 'fitted',
+        purpose: 'Sources of every entry, once, at the end.',
+        queries: [],
+        chunkIds: [],
+        citedChunkIds: citedAll,
+        imageIds: [],
+        content: null,
+        wordCount: null,
+        fillRatio: null,
+        attempts: 1,
+        notes: [],
+      })
     records.forEach((record, i) => {
       record.index = i
       record.wordCount = report.pages[i]?.words ?? null
+      // A brief's fill is read from its composed sheet, as the pipeline does.
+      if (record.design === 'brief') record.fillRatio = report.pages[i]?.fill ?? null
     })
     await recorder?.pages(records as PageRecord[])
     await recorder?.plan(
@@ -297,7 +367,7 @@ export default class PortfolioRegenerate {
   private footerOf(canvas: CanvasDocument) {
     for (const sheet of canvas.sheets)
       for (const frame of sheet.frames)
-        if (frame.kind === 'text' && /-(entry|sources)-doctitle$/.test(frame.id)) {
+        if (frame.kind === 'text' && /-(brief|entry|sources)-doctitle$/.test(frame.id)) {
           const node = frame.doc[0] as { content?: { text?: string }[] }
           if (node.content?.[0]?.text) return node.content[0].text
         }
@@ -305,41 +375,50 @@ export default class PortfolioRegenerate {
   }
 
   /**
-   * The composed canvas, with the entries the author did not ask about taken from the current
-   * canvas, exactly as they are, when the pages line up one to one.
+   * The composed canvas, with every sheet of the entries the author did not ask about (and the
+   * cover, unless it was asked) taken from the current canvas, exactly as it is, when the pages
+   * line up one to one. The sources appendix is always the composed one.
    */
   private carry(
     composed: CanvasDocument,
     current: CanvasDocument,
     stored: CanvasGenerationPage[],
-    entryCount: number,
     entries: EntryInput[],
     previousEntries: Pick<EntryInput, 'page'>[],
     sources: ReadonlyMap<string, SourceInfo>,
-    index: number
+    index: number,
+    owner: number | null
   ): CanvasDocument {
-    void entryCount
+    const plan = pagePlan(entries, sources)
+    const designs = [
+      'cover',
+      ...plan.entries.flatMap((e) => [
+        'brief',
+        ...Array.from({ length: e.continuation }, () => 'entry'),
+      ]),
+    ]
     const sameStructure =
       composed.sheets.length === current.sheets.length &&
-      pagePlan(entries, sources).every((n, j, all) => {
-        const at = all.slice(0, j).reduce((a, b) => a + b, 1)
-        return (
-          stored[at]?.designId === 'entry' &&
-          stored.slice(at + 1, at + n).every((r) => r.designId === 'sources') &&
-          stored[at + n]?.designId !== 'sources'
-        )
-      })
+      stored.length === composed.sheets.length &&
+      composed.sheets.every((_, i) => stored[i].designId === (designs[i] ?? 'sources'))
     if (!sameStructure) return composed
-    // A kept sheet cites its documents by the chunk the earlier compose chose; the sources pages
-    // use the chunk chosen now. Where those differ, every sheet is composed again.
+    // A kept sheet cites its documents by the chunk the earlier compose chose; the appendix uses
+    // the chunk chosen now. Where those differ, every sheet is composed again.
     const before = representatives(previousEntries, sources)
     const after = representatives(entries, sources)
     const sameCitations =
       before.size === after.size && [...after].every(([file, id]) => before.get(file) === id)
     if (!sameCitations) return composed
+    // The sheets of the entry that owns `index` are the ones rewritten.
+    let entryOf = -1
+    const entryAt = stored.map((r) =>
+      r.designId === 'brief' ? ++entryOf : r.designId === 'entry' ? entryOf : -1
+    )
     const sheets: Sheet[] = composed.sheets.map((sheet, i) => {
       const design = stored[i].designId
-      return (design === 'entry' || design === 'cover') && i !== index ? current.sheets[i] : sheet
+      if (design === 'sources') return sheet
+      const asked = design === 'cover' ? i === index : owner !== null && entryAt[i] === owner
+      return asked ? sheet : current.sheets[i]
     })
     return { ...composed, sheets }
   }

@@ -18,8 +18,17 @@ export type TemplateInfo = {
 /** The portfolio's page designs, in reading order, with what each one is for. */
 export const PORTFOLIO_PAGES = [
   { id: 'cover', label: 'Cover', blurb: 'Title, subtitle and three facts on navy and gold.' },
-  { id: 'entry', label: 'Entry', blurb: 'One project: intro, pictures and up to eight rows.' },
-  { id: 'sources', label: 'Sources', blurb: 'The numbered documents each entry cites.' },
+  {
+    id: 'brief',
+    label: 'Brief',
+    blurb: 'One page per project: results, challenge, solution, how it works.',
+  },
+  {
+    id: 'entry',
+    label: 'Entry',
+    blurb: 'Optional second page in the classic layout for entries with more evidence.',
+  },
+  { id: 'sources', label: 'Sources', blurb: 'Every cited document, once, at the end.' },
 ] as const
 
 /** The templates of a document's workspace, once. */
@@ -78,7 +87,7 @@ function PageThumb({
 }
 
 /**
- * The one template, as the editor shows it: its three page designs fanned out as real
+ * The one template, as the editor shows it: its four page designs fanned out as real
  * thumbnails, each named, under the template's name. The fan spreads on hover (fine pointers
  * only) with a transform, and sits still for people who ask for less motion.
  */
@@ -109,8 +118,10 @@ export function TemplateGallery({ templates }: { templates: TemplateInfo[] | nul
               i === 0
                 ? 'left-0 z-10 -rotate-6 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:-translate-x-1.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:-rotate-9'
                 : i === 1
-                  ? 'left-14 z-20'
-                  : 'right-0 z-10 rotate-6 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:translate-x-1.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:rotate-9',
+                  ? 'left-9 z-20 -rotate-2'
+                  : i === 2
+                    ? 'left-[4.5rem] z-20 rotate-2'
+                    : 'right-0 z-10 rotate-6 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:translate-x-1.5 [@media(hover:hover)_and_(pointer:fine)]:group-hover/template:rotate-9',
             ].join(' ')}
           />
         ))}
@@ -119,8 +130,9 @@ export function TemplateGallery({ templates }: { templates: TemplateInfo[] | nul
         <div>
           <h3 className="text-sm font-semibold">{whole?.name ?? 'Navy and gold portfolio'}</h3>
           <p className="text-xs text-muted-foreground">
-            One template for every portfolio. A cover, then an entry page and a sources page for
-            each project{whole ? `. Version ${whole.version}.` : '.'}
+            One template for every portfolio. A cover, then a brief page (and an optional second
+            page) for each project, and one sources page at the end
+            {whole ? `. Version ${whole.version}.` : '.'}
           </p>
         </div>
         <ul className="flex flex-col gap-1 text-xs">
