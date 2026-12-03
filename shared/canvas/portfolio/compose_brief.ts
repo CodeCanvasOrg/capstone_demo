@@ -540,6 +540,16 @@ export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
 
 // -------------------------------------------------------------------- budgets
 
+/**
+ * How full the brief is, 0 to 1: the share of the space above the footnote rule its content uses.
+ * TODO(v2 phase 2: brief-fill): stub that always reports a full page.
+ */
+export function briefFill(page: BriefPage, hasImage: boolean): number {
+  void page
+  void hasImage
+  return 1
+}
+
 /** Every field of the brief that is over its slot's line budget, measured at the real widths. */
 export function briefOverBudget(page: BriefPage, hasImage: boolean): BudgetIssue[] {
   const issues: BudgetIssue[] = []

@@ -2,7 +2,7 @@ import { densityReport, type DensityReport, type ImageSize, type PageMetrics } f
 import { fitOf } from '../fit.ts'
 import { walkNodes, type CanvasDocument, type Sheet, type TextFrame } from '../model.ts'
 import { lineCount } from './measure.ts'
-import type { BriefPage, DetailPage, EntryPage } from './content.ts'
+import type { BriefPage, EntryPage } from './content.ts'
 import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
 
 /**
@@ -105,7 +105,7 @@ export const PORTFOLIO_THRESHOLDS: PortfolioThresholds = {
 
 export type PortfolioProblem = { page: number; id: string; code: string; message: string }
 
-/** What an entry page falls short of; a brief is held to its fill and citations; the cover, the detail pages and the sources pages have nothing to measure. */
+/** What an entry page falls short of; a brief is held to its fill and citations; the continuation page is checked by `validateEntry`; the cover and the sources pages have nothing to measure. */
 export function portfolioProblems(
   page: PortfolioPage,
   thresholds: PortfolioThresholds = PORTFOLIO_THRESHOLDS
@@ -138,7 +138,7 @@ export function portfolioProblems(
   return found
 }
 
-// ------------------------------------------------------------ brief and detail copy
+// ------------------------------------------------------------ brief copy
 
 /**
  * Talk about the evidence itself, which is never client copy: "the source", "the case study does
@@ -198,26 +198,6 @@ export function briefCopy(page: BriefPage): [field: string, value: string][] {
       [`capabilities[${i}].body`, c.body],
     ]),
     ...page.footnotes.map((f, i): [string, string] => [`footnotes[${i}]`, f.text]),
-  ]
-  return out.filter((e): e is [string, string] => Boolean(e[1]))
-}
-
-export function detailCopy(page: DetailPage): [field: string, value: string][] {
-  const out: [string, string | undefined][] = [
-    ['eyebrow', page.eyebrow],
-    ['heading', page.heading],
-    ['lead', page.lead],
-    ['cardsTitle', page.cardsTitle],
-    ['callout.title', page.callout?.title],
-    ['callout.body', page.callout?.body],
-    ...(page.table?.columns ?? []).map((c, i): [string, string] => [`table.columns[${i}]`, c]),
-    ...(page.table?.rows ?? []).flatMap((r, i) =>
-      r.cells.map((c, j): [string, string] => [`table.rows[${i}].cells[${j}]`, c])
-    ),
-    ...(page.cards ?? []).flatMap((c, i): [string, string][] => [
-      [`cards[${i}].title`, c.title],
-      [`cards[${i}].body`, c.body],
-    ]),
   ]
   return out.filter((e): e is [string, string] => Boolean(e[1]))
 }
@@ -285,35 +265,6 @@ export function validateBrief(
   return found
 }
 
-/** Source talk and uncited rows or cards on a detail page. */
-export function validateDetail(
-  page: DetailPage,
-  evidence: ReadonlyMap<string, string>
-): CopyProblem[] {
-  const found: CopyProblem[] = []
-  for (const [field, value] of detailCopy(page))
-    if (SOURCE_TALK.test(value))
-      found.push({ code: 'source_talk', field, detail: value.slice(0, 60) })
-  if (!evidence.size) return found
-  page.table?.rows.forEach((r, i) => {
-    if (!r.chunks.length) found.push({ code: 'uncited', field: `table.rows[${i}]` })
-    const missing = unsupportedFigures(r.cells.join(' '), r.chunks, evidence)
-    if (missing.length)
-      found.push({
-        code: 'unsupported_number',
-        field: `table.rows[${i}]`,
-        detail: missing.join(', '),
-      })
-  })
-  page.cards?.forEach((c, i) => {
-    if (!c.chunks.length) found.push({ code: 'uncited', field: `cards[${i}]` })
-    const missing = unsupportedFigures(c.body, c.chunks, evidence)
-    if (missing.length)
-      found.push({ code: 'unsupported_number', field: `cards[${i}]`, detail: missing.join(', ') })
-  })
-  return found
-}
-
 /** Chunk ids a brief cites, in reading order without repeats. */
 export function briefCitedChunks(page: BriefPage): string[] {
   const ids = [
@@ -326,16 +277,12 @@ export function briefCitedChunks(page: BriefPage): string[] {
   return [...new Set(ids)]
 }
 
-export const detailCitedChunks = (page: DetailPage): string[] => [
-  ...new Set([
-    ...(page.table?.rows.flatMap((r) => r.chunks) ?? []),
-    ...(page.cards?.flatMap((c) => c.chunks) ?? []),
-  ]),
-]
-
-/** Every chunk an entry (brief and details) cites. */
+/** Every chunk an entry (brief and continuation page) cites. */
 export const entryCitedChunks = (page: EntryPage): string[] => [
-  ...new Set([...briefCitedChunks(page), ...page.details.flatMap(detailCitedChunks)]),
+  ...new Set([
+    ...briefCitedChunks(page),
+    ...(page.continuation?.rows.flatMap((r) => r.chunks) ?? []),
+  ]),
 ]
 
 /** Drops chunk ids the application never supplied: the model chooses among ids, never creates one. */
@@ -350,20 +297,6 @@ export function sanitizeBrief(page: BriefPage, allowed: ReadonlySet<string>) {
     solution: { ...page.solution, chunks: keep(page.solution.chunks) },
     steps: page.steps.map((s) => ({ ...s, chunks: keep(s.chunks) })),
     capabilities: page.capabilities.map((c) => ({ ...c, chunks: keep(c.chunks) })),
-  }
-  return { page: next, dropped }
-}
-
-export function sanitizeDetail(page: DetailPage, allowed: ReadonlySet<string>) {
-  let dropped = false
-  const keep = (chunks: string[]) =>
-    chunks.filter((id) => allowed.has(id) || ((dropped = true), false))
-  const next: DetailPage = {
-    ...page,
-    table: page.table
-      ? { ...page.table, rows: page.table.rows.map((r) => ({ ...r, chunks: keep(r.chunks) })) }
-      : undefined,
-    cards: page.cards?.map((c) => ({ ...c, chunks: keep(c.chunks) })),
   }
   return { page: next, dropped }
 }

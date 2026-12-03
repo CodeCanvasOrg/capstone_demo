@@ -31,7 +31,7 @@ import {
   type EntryInput,
   type SourceInfo,
 } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRY,
   PT,
@@ -67,13 +67,13 @@ const frame = (canvas: CanvasDocument, sheet: number, slot: string) =>
 const sample = () => composePortfolio(SAMPLE)
 /** What a sheet is, from the slot names its frame ids carry (every design has a footer or a title). */
 const kindOf = (sheet: Sheet) =>
-  (['cover', 'brief', 'detail', 'sources'] as const).find((k) =>
+  (['cover', 'brief', 'entry', 'sources'] as const).find((k) =>
     sheet.frames.some((f) => f.id.includes(`-${k}-`))
   )
 const kinds = (canvas: CanvasDocument) => canvas.sheets.map(kindOf)
 const shell = (sheets: Sheet[]): CanvasDocument => ({ ...sample(), sheets })
 
-/** A sheet whose text cites `chunkIds`, one superscript each: stands in for a brief or detail page. */
+/** A sheet whose text cites `chunkIds`, one superscript each: stands in for a brief or continuation page. */
 const citing = (id: string, chunkIds: string[]): Sheet => {
   const b = new SheetBuilder(id)
   b.text('body', 56, 100, 400, 14, [paragraph('Text', ...chunkIds.map(cite))], style('intro'))
@@ -87,7 +87,6 @@ const pageCiting = (chunks: string[], title = 'Entry') => ({
   solution: { text: 'Solution.', chunks: [] },
   steps: [],
   capabilities: [],
-  details: [],
 })
 
 /** Cover, two entries' briefs that cite documents, and the appendix built from them. */
@@ -188,7 +187,7 @@ test.group('portfolio template: tokens', () => {
 })
 
 test.group('portfolio template: composer', () => {
-  test('the sample is a valid canvas: cover, brief, detail, sources, with the template marker', ({
+  test('the sample is a valid canvas: cover, brief, continuation, sources, with the template marker', ({
     assert,
   }) => {
     const canvas = sample()
@@ -200,7 +199,7 @@ test.group('portfolio template: composer', () => {
       canvas.sheets.map((s) => s.background),
       ['surface', 'white', 'white', 'white']
     )
-    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'detail', 'sources'])
+    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'entry', 'sources'])
     // Frame ids are slot names: a frame can be traced to the design.
     assert.exists(frame(canvas, 3, 'sources.title'))
     assert.match(frame(canvas, 3, 'sources.title')!.id, /^s3-sources-title$/)
@@ -238,25 +237,24 @@ test.group('portfolio template: composer', () => {
     assert.approximately((two.geo.y - one.geo.y) / PT, 13.5, 0.3)
   })
 
-  test('a document is cover, then each entry’s brief and details, then one sources appendix', ({
+  test('a document is cover, then each entry’s brief and optional continuation page, then one sources appendix', ({
     assert,
   }) => {
-    const two = (details: number): EntryInput => ({
+    const two = (continuation: boolean): EntryInput => ({
       ...SAMPLE.entries[0],
       page: {
         ...SAMPLE.entries[0].page,
-        details: Array.from({ length: details }, () => SAMPLE_DETAIL),
+        continuation: continuation ? SAMPLE_CONTINUATION : undefined,
       },
     })
-    const canvas = composePortfolio({ ...SAMPLE, entries: [two(2), two(0), two(1)] })
+    const canvas = composePortfolio({ ...SAMPLE, entries: [two(true), two(false), two(true)] })
     assert.deepEqual(kinds(canvas), [
       'cover',
       'brief',
-      'detail',
-      'detail',
+      'entry',
       'brief',
       'brief',
-      'detail',
+      'entry',
       'sources',
     ])
     // Sources are only ever at the end, and sheet ids are unique and in order.
@@ -271,30 +269,21 @@ test.group('portfolio template: composer', () => {
     assert.isTrue(parseCanvas(canvas).ok)
   })
 
-  test('a third detail page of an entry is not composed', ({ assert }) => {
-    const entry: EntryInput = {
-      ...SAMPLE.entries[0],
-      page: { ...SAMPLE.entries[0].page, details: [SAMPLE_DETAIL, SAMPLE_DETAIL, SAMPLE_DETAIL] },
-    }
-    assert.deepEqual(kinds(composePortfolio({ ...SAMPLE, entries: [entry] })), [
-      'cover',
-      'brief',
-      'detail',
-      'detail',
-      'sources',
-    ])
-  })
-
-  test('the page plan counts a brief and its details per entry, and the appendix', ({ assert }) => {
+  test('the page plan counts a brief and its continuation page per entry, and the appendix', ({
+    assert,
+  }) => {
     assert.deepEqual(pagePlan(SAMPLE.entries, SAMPLE.sources), {
-      entries: [{ brief: 1, details: 1 }],
+      entries: [{ brief: 1, continuation: 1 }],
       appendix: 1,
     })
     assert.equal(pageTotal(pagePlan(SAMPLE.entries, SAMPLE.sources)), 4)
-    const none = { ...SAMPLE.entries[0], page: { ...SAMPLE.entries[0].page, details: [] } }
+    const none = {
+      ...SAMPLE.entries[0],
+      page: { ...SAMPLE.entries[0].page, continuation: undefined },
+    }
     assert.deepEqual(pagePlan([none, none], SAMPLE.sources).entries, [
-      { brief: 1, details: 0 },
-      { brief: 1, details: 0 },
+      { brief: 1, continuation: 0 },
+      { brief: 1, continuation: 0 },
     ])
     assert.equal(pageTotal(pagePlan([none, none], SAMPLE.sources)), 4)
     // The plan agrees with the document.
@@ -317,7 +306,7 @@ test.group('portfolio template: composer', () => {
   }) => {
     const canvas = sample()
     assert.equal(textOf(frame(canvas, 1, 'brief.page_counter')!), '2 / 4')
-    assert.equal(textOf(frame(canvas, 2, 'detail.page_counter')!), '3 / 4')
+    assert.equal(textOf(frame(canvas, 2, 'entry.page_counter')!), '3 / 4')
     assert.equal(textOf(frame(canvas, 3, 'sources.page_counter')!), '4 / 4')
   })
 

@@ -139,6 +139,14 @@ export const COVER = {
   meta: { y: 738.2, w: 154.99, gap: 15.08, valueGap: 3 },
 } as const
 
+export const HEADER = {
+  tag: { y: 57, w: 20.25, h: 13.5, gap: 8.14, radius: 3.5 },
+  label: { y: 57.75 },
+  title: { y: 75.49, w: CONTENT_W, h: 29 },
+  rule: { y: 114, w: 79.5, h: 3 },
+  intro: { y: 127.99, w: 430, lines: 4 },
+} as const
+
 /** The label an AI-generated picture carries on the page and in the image library. */
 export const ILLUSTRATION_LABEL = 'AI-generated illustration'
 

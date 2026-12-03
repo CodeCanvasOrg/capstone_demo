@@ -1,9 +1,9 @@
 import type { SourceInfo, PortfolioInput } from './compose.ts'
 import type { BriefInput } from './compose_brief.ts'
-import type { DetailPage } from './content.ts'
+import type { ContinuationPage } from './content.ts'
 
 /**
- * The sample document: a cover, one entry (its brief and a detail page) and the sources appendix. It is what the template thumbnails, `portfolio:template:render`
+ * The sample document: a cover, one entry (its brief and a continuation page) and the sources appendix. It is what the template thumbnails, `portfolio:template:render`
  * and `portfolio:template:check` draw, so the output can be compared with the design.
  * Explicit line breaks match the design's rhythm; generated text wraps by itself.
  */
@@ -157,67 +157,60 @@ export const SAMPLE_BRIEF: BriefInput = {
   sampleFigure: true,
 }
 
-/** A 7/11 "how it works" detail page for the customs entry: a table, a card grid and a callout. */
-export const SAMPLE_DETAIL: DetailPage = {
-  eyebrow: 'How it works',
-  heading: 'From scanned page to checked declaration',
-  lead: "Every document passes through the same three stages on the client's own servers. Each stage hands the next a structured result and keeps the original for audit.",
-  table: {
-    columns: ['Stage', 'What happens', 'Runs on'],
-    rows: [
-      {
-        cells: [
-          'Capture',
-          'Documents are scanned or photographed and queued.',
-          'Client workstation',
-        ],
-        chunks: ['sample-p01'],
-      },
-      {
-        cells: [
-          'Recognise',
-          'Computer vision classifies the document and OCR reads its text.',
-          'On-premise server',
-        ],
-        chunks: ['sample-p08'],
-      },
-      {
-        cells: [
-          'Structure',
-          'A local language model maps the text to declaration fields.',
-          'On-premise server',
-        ],
-        chunks: ['sample-t01'],
-      },
-    ],
-  },
-  cardsTitle: 'Why it fits a customs brokerage',
-  cards: [
+/** The continuation page of the customs entry: the classic row layout, six rows the brief does not carry. */
+export const SAMPLE_CONTINUATION: ContinuationPage = {
+  title: 'Automating customs documentation',
+  category: 'Trade and customs',
+  intro:
+    'What the brief does not show: the context, the research behind the design, how it was\nevaluated, and what comes next. Superscript numbers point to the sources at the end.',
+  rows: [
     {
-      title: 'Private by default',
-      body: 'No document or field value is sent to an outside service.',
+      label: 'Context',
+      body: 'A customs brokerage handled invoices, packing lists and identity documents by hand. Follow-up was difficult to track.',
+      chunks: ['sample-r01'],
+    },
+    {
+      label: 'Research',
+      body: 'Staff interviews and a review of anonymised declarations identified repeated retyping and missing fields.',
+      chunks: ['sample-r06'],
+    },
+    {
+      label: 'Approach',
+      constraint: 'No document leaves the client network.',
+      body: 'Map the journey, keep every model on-premise and test the review step with declarants.',
       chunks: [],
     },
     {
-      title: 'Reviewer in control',
-      body: 'Nothing is exported until a person has confirmed the fields.',
+      label: 'Evaluation',
+      body: 'Four of five participants completed the prototype task without assistance in a moderated session.',
+      chunks: ['sample-t01'],
+    },
+    {
+      label: 'Evidence',
+      body: 'Prototype findings; production impact unmeasured.',
       chunks: ['sample-t05'],
     },
     {
-      title: 'Built to grow',
-      body: 'The same architecture is designed to serve a thousand declarants.',
-      chunks: ['sample-a01'],
+      label: 'Next steps',
+      body: 'Validate accessibility with service users, then measure repeat contact during a limited pilot.',
+      chunks: ['sample-a01', 'sample-a04'],
     },
   ],
-  callout: {
-    title: 'Reading the numbers',
-    body: 'Time savings are estimates and the error reduction is client-reported. The declarant count is a design target for the MVP architecture, not a measured load.',
-  },
+  claims: [
+    { claim: 'Repeated retyping', row: 2, kind: 'measured', label: 'Research finding' },
+    {
+      claim: '4 of 5 completed the task',
+      row: 4,
+      kind: 'measured',
+      label: 'Prototype observation',
+    },
+  ],
+  summary: 'Context, research and evaluation of the customs automation entry.',
   reviewer_notes: [],
 }
 
-/** The template's sample document: cover, brief, detail, sources. */
+/** The template's sample document: cover, brief with its continuation page, sources. */
 export const SAMPLE: PortfolioInput = {
   ...SAMPLE_BASE,
-  entries: [{ ...SAMPLE_BRIEF, page: { ...SAMPLE_BRIEF.page, details: [SAMPLE_DETAIL] } }],
+  entries: [{ ...SAMPLE_BRIEF, page: { ...SAMPLE_BRIEF.page, continuation: SAMPLE_CONTINUATION } }],
 }

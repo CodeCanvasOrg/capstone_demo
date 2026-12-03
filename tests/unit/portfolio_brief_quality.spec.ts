@@ -9,13 +9,11 @@ import {
   briefCitedChunks,
   sanitizeBrief,
   validateBrief,
-  validateDetail,
 } from '../../shared/canvas/portfolio/quality.ts'
-import { SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
-import { boundDetailPages } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
+import { boundContinuation } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
 import {
-  DETAIL_PAGE_MIN_WORDS,
-  detailPageLimit,
+  CONTINUATION_MIN_WORDS,
+  continuationAllowed,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
 
 const evidence = new Map([
@@ -125,83 +123,59 @@ test.group('brief copy quality', () => {
     assert.deepEqual(briefCitedChunks(page), ['a'])
   })
 
-  test('a detail page is checked for source talk and uncited rows', ({ assert }) => {
-    const detail = structuredClone(SAMPLE_DETAIL)
-    detail.lead = 'The source describes three stages.'
-    assert.include(
-      validateDetail(detail, evidence).map((p) => p.code),
-      'source_talk'
-    )
-  })
-
-  test('a figure in brief prose or a detail row must appear in its cited chunks', ({ assert }) => {
+  test('a figure in brief prose must appear in its cited chunks', ({ assert }) => {
     const page = brief()
     page.challenge.text = 'Officers retyped 3,000 invoices by hand.'
     assert.deepEqual(
       validateBrief(page, evidence).map((p) => `${p.code}:${p.field}:${p.detail}`),
       ['unsupported_number:challenge:3000']
     )
-    const detail = structuredClone(SAMPLE_DETAIL)
-    detail.table!.rows[0] = { cells: ['Stage', 'Took 7 days'], chunks: ['a'] }
-    assert.deepEqual(
-      validateDetail(detail, evidence)
-        .filter((p) => p.code === 'unsupported_number')
-        .map((p) => `${p.code}:${p.field}:${p.detail}`),
-      ['unsupported_number:table.rows[0]:7']
-    )
   })
 })
 
-test.group('detail page bound', () => {
-  test('detail pages are limited by source words', ({ assert }) => {
-    const [one, two] = DETAIL_PAGE_MIN_WORDS
-    assert.equal(detailPageLimit(one - 1), 0)
-    assert.equal(detailPageLimit(one), 1)
-    assert.equal(detailPageLimit(two - 1), 1)
-    assert.equal(detailPageLimit(two), 2)
-    assert.equal(detailPageLimit(10_000), 2)
+test.group('continuation bound', () => {
+  test('a continuation page needs enough source words', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_WORDS, 900)
+    assert.isFalse(continuationAllowed(CONTINUATION_MIN_WORDS - 1))
+    assert.isTrue(continuationAllowed(CONTINUATION_MIN_WORDS))
+    assert.isTrue(continuationAllowed(10_000))
   })
 
-  test('a plan entry without detailPages means none, and more than two is refused', ({
-    assert,
-  }) => {
+  test('a plan entry without a continuation flag means none', ({ assert }) => {
     const entry = {
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
     }
-    assert.equal(planEntrySchema.parse(entry).detailPages, 0)
-    assert.isFalse(planEntrySchema.safeParse({ ...entry, detailPages: 3 }).success)
+    assert.isFalse(planEntrySchema.parse(entry).continuation)
   })
 
-  test("the plan is clamped to what an entry's share of the sources supports", ({ assert }) => {
-    const entry = (detailPages?: number): PlanEntry => ({
+  test("the flag is cleared when an entry's share of the sources is thin", ({ assert }) => {
+    const entry = (continuation?: boolean): PlanEntry => ({
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
       keyTerms: [],
       wantsImages: false,
-      detailPages,
+      continuation,
     })
-    const [one, two] = DETAIL_PAGE_MIN_WORDS
-    // Two entries share the words: each gets half.
+    const min = CONTINUATION_MIN_WORDS
+    // The words are shared between the entries: each gets its share.
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(1), entry()], 3 * one - 1).map((e) => e.detailPages),
-      [0, 0, 0]
+      boundContinuation([entry(true), entry(true), entry()], 3 * min - 1).map(
+        (e) => e.continuation
+      ),
+      [false, false, false]
     )
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(1), entry()], 3 * one).map((e) => e.detailPages),
-      [1, 1, 0]
+      boundContinuation([entry(true), entry(false), entry()], 3 * min).map((e) => e.continuation),
+      [true, false, false]
     )
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(2)], 2 * two).map((e) => e.detailPages),
-      [2, 2]
-    )
-    assert.deepEqual(
-      boundDetailPages([entry(2)], 0).map((e) => e.detailPages),
-      [0]
+      boundContinuation([entry(true)], 0).map((e) => e.continuation),
+      [false]
     )
   })
 })

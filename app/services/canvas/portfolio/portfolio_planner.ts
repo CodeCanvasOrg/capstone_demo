@@ -10,14 +10,14 @@ import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
 import type { PlanEntry, PortfolioPlan } from '../../../../shared/canvas/portfolio/content.ts'
 import { anchor } from '../generation/page_queries.ts'
 import {
-  DETAIL_PAGE_MIN_WORDS,
-  detailPageLimit,
+  CONTINUATION_MIN_WORDS,
+  continuationAllowed,
   entryCount,
   plannerSystem,
   sourcesText,
 } from './portfolio_prompts.ts'
 
-export { DETAIL_PAGE_MIN_WORDS, detailPageLimit }
+export { CONTINUATION_MIN_WORDS, continuationAllowed }
 
 export type PlannerInput = {
   context: WorkspaceAccessContext
@@ -54,12 +54,12 @@ export const entryLimit = (chunks: SourceChunk[]) =>
   )
 
 /**
- * The plan's detail pages clamped by source volume: an entry gets at most what its share of the
- * retrieved words supports (see DETAIL_PAGE_MIN_WORDS), however many the model asked for.
+ * The plan's `continuation` flags cleared where an entry's share of the retrieved words is under
+ * CONTINUATION_MIN_WORDS. TODO(v2 phase 2: writer): confirm the rule.
  */
-export function boundDetailPages(entries: PlanEntry[], words: number): PlanEntry[] {
-  const limit = detailPageLimit(entries.length ? words / entries.length : 0)
-  return entries.map((e) => ({ ...e, detailPages: Math.min(e.detailPages ?? 0, limit) }))
+export function boundContinuation(entries: PlanEntry[], words: number): PlanEntry[] {
+  const allowed = continuationAllowed(entries.length ? words / entries.length : 0)
+  return entries.map((e) => ({ ...e, continuation: !!e.continuation && allowed }))
 }
 
 /**
@@ -134,7 +134,7 @@ export default class PortfolioPlanner {
       plan = again
     }
     const repaired = this.repair(plan, options, bound)
-    repaired.entries = boundDetailPages(
+    repaired.entries = boundContinuation(
       repaired.entries,
       wordCount(chunks.map((c) => c.content).join(' '))
     )

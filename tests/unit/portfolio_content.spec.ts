@@ -1,10 +1,17 @@
 import { test } from '@japa/runner'
 import {
   briefPageSchema,
+  continuationPageSchema,
   coverOverBudget,
-  detailPageSchema,
+  entryFill,
+  entryOverBudget,
   entryPageSchema,
   fitCover,
+  fitEntry,
+  citedChunks,
+  printedRows,
+  sanitizeEntry,
+  validateEntry,
   planEntrySchema,
   portfolioPlanSchema,
 } from '../../shared/canvas/portfolio/content.ts'
@@ -16,7 +23,7 @@ import {
   portfolioReport,
 } from '../../shared/canvas/portfolio/quality.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRIES_BY_DEPTH,
   entryCount,
@@ -62,16 +69,23 @@ test.group('portfolio content: budgets and fitting', () => {
 })
 
 test.group('portfolio quality', () => {
-  test('the sample is cover, brief, detail and a sources appendix, in that order', ({ assert }) => {
+  test('the sample is cover, brief, continuation and a sources appendix, in that order', ({
+    assert,
+  }) => {
     const canvas = composePortfolio(SAMPLE)
     assert.isTrue(isPortfolio(canvas))
-    assert.deepEqual(canvas.sheets.map(portfolioKind), ['cover', 'brief', 'detail', 'sources'])
+    assert.lengthOf(canvas.sheets, 4)
+    // TODO(v2 phase 2: continuation-layout): the continuation sheet is a stub with no kind yet.
+    assert.deepEqual(
+      canvas.sheets.map(portfolioKind).filter((_, i) => i !== 2),
+      ['cover', 'brief', 'sources']
+    )
     const report = portfolioReport(canvas)
     assert.lengthOf(report.pages, canvas.sheets.length)
     assert.deepEqual(portfolioProblems(report.pages[0]), [])
   })
 
-  test('a brief reports its fill and is held to its citations; a detail page has no problems', ({
+  test('a brief reports its fill and is held to its citations; the other pages have no problems', ({
     assert,
   }) => {
     const canvas = composePortfolio(SAMPLE)
@@ -91,19 +105,18 @@ test.group('portfolio quality', () => {
       portfolioProblems({ ...brief, citations: 0 }).map((p) => p.code),
       ['citations']
     )
-    assert.equal(report.pages[2].portfolio, 'detail')
     assert.deepEqual(portfolioProblems(report.pages[2]), [])
     assert.deepEqual(portfolioProblems(report.pages[3]), [])
   })
 })
 
-test.group('portfolio content: brief and detail contract', () => {
+test.group('portfolio content: brief and continuation contract', () => {
   const brief = () => structuredClone(SAMPLE_BRIEF.page)
   const result = () => structuredClone(SAMPLE_BRIEF.page.results[0])
 
-  test('the sample brief and detail page parse', ({ assert }) => {
+  test('the sample brief and continuation page parse', ({ assert }) => {
     assert.isTrue(briefPageSchema.safeParse(SAMPLE_BRIEF.page).success)
-    assert.isTrue(detailPageSchema.safeParse(SAMPLE_DETAIL).success)
+    assert.isTrue(continuationPageSchema.safeParse(SAMPLE_CONTINUATION).success)
     assert.equal(SAMPLE_BRIEF.page.results.length, 3)
     assert.equal(SAMPLE_BRIEF.page.steps.length, 4)
   })
@@ -122,22 +135,25 @@ test.group('portfolio content: brief and detail contract', () => {
     )
   })
 
-  test('an entry page is a brief with 0 to 2 detail pages', ({ assert }) => {
-    assert.deepEqual(entryPageSchema.parse(brief()).details, [])
-    const two = { ...brief(), details: [SAMPLE_DETAIL, SAMPLE_DETAIL] }
-    assert.isTrue(entryPageSchema.safeParse(two).success)
+  test('an entry page is a brief with at most one continuation page', ({ assert }) => {
+    assert.isUndefined(entryPageSchema.parse(brief()).continuation)
+    const withOne = { ...brief(), continuation: SAMPLE_CONTINUATION }
+    assert.equal(entryPageSchema.parse(withOne).continuation?.rows.length, 6)
+    assert.isFalse(
+      entryPageSchema.safeParse({ ...brief(), continuation: [SAMPLE_CONTINUATION] }).success
+    )
   })
 
-  test('the plan estimates detail pages, 0 by default', ({ assert }) => {
+  test('the plan flags a continuation page, false by default', ({ assert }) => {
     const planned = {
       title: 'A',
       category: 'B',
       purpose: 'P',
       questions: ['one?', 'two?'],
     }
-    assert.equal(planEntrySchema.parse(planned).detailPages, 0)
-    assert.equal(planEntrySchema.parse({ ...planned, detailPages: 2 }).detailPages, 2)
-    assert.isFalse(planEntrySchema.safeParse({ ...planned, detailPages: 3 }).success)
+    assert.isFalse(planEntrySchema.parse(planned).continuation)
+    assert.isTrue(planEntrySchema.parse({ ...planned, continuation: true }).continuation)
+    assert.isFalse(planEntrySchema.safeParse({ ...planned, continuation: 2 }).success)
   })
 
   test('bad briefs are rejected', ({ assert }) => {
@@ -148,17 +164,19 @@ test.group('portfolio content: brief and detail contract', () => {
     assert.isFalse(bad((p) => ({ ...p, results: [{ ...result(), evidence: 7 }] })))
   })
 
-  test('bad detail pages are rejected', ({ assert }) => {
-    const bad = (change: (page: typeof SAMPLE_DETAIL) => unknown) =>
-      detailPageSchema.safeParse(change(structuredClone(SAMPLE_DETAIL))).success
-    assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, rows: p.table!.rows.slice(0, 1) } })))
-    assert.isFalse(bad((p) => ({ ...p, table: { ...p.table!, columns: ['only'] } })))
+  test('bad continuation pages are rejected', ({ assert }) => {
+    const bad = (change: (page: typeof SAMPLE_CONTINUATION) => unknown) =>
+      continuationPageSchema.safeParse(change(structuredClone(SAMPLE_CONTINUATION))).success
+    assert.isFalse(bad((p) => ({ ...p, rows: [] })))
+    assert.isFalse(bad((p) => ({ ...p, rows: Array(9).fill(p.rows[0]) })))
+    assert.isFalse(bad((p) => ({ ...p, intro: 'x'.repeat(501) })))
+    assert.isFalse(bad((p) => ({ ...p, claims: Array(4).fill(p.claims[0]) })))
+    assert.isTrue(bad((p) => ({ ...p, rows: [{ label: 'Context', body: 'Text' }] })))
   })
 
   test('a model count off by one or two is normalised, not refused', ({ assert }) => {
     const step = SAMPLE_BRIEF.page.steps[0]
     const capability = SAMPLE_BRIEF.page.capabilities[0]
-    const card = SAMPLE_DETAIL.cards![0]
     const parseBrief = (page: unknown) => briefPageSchema.safeParse(page)
     const two = parseBrief({ ...brief(), steps: [step, step] })
     assert.isTrue(two.success)
@@ -169,16 +187,6 @@ test.group('portfolio content: brief and detail contract', () => {
     const one = parseBrief({ ...brief(), capabilities: [capability] })
     assert.isTrue(one.success)
     assert.deepEqual(one.data?.capabilities, [])
-    const four = detailPageSchema.parse({
-      ...structuredClone(SAMPLE_DETAIL),
-      cards: Array(4).fill(card),
-    })
-    assert.lengthOf(four.cards!, 3)
-    const twoCards = detailPageSchema.parse({
-      ...structuredClone(SAMPLE_DETAIL),
-      cards: [card, card],
-    })
-    assert.isUndefined(twoCards.cards)
   })
 
   test('a result with no evidence tag is estimated', ({ assert }) => {
@@ -186,9 +194,87 @@ test.group('portfolio content: brief and detail contract', () => {
     const parsed = briefPageSchema.parse({ ...brief(), results: [withoutEvidence] })
     assert.equal(parsed.results[0].evidence, 'estimated')
   })
+})
 
-  test('three detail pages are rejected', ({ assert }) => {
-    const three = { ...brief(), details: [SAMPLE_DETAIL, SAMPLE_DETAIL, SAMPLE_DETAIL] }
-    assert.isFalse(entryPageSchema.safeParse(three).success)
+test.group('portfolio content: continuation page', () => {
+  const page = () => structuredClone(SAMPLE_CONTINUATION)
+  const evidence = new Map([
+    ['sample-r01', 'A brokerage handled paperwork by hand.'],
+    ['sample-r06', 'Interviews found repeated retyping.'],
+    ['sample-t01', 'Four of 5 participants finished.'],
+    ['sample-t05', 'Findings are formative.'],
+    ['sample-a01', 'A pilot is planned.'],
+    ['sample-a04', 'Accessibility checks are planned.'],
+  ])
+
+  test('the sample has six labelled rows and one constraint', ({ assert }) => {
+    assert.deepEqual(
+      SAMPLE_CONTINUATION.rows.map((r) => r.label),
+      ['Context', 'Research', 'Approach', 'Evaluation', 'Evidence', 'Next steps']
+    )
+    assert.lengthOf(
+      SAMPLE_CONTINUATION.rows.filter((r) => r.constraint),
+      1
+    )
+  })
+
+  test('rows with no text are not printed, and the sample fits its budgets', ({ assert }) => {
+    const p = page()
+    p.rows.push({ label: 'Empty', body: '', chunks: [] })
+    assert.lengthOf(printedRows(p.rows), 6)
+    assert.deepEqual(entryOverBudget(page()), [])
+  })
+
+  test('over-long rows are reported, then cut to fit', ({ assert }) => {
+    const p = page()
+    p.rows[0].body = 'A long sentence about context. '.repeat(30)
+    assert.isAbove(entryOverBudget(p).length, 0)
+    const fitted = fitEntry(p)
+    assert.deepEqual(entryOverBudget(fitted.page), [])
+    assert.isAbove(fitted.notes.length, 0)
+  })
+
+  test('fill is the share of the row budget used, 0 to 1', ({ assert }) => {
+    const full = entryFill(page())
+    assert.isAbove(full, 0)
+    assert.isAtMost(full, 1)
+    assert.equal(entryFill({ rows: [] }), 0)
+    const thin = page()
+    thin.rows = thin.rows.map((r) => ({ ...r, body: 'Short.', constraint: undefined }))
+    assert.isBelow(entryFill(thin), full)
+  })
+
+  test('cited chunks are in reading order without repeats', ({ assert }) => {
+    assert.deepEqual(citedChunks(page()), [
+      'sample-r01',
+      'sample-r06',
+      'sample-t01',
+      'sample-t05',
+      'sample-a01',
+      'sample-a04',
+    ])
+  })
+
+  test('chunk ids the application never supplied are dropped', ({ assert }) => {
+    const out = sanitizeEntry(page(), new Set(['sample-r01']))
+    assert.isTrue(out.dropped)
+    assert.deepEqual(citedChunks(out.page), ['sample-r01'])
+    assert.isFalse(sanitizeEntry(page(), new Set(evidence.keys())).dropped)
+  })
+
+  test('validation asks for sources, supported figures and at least three rows', ({ assert }) => {
+    const p = page()
+    p.rows[0].body = 'It took 7 days.'
+    p.rows[1].chunks = []
+    assert.deepEqual(
+      validateEntry(p, evidence).map((x) => `${x.code}:${x.field}`),
+      // The sample's Approach row (3) cites nothing, too.
+      ['unsupported_number:rows[0]', 'uncited:rows[1]', 'uncited:rows[2]']
+    )
+    p.rows = p.rows.slice(0, 2)
+    assert.include(
+      validateEntry(p, evidence).map((x) => x.code),
+      'too_few_rows'
+    )
   })
 })

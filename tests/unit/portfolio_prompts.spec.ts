@@ -3,7 +3,7 @@ import {
   briefSystem,
   condenseCorrective,
   coverSystem,
-  detailSystem,
+  continuationSystem,
   plannerSystem,
   problemCorrective,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
@@ -36,14 +36,14 @@ test.group('portfolio prompts', () => {
     assert.include(prompt, 'first footnote explains the first such result')
   })
 
-  test('the detail prompt tells the model what the brief covers and allows a skip', ({
+  test('the continuation prompt tells the model what the brief covers and allows a skip', ({
     assert,
   }) => {
-    const prompt = detailSystem()
-    assert.include(prompt, 'write_case_study_detail')
+    const prompt = continuationSystem()
+    assert.include(prompt, 'write_case_study_continuation')
     assert.include(prompt, 'never repeat it')
     assert.include(prompt, 'skip: true')
-    assert.include(prompt, 'card grid')
+    assert.include(prompt, 'rows[0].body')
   })
 
   test('the planner is told the entry count, the heading and category limits', ({ assert }) => {
@@ -52,10 +52,10 @@ test.group('portfolio prompts', () => {
     assert.include(plannerSystem({ depth: 'standard', entries: 'auto' }), 'at most 40 characters')
   })
 
-  test('the planner asks for 0 to 2 detail pages and defaults to none', ({ assert }) => {
+  test('the planner asks for a continuation flag and defaults to false', ({ assert }) => {
     const prompt = plannerSystem({ depth: 'standard', entries: 'auto' })
-    assert.include(prompt, 'detailPages: 0, 1 or 2')
-    assert.include(prompt, 'Most entries need 0')
+    assert.include(prompt, 'continuation: true or false')
+    assert.include(prompt, 'Most entries need false')
   })
 
   test('the cover prompt asks for three composed lines and a short subtitle', ({ assert }) => {

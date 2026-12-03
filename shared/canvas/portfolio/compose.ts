@@ -9,9 +9,8 @@ import {
   walkNodes,
 } from '../model.ts'
 import { citationNumbers } from './citations.ts'
-import { composeBrief } from './compose_brief.ts'
-import { composeDetail } from './compose_detail.ts'
-import type { BriefPage, CoverMeta, DetailPage, EntryPage } from './content.ts'
+import { composeBrief, type SheetContext } from './compose_brief.ts'
+import type { BriefPage, ContinuationPage, CoverMeta, EntryPage } from './content.ts'
 import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
@@ -37,7 +36,7 @@ import {
 
 /**
  * Lays the navy and gold portfolio out as canvas sheets: a cover, then for each entry its brief
- * page and 0 to 2 detail pages, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
+ * page and at most one continuation page, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
  * the canvas unit, with exact type metrics, so the editor and the export draw the design.
  * Deterministic and browser-safe: nothing here reads the clock, a font file or the network.
  */
@@ -265,7 +264,7 @@ export const TYPE_LINE = {
 
 export function footer(
   b: SheetBuilder,
-  kind: 'entry' | 'sources' | 'brief' | 'detail',
+  kind: 'entry' | 'sources' | 'brief',
   title: string,
   page: number,
   total: number
@@ -290,7 +289,7 @@ export type Representatives = ReadonlyMap<string, string>
 
 /**
  * The chunk ids an entry cites, in order of first mention without repeats: brief results,
- * challenge, solution, steps and capabilities, then each detail page's table rows and cards.
+ * challenge, solution, steps and capabilities, then the continuation page's rows.
  */
 export function entryChunks(page: EntryPage): string[] {
   const out: string[] = []
@@ -298,7 +297,7 @@ export function entryChunks(page: EntryPage): string[] {
     for (const id of chunks) if (!out.includes(id)) out.push(id)
   }
   add(briefChunks(page))
-  for (const d of page.details) add(detailChunks(d))
+  if (page.continuation) add(continuationChunks(page.continuation))
   return out
 }
 
@@ -313,12 +312,9 @@ export function briefChunks(page: BriefPage): string[] {
   ])
 }
 
-/** The chunk ids a detail page cites, in order of first mention: table rows, then cards. */
-export function detailChunks(page: DetailPage): string[] {
-  return uniqueIds([
-    ...(page.table?.rows ?? []).flatMap((r) => r.chunks),
-    ...(page.cards ?? []).flatMap((c) => c.chunks),
-  ])
+/** The chunk ids a continuation page cites, in order of first mention: its rows. */
+export function continuationChunks(page: Pick<ContinuationPage, 'rows'>): string[] {
+  return uniqueIds(page.rows.flatMap((r) => r.chunks))
 }
 
 const uniqueIds = (ids: readonly string[]) => [...new Set(ids)]
@@ -662,22 +658,39 @@ export function composeSourcesAppendix(
   })
 }
 
+// --------------------------------------------------------------- continuation
+
+/**
+ * The continuation page of an entry (design `entry`, the classic row layout).
+ * TODO(v2 phase 2: continuation-layout): stub that draws the footer only; port the old
+ * `composeEntry`, `header` and `rowCitations` from 08ff780 here.
+ */
+export function composeContinuation(
+  page: ContinuationPage,
+  ctx: SheetContext & { images?: PortfolioImage[] }
+): Sheet {
+  void page
+  const b = new SheetBuilder(ctx.sheetId)
+  footer(b, 'entry', ctx.footer, ctx.page, ctx.total)
+  return { id: ctx.sheetId, background: 'white', frames: b.frames }
+}
+
 // ------------------------------------------------------------------- document
 
-/** Sheets of the document: the brief and detail pages of each entry, then the appendix. */
+/** Sheets of the document: the brief and continuation page of each entry, then the appendix. */
 export type PagePlan = {
-  entries: { brief: 1; details: number }[]
+  entries: { brief: 1; continuation: number }[]
   /** Sheets of the sources appendix at the end. */
   appendix: number
 }
 
 /** Sheets in the whole document, cover included. */
 export const pageTotal = (plan: PagePlan) =>
-  1 + plan.entries.reduce((n, e) => n + e.brief + e.details, 0) + plan.appendix
+  1 + plan.entries.reduce((n, e) => n + e.brief + e.continuation, 0) + plan.appendix
 
 /**
- * The pages of the document, from the content alone: per entry one brief and its detail pages
- * (at most two), plus the appendix, whose length follows from how many documents each entry
+ * The pages of the document, from the content alone: per entry one brief and its continuation page
+ * (at most one), plus the appendix, whose length follows from how many documents each entry
  * is first to cite.
  */
 export function pagePlan(
@@ -686,7 +699,7 @@ export function pagePlan(
 ): PagePlan {
   const docs = documentsByEntry(entries, sources)
   return {
-    entries: entries.map((e) => ({ brief: 1, details: Math.min(e.page.details.length, 2) })),
+    entries: entries.map((e) => ({ brief: 1, continuation: e.page.continuation ? 1 : 0 })),
     appendix: appendixPageCount(
       docs.map((files, k) => ({ index: k + 1, title: entries[k].page.title, refs: files }))
     ),
@@ -709,9 +722,10 @@ export function composePortfolio(input: PortfolioInput): CanvasDocument {
         total,
       })
       sheets.push(composeBrief(entry, ctx()))
-      entry.page.details.slice(0, 2).forEach((detail) => {
-        sheets.push(composeDetail(detail, { ...ctx(), entryIndex: k + 1 }))
-      })
+      if (entry.page.continuation)
+        sheets.push(
+          composeContinuation(entry.page.continuation, { ...ctx(), images: entry.images })
+        )
     })
     const groups = sourcesGroups(input.entries, sheets, input.sources, reps)
     const appendix = composeSourcesAppendix(groups, {

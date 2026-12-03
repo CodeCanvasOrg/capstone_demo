@@ -1,11 +1,11 @@
 import {
   briefPageSchema,
   coverPageSchema,
-  detailPageSchema,
+  continuationPageSchema,
   portfolioPlanSchema,
   type BriefPage,
   type CoverPage,
-  type DetailPage,
+  type ContinuationPage,
   type PortfolioPlan,
 } from '../../shared/canvas/portfolio/content.ts'
 import type { SectionEvidence } from '#services/documents/retrieval_service'
@@ -82,10 +82,13 @@ const MAX_SOURCE_IMAGES = 4
 /** One picture from an image model: they take 10 to 90 s, so the deadline is generous. */
 const IMAGE_TIMEOUT_MS = 150_000
 
-/** The detail call: a page, or `skip: true` when the sources hold nothing new for it. */
-const detailCallSchema = z.object({
+/**
+ * The continuation call: a page, or `skip: true` when the sources hold nothing new for it.
+ * TODO(v2 phase 2: writer): confirm the tool schema and prompt.
+ */
+const continuationCallSchema = z.object({
   skip: z.boolean().default(false),
-  page: detailPageSchema.nullish(),
+  page: continuationPageSchema.nullish(),
 })
 
 export default class OpenRouterService {
@@ -589,15 +592,15 @@ export default class OpenRouterService {
     )
   }
 
-  /** A detail page, or null when the model reports the evidence is not there (`skip: true`). */
-  async writeCaseStudyDetail(
+  /** A continuation page, or null when the model reports the evidence is not there (`skip: true`). */
+  async writeCaseStudyContinuation(
     input: { system: string; user: string; model: string; corrections?: string[] },
     guard?: () => Promise<void>
-  ): Promise<DetailPage | null> {
+  ): Promise<ContinuationPage | null> {
     const call = await this.portfolioCall(
-      'write_case_study_detail',
-      'case study detail page',
-      detailCallSchema,
+      'write_case_study_continuation',
+      'case study continuation page',
+      continuationCallSchema,
       input,
       guard
     )

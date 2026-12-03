@@ -14,7 +14,7 @@ import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { parseCanvas } from '../../../../shared/canvas/model.ts'
 import {
   composePortfolio,
-  detailChunks,
+  continuationChunks,
   entryChunks,
   briefChunks,
   pagePlan,
@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
   type CoverPage,
-  type DetailPage,
+  type ContinuationPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import { getBrandKit } from '../../../../shared/layout/brand.ts'
@@ -59,8 +59,8 @@ export type StoredPlan = {
     questions: string[]
     keyTerms: string[]
     wantsImage: boolean
-    /** How many detail pages the entry was planned with, so a rewrite keeps them. */
-    detailPages?: number
+    /** Whether a continuation page was planned for the entry, so a rewrite keeps it. */
+    continuation?: boolean
   }[]
   /** Where every cited chunk is, so the sources pages can be composed again without the sources. */
   sources?: Record<string, SourceInfo>
@@ -73,7 +73,7 @@ const pageOf = (design: string, e: PlanEntry) => ({
   questions: e.questions,
   keyTerms: e.keyTerms,
   wantsImage: e.wantsImages,
-  detailPages: e.detailPages ?? 0,
+  continuation: e.continuation ?? false,
 })
 
 /** What to look for in the sources for each entry: its subject first, then one query per question. */
@@ -371,7 +371,7 @@ export default class PortfolioPipeline {
     }
   }
 
-  /** The stored row of every sheet, in sheet order: the cover, each entry's brief and details, then the sources appendix. */
+  /** The stored row of every sheet, in sheet order: the cover, each entry's brief and continuation page, then the sources appendix. */
   private records(
     entries: PlanEntry[],
     inputs: EntryInput[],
@@ -418,22 +418,23 @@ export default class PortfolioPipeline {
         notes: [...new Set([...rows.get(i)!.notes!, ...page.reviewer_notes])],
       })
       void choices
-      page.details.slice(0, plan.entries[i].details).forEach((detail: DetailPage, d) =>
+      if (plan.entries[i].continuation && page.continuation) {
+        const continuation: ContinuationPage = page.continuation
         records.push({
-          design: 'detail',
+          design: 'entry',
           status: 'fitted',
-          purpose: `${d ? 'Second detail' : 'Detail'} page of entry ${i + 1}: ${detail.heading}.`,
+          purpose: `Continuation page of entry ${i + 1}: ${continuation.title}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: detailChunks(detail),
+          citedChunkIds: continuationChunks(continuation),
           imageIds: [],
-          content: detail,
+          content: continuation,
           wordCount: null,
           fillRatio: null,
           attempts: w.attempts,
-          notes: detail.reviewer_notes,
+          notes: continuation.reviewer_notes,
         })
-      )
+      }
     })
     // One appendix at the end, as many sheets as the citations need.
     const cited = [...new Set(inputs.flatMap((e) => entryChunks(e.page)))]

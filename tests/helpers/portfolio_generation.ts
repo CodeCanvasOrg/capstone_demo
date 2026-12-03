@@ -101,7 +101,7 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
   const original = {
     plan: proto.planPortfolio,
     entry: proto.writeCaseStudyBrief,
-    detail: proto.writeCaseStudyDetail,
+    detail: proto.writeCaseStudyContinuation,
     cover: proto.writePortfolioCover,
     embed: EmbeddingService.prototype.embedQuery,
   }
@@ -179,7 +179,7 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
       reviewer_notes: [],
     } as BriefPage
   }
-  proto.writeCaseStudyDetail = async () => null
+  proto.writeCaseStudyContinuation = async () => null
   proto.writePortfolioCover = async (input) => {
     calls.push({ kind: 'cover', corrections: input.corrections ?? [], model: input.model })
     return {
@@ -194,7 +194,7 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
     restore() {
       proto.planPortfolio = original.plan
       proto.writeCaseStudyBrief = original.entry
-      proto.writeCaseStudyDetail = original.detail
+      proto.writeCaseStudyContinuation = original.detail
       proto.writePortfolioCover = original.cover
       EmbeddingService.prototype.embedQuery = original.embed
     },
