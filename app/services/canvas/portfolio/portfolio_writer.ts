@@ -666,11 +666,8 @@ export default class PortfolioWriter {
         calls += fitted.calls - first.calls
         tokens += fitted.tokens - first.tokens
         notes.push(...fitted.notes.slice(first.notes.length))
-        // Shortening keeps the page whatever its fill: the author asked for less.
-        page =
-          mode === 'condense'
-            ? { ...brief.page, continuation: fitted.page }
-            : decideContinuation(brief.page, fitted.page).page
+        // A page that is no longer full is dropped, its notes moved to the brief.
+        page = decideContinuation(brief.page, fitted.page).page
       } else page = { ...brief.page, continuation }
     } else if (mode === 'expand' && continuationAllowed(sourceWords(supplied))) {
       const added = await this.writeContinuation(ctx, plan, index, supplied, brief.page, earlier)

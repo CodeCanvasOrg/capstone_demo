@@ -64,7 +64,7 @@ Each item names the functions it edits. Where two items touch one file they edit
   - Fix: Add `const HERO_CAP = 36` (most extra height the hero receives). In `spreadFor`, after the band: `heroPad = Math.min(HERO_CAP, rest)`, `rest -= heroPad`; then, when `rest > 0` and `built.gaps > 0`, add `rest / built.gaps` to `gap` (past `BRIEF_GAP_CAP`; the cap is the first pass only); when there are no gaps, the rest goes to `heroPad`. Update the doc comment above `spreadFor`. Unit test with the existing `thin()` input: the hero rect is at most its natural height + 36 pt, and the stack still ends at the footnote rule (the existing "thin brief spreads its space" test, with its gap assertion relaxed to "equal gaps").
   - Verify: unit tests, typecheck and lint only: `npm run typecheck && npm run lint && node ace test unit --files tests/unit/portfolio_brief.spec.ts`
 
-- [ ] **E7 — "Make shorter" keeps the continuation page however sparse it becomes** (severity: medium)
+- [x] **E7 — "Make shorter" keeps the continuation page however sparse it becomes** (severity: medium)
   - Files: `app/services/canvas/portfolio/portfolio_writer.ts:646-650` (`adjust` only)
   - Problem: After a condense, `adjust` keeps `{ ...brief.page, continuation: fitted.page }` whatever its rows and fill ("the author asked for less"), so shortening prints exactly the sparse page the user said not to print. Shorter should mean the continuation is dropped when it no longer fills its page.
   - Fix: Use `decideContinuation(brief.page, fitted.page).page` for both modes; delete the comment about shortening and say instead "A page that is no longer full is dropped, its notes moved to the brief."
