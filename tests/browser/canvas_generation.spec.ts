@@ -47,7 +47,7 @@ test.group('Portfolio generation: the dialog, progress and page actions', (group
     const gallery = dialog.getByTestId('template-gallery')
     await gallery.waitFor()
     assert.include(await gallery.innerText(), 'Navy and gold portfolio')
-    for (const label of ['Cover', 'Entry', 'Sources'])
+    for (const label of ['Cover', 'Brief', 'Detail', 'Sources'])
       assert.equal(
         await gallery.getByRole('img', { name: `${label} page of the portfolio template` }).count(),
         1
@@ -65,7 +65,7 @@ test.group('Portfolio generation: the dialog, progress and page actions', (group
       .click()
     assert.include(
       await dialog.innerText(),
-      'A cover and 2 entries with their sources pages: about 5 pages.'
+      'A cover, 2 briefs (up to two detail pages each where the sources allow) and the sources: 4 to 8 pages.'
     )
     assert.equal(
       await dialog

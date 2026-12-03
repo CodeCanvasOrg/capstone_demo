@@ -59,11 +59,11 @@ test.group('New case study: the portfolio layout', (group) => {
     )
     assert.equal(await page.getByText('Choose each page').count(), 0)
 
-    // The template: the portfolio card with its three page designs, and its options.
+    // The template: the portfolio card with its four page designs, and its options.
     const gallery = page.getByTestId('template-gallery')
     await gallery.waitFor()
     assert.include(await gallery.innerText(), 'Navy and gold portfolio')
-    for (const label of ['Cover', 'Entry', 'Sources'])
+    for (const label of ['Cover', 'Brief', 'Detail', 'Sources'])
       assert.equal(
         await gallery.getByRole('img', { name: `${label} page of the portfolio template` }).count(),
         1
@@ -76,7 +76,7 @@ test.group('New case study: the portfolio layout', (group) => {
     await depth.getByRole('radio', { name: /Detailed/ }).click()
     assert.include(
       await page.getByTestId('portfolio-layout').innerText(),
-      'A cover and 2 entries with their sources pages: about 5 pages.'
+      'A cover, 2 briefs (up to two detail pages each where the sources allow) and the sources: 4 to 8 pages.'
     )
     await page.getByLabel('Include images').click()
 
