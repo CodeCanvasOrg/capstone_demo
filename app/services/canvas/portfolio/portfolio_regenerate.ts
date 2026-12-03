@@ -36,6 +36,40 @@ import { brandName, coverMeta, oneLine, sourceInfo, type StoredPlan } from './po
 const unusable = (message: string) =>
   Object.assign(new Error(message), { status: 422, unusableOutput: true })
 
+/** A brief is its own entry's page; a detail page belongs to the brief before it. */
+const ownerOf = (stored: Pick<CanvasGenerationPage, 'pageIndex' | 'designId'>[], index: number) =>
+  Math.max(0, stored.filter((r) => r.designId === 'brief' && r.pageIndex <= index).length - 1)
+
+/**
+ * The entry a page belongs to, rebuilt for a rewrite: its planned purpose, questions and detail
+ * count, and the retrieval queries its own brief row was written from. `index` may be a detail page,
+ * so the owning brief row is used, never the clicked row.
+ */
+export function entryToRegenerate(
+  stored: CanvasGenerationPage[],
+  plan: StoredPlan,
+  contents: EntryPage[],
+  index: number
+): { j: number; entry: PlanEntry; queries: string[] } {
+  const briefs = stored.filter((r) => r.designId === 'brief')
+  const j = ownerOf(stored, index)
+  const planned = plan.pages[j]
+  const queries = briefs[j].queries
+  return {
+    j,
+    queries,
+    entry: {
+      title: contents[j].title,
+      category: contents[j].category,
+      purpose: planned?.purpose ?? briefs[j].purpose,
+      questions: planned?.questions ?? queries.slice(1),
+      keyTerms: planned?.keyTerms ?? [],
+      wantsImages: false,
+      detailPages: planned?.detailPages ?? contents[j].details.length,
+    },
+  }
+}
+
 /**
  * One page of the current portfolio again: the cover, or an entry (its brief and detail pages are
  * written together, so a detail page regenerates its entry). The stored content of every entry is
@@ -78,11 +112,7 @@ export default class PortfolioRegenerate {
     const entryRows = stored.filter((r) => r.designId === 'brief')
     const contents = entryRows.map((r) => r.content as EntryPage)
     const previousEntries = entryRows.map((r) => ({ page: r.content as EntryPage }))
-    // A detail page belongs to the brief before it.
-    const ownerIndex = Math.max(
-      0,
-      stored.filter((r) => r.designId === 'brief' && r.pageIndex <= index).length - 1
-    )
+    const ownerIndex = ownerOf(stored, index)
     const sources = new Map<string, SourceInfo>(Object.entries(plan.sources ?? {}))
     const writer = new PortfolioWriter()
     const ctx: WriteContext = {
@@ -123,23 +153,14 @@ export default class PortfolioRegenerate {
         fill: null,
       }
     } else {
-      const j = ownerIndex
-      const planned = plan.pages[j]
-      const entry: PlanEntry = {
-        title: contents[j].title,
-        category: contents[j].category,
-        purpose: planned?.purpose ?? row.purpose,
-        questions: planned?.questions ?? row.queries.slice(1),
-        keyTerms: planned?.keyTerms ?? [],
-        wantsImages: false,
-      }
+      const { j, entry, queries } = entryToRegenerate(stored, plan, contents, index)
       await recorder?.stage('retrieving')
       const [found] = await new RetrievalService().searchPages({
         context: input.context,
         documentId: input.documentId,
         pins: input.pins,
         guard,
-        pages: [{ key: '0', label: entry.title, queries: row.queries }],
+        pages: [{ key: '0', label: entry.title, queries }],
         tokenBudget: DEPTH_TOKENS[options.depth],
       })
       const chunks = found?.chunks ?? []
