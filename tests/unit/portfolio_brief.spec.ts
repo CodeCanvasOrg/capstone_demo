@@ -1,7 +1,11 @@
 import { test } from '@japa/runner'
 import { parseCanvas, LIMITS, type Frame, type Sheet } from '../../shared/canvas/model.ts'
 import {
+  BRIEF_GAP_CAP,
+  briefFill,
   briefOverBudget,
+  briefShortFields,
+  briefTargets,
   briefSlotBudgets,
   composeBrief,
   fitBrief,
@@ -14,7 +18,7 @@ import {
   type SourceInfo,
 } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE_BRIEF } from '../../shared/canvas/portfolio/sample.ts'
-import { CONTENT_W, FOOTER, MARGIN, PAGE, PT } from '../../shared/canvas/portfolio/tokens.ts'
+import { BRIEF, CONTENT_W, FOOTER, MARGIN, PAGE, PT } from '../../shared/canvas/portfolio/tokens.ts'
 
 const sources = new Map<string, SourceInfo>(
   ['sample-r01', 'sample-t01', 'sample-a01', 'sample-p01', 'sample-p08'].map((id, i) => [
@@ -243,5 +247,154 @@ test.group('portfolio brief budgets', () => {
     assert.include(notes, '"*"')
     assert.include(notes, '"\u2020"')
     assert.notMatch(notes, /"text":"[12]"/)
+  })
+})
+
+test.group('portfolio brief fill', () => {
+  const thin = () =>
+    withPage((p) => {
+      p.results = p.results.slice(0, 2)
+      p.challenge.text = 'Staff re-typed data from customs documents by hand. It was slow.'
+      p.solution.text = 'A local pipeline reads each document and pre-fills the declaration.'
+      p.steps = [
+        { title: 'Upload', body: 'Staff drop scans into a queue.', chunks: [] },
+        { title: 'Extract', body: 'OCR reads the fields.', chunks: [] },
+        { title: 'Review', body: 'A reviewer confirms.', chunks: [] },
+      ]
+      p.capabilities = []
+      p.roadmap = undefined
+    })
+  const STEP_BODIES = [
+    'Staff drop scanned or photographed documents into one shared queue.',
+    'Computer vision finds the document type and every region in it.',
+    'OCR and a local language model read the fields into a structure.',
+    'A reviewer confirms the fields and exports the final declaration.',
+  ]
+  const CAP_BODIES = [
+    'Documents and extracted fields never leave the client network at all.',
+    'Access is role-based and every single extraction is logged for later audit.',
+    'The models are sized for the hardware the brokerage already owns today.',
+  ]
+  /** A brief that meets every target of `briefTargets()`, written by hand. */
+  const atTargets = () =>
+    withPage((p) => {
+      p.challenge.text =
+        'Brokerage staff re-typed data from invoices, packing lists and identity documents by hand. Declarations were slow and error-prone, and the files were too sensitive for any cloud tool.'
+      p.solution.text =
+        "A local pipeline reads each document with computer vision and OCR, extracts the fields with a language model on the client's own servers, and hands a reviewer a pre-filled declaration."
+      p.steps.forEach((s, k) => (s.body = STEP_BODIES[k]))
+      p.capabilities.forEach((c, k) => (c.body = CAP_BODIES[k]))
+    })
+
+  /** Top and bottom (pt) of each band below the hero, in page order, as drawn. */
+  const bands = (sheet: Sheet) => {
+    const ext = (ids: string[], tops: string[] = ids) => {
+      const fs = ids.map((i) => find(sheet, i)).filter((f): f is Frame => !!f)
+      const ts = tops.map((i) => find(sheet, i)).filter((f): f is Frame => !!f)
+      if (!fs.length) return undefined
+      return { top: Math.min(...ts.map(top)), bottom: Math.max(...fs.map(bottom)) }
+    }
+    const n = (prefix: string, suffix: string) =>
+      [1, 2, 3, 4].map((i) => `brief.${prefix}.${i}.${suffix}`)
+    return {
+      stat: ext(['brief.band']),
+      cols: ext(['brief.challenge', 'brief.solution'], ['brief.challenge-label']),
+      steps: ext(['brief.steps-rule', ...n('steps', 'body')], ['brief.steps-rule']),
+      caps: ext(n('capabilities', 'card')),
+      roadmap: ext(['brief.roadmap-box']),
+      cta: ext(['brief.cta-bar']),
+    }
+  }
+  const gaps = (sheet: Sheet) => {
+    const b = bands(sheet)
+    const present = [b.cols, b.steps, b.caps, b.roadmap, b.cta].filter(
+      (x): x is { top: number; bottom: number } => !!x
+    )
+    const g = [b.stat ? present[0].top - b.stat.bottom : 0]
+    present.slice(1).forEach((x, i) => g.push(x.top - present[i].bottom))
+    return g
+  }
+  const naturalGaps = [
+    BRIEF.cols.gapAbove,
+    BRIEF.steps.gapAbove,
+    BRIEF.caps.gapAbove,
+    BRIEF.roadmap.gapAbove,
+    BRIEF.cta.gapAbove,
+  ]
+
+  test('the sample is nearly full', ({ assert }) => {
+    assert.isAtLeast(briefFill(SAMPLE_BRIEF.page, true), 0.9)
+    assert.isAtMost(briefFill(SAMPLE_BRIEF.page, true), 1)
+    assert.deepEqual(
+      briefShortFields(SAMPLE_BRIEF.page, true).filter((f) => /^(chall|sol|steps)/.test(f.field)),
+      []
+    )
+  })
+
+  test('a brief at the targets fills at least 90%', ({ assert }) => {
+    const input = atTargets()
+    assert.deepEqual(briefOverBudget(input.page, true), [])
+    assert.deepEqual(briefShortFields(input.page, true), [])
+    assert.isAtLeast(briefFill(input.page, true), 0.9)
+    assert.isTrue(briefTargets().every((t) => t.minLines <= t.max))
+  })
+
+  test('a thin brief has a low fill and lists its short fields', ({ assert }) => {
+    const input = thin()
+    assert.isBelow(briefFill(input.page, true), 0.6)
+    const fields = briefShortFields(input.page, true).map((f) => f.field)
+    assert.includeMembers(fields, [
+      'challenge.text',
+      'solution.text',
+      'steps[0].body',
+      'capabilities',
+      'roadmap',
+      'results',
+    ])
+    for (const f of briefShortFields(input.page, true)) assert.isBelow(f.lines, f.max + 1)
+  })
+
+  test('a thin brief spreads its space: capped gaps, ends at the footnote rule', ({ assert }) => {
+    const sheet = compose(thin())
+    const g = gaps(sheet)
+    g.forEach((v, i) => {
+      assert.isAtMost(v, naturalGaps[i] + BRIEF_GAP_CAP + 0.5)
+      assert.isAtLeast(v, naturalGaps[i] - 0.5)
+    })
+    const last = bands(sheet).cta!
+    assert.isAtMost(last.bottom, BRIEF.limit + 0.5)
+    assert.isAtLeast(last.bottom, BRIEF.foot.ruleY - BRIEF_GAP_CAP)
+  })
+
+  test('a brief with no capabilities or roadmap still ends near the footnotes', ({ assert }) => {
+    const sheet = compose(
+      withPage((p) => {
+        p.capabilities = []
+        p.roadmap = undefined
+      })
+    )
+    assert.isAtLeast(bands(sheet).cta!.bottom, BRIEF.foot.ruleY - BRIEF_GAP_CAP)
+  })
+
+  test('a full brief gets no extra gaps', ({ assert }) => {
+    const g = gaps(compose())
+    g.forEach((v, i) => assert.approximately(v, naturalGaps[i], 1))
+  })
+
+  test('nothing overlaps or crosses the footnotes or footer', ({ assert }) => {
+    for (const input of [SAMPLE_BRIEF, thin(), atTargets()]) {
+      const sheet = compose(input)
+      const b = bands(sheet)
+      const order = [b.stat, b.cols, b.steps, b.caps, b.roadmap, b.cta].filter(
+        (x): x is { top: number; bottom: number } => !!x
+      )
+      order.slice(1).forEach((x, i) => assert.isAtLeast(x.top, order[i].bottom))
+      assert.isAtMost(order.at(-1)!.bottom, BRIEF.foot.ruleY)
+      for (const f of sheet.frames)
+        if (/^s1-brief-(footnotes|foot-rule)/.test(f.id))
+          assert.isAtLeast(top(f), BRIEF.foot.ruleY - 0.5)
+        else if (!/doctitle|pagecounter|footer/.test(f.id))
+          assert.isAtMost(bottom(f), BRIEF.foot.ruleY)
+    }
   })
 })
