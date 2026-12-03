@@ -336,6 +336,10 @@ export const ENTRY_FIGURE = { mmPerPt: 25.4 / 72 } as const
  * step flow, capability cards, roadmap strip, CTA bar and footnotes. Points; bands stack from the
  * top with these gaps and a dropped band closes up.
  */
+/**
+ * The gaps above each band are the natural ones: with every slot at its maximum the stack ends at
+ * `limit`, so a full brief needs no spreading and a thinner one gets the leftover as extra gap.
+ */
 export const BRIEF = {
   hero: {
     height: 220,
@@ -356,12 +360,12 @@ export const BRIEF = {
     gap: 20,
     pill: { h: 15, pad: 8, gap: 6 },
   },
-  cols: { gap: 28, labelGap: 5, bodyLines: 5, gapAbove: 18 },
-  steps: { gapAbove: 18, rule: 2, ruleGap: 9, gap: 18, titleLines: 1, bodyLines: 3 },
-  caps: { gapAbove: 14, gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 3 },
-  roadmap: { gapAbove: 10, h: 24, radius: 5, padX: 10, labelW: 56, border: 0.75 },
+  cols: { gap: 28, labelGap: 5, bodyLines: 5, gapAbove: 30 },
+  steps: { gapAbove: 30, rule: 2, ruleGap: 9, gap: 18, titleLines: 1, bodyLines: 3 },
+  caps: { gapAbove: 26, gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 3 },
+  roadmap: { gapAbove: 22, h: 24, radius: 5, padX: 10, labelW: 56, border: 0.75 },
   cta: {
-    gapAbove: 10,
+    gapAbove: 22,
     h: 36,
     radius: 5,
     padX: 14,

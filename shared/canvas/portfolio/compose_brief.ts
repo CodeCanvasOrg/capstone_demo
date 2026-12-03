@@ -112,7 +112,30 @@ const sup = (color: CanvasColor): FrameStyle => ({ citeColor: color, citeSize: 7
 
 type Drops = { roadmap: boolean; capabilities: boolean; stepBodies: boolean }
 
-function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
+/**
+ * Extra vertical room handed out after the natural layout, in points: more gap above each band below
+ * the stat band, then more padding inside the cards and between a step number and its title, and
+ * last (only for very thin content) more navy under the hero. All zero is the natural layout.
+ */
+type Spread = {
+  gap: number
+  cardPad: number
+  stepGap: number
+  bandPad: number
+  heroPad: number
+}
+const NATURAL: Spread = { gap: 0, cardPad: 0, stepGap: 0, bandPad: 0, heroPad: 0 }
+
+/** The most extra gap, in points, any one gap between bands receives from leftover space. */
+export const BRIEF_GAP_CAP = 18
+/** The most extra padding, in points, a card side or the step number gap receives. */
+const PAD_CAP = 8
+/** The most extra height the gold stat band receives, split above and below its content. */
+const BAND_CAP = 24
+
+function draw(entry: BriefInput, ctx: SheetContext, drop: Drops, sp: Spread = NATURAL) {
+  let gaps = 0
+  let colsTop = 0
   const b = new SheetBuilder(ctx.sheetId)
   const { page } = entry
   const image = (entry.images ?? [])[0]
@@ -121,24 +144,26 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
     citations(chunks, ctx.sources, ctx.reps, firstOnly)
 
   // ---- hero
+  // Very thin content: the hero grows and its content sits in the middle of the extra navy.
+  const oy = sp.heroPad / 2
   const headW = headlineW(hasFigure)
   const headLines = Math.min(
     Math.max(count(page.headline, headW, 'headline'), 1),
     BRIEF.hero.headlineLines
   )
-  const headBottom = BRIEF.hero.headlineY + lines('headline', headLines)
+  const headBottom = BRIEF.hero.headlineY + oy + lines('headline', headLines)
   const subW = subheadW(hasFigure)
   const subLines = Math.min(Math.max(count(page.subhead, subW, 'subhead'), 1), BRIEF.subhead.lines)
   const subY = headBottom + BRIEF.hero.gap
   const subBottom = subY + lines('subhead', subLines)
   const heroH = hasFigure
-    ? Math.max(BRIEF.hero.cardY + BRIEF.card.h, subBottom) + BRIEF.hero.bottomPad
-    : subBottom + BRIEF.hero.bottomPad
+    ? Math.max(BRIEF.hero.cardY + oy + BRIEF.card.h, subBottom) + BRIEF.hero.bottomPad + oy
+    : subBottom + BRIEF.hero.bottomPad + oy
   b.rect('hero', 0, 0, PAGE.w, heroH, { fill: tone('navy') })
   b.text(
     'brief.eyebrow',
     MARGIN,
-    BRIEF.hero.eyebrowY,
+    BRIEF.hero.eyebrowY + oy,
     headW,
     12,
     [paragraph(`Case study · ${page.category}`)],
@@ -147,7 +172,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   b.text(
     'brief.headline',
     MARGIN,
-    BRIEF.hero.headlineY,
+    BRIEF.hero.headlineY + oy,
     headW,
     lines('headline', headLines),
     [paragraph(page.headline)],
@@ -165,7 +190,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   if (hasFigure) {
     const c = BRIEF.card
     const x = MARGIN + CONTENT_W - c.w
-    const y = BRIEF.hero.cardY
+    const y = BRIEF.hero.cardY + oy
     b.rect('brief.figure', x, y, c.w, c.h, { fill: 'white', radius: pt(c.radius) })
     const generated = !!image?.generated && !entry.sampleFigure
     const foot = generated ? c.labelStrip : 0
@@ -195,12 +220,12 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const tagMarks = resultMarks(page)
   if (results.length) {
     const band = BRIEF.band
-    b.rect('brief.band', 0, y, PAGE.w, band.height, { fill: tone('gold') })
+    b.rect('brief.band', 0, y, PAGE.w, band.height + sp.bandPad, { fill: tone('gold') })
     const w = resultW(results.length)
     results.forEach((r, i) => {
       const x = MARGIN + i * (w + band.gap)
       const slot = `brief.results.${i + 1}`
-      const valueY = y + band.padTop
+      const valueY = y + band.padTop + sp.bandPad / 2
       b.text(
         `${slot}.value`,
         x,
@@ -237,11 +262,13 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
         })
       )
     })
-    y += band.height
+    y += band.height + sp.bandPad
   }
 
   // ---- challenge and solution
-  y += BRIEF.cols.gapAbove
+  gaps++
+  y += BRIEF.cols.gapAbove + sp.gap
+  colsTop = y
   const cw = colW()
   const bodyLines = Math.max(
     1,
@@ -281,7 +308,8 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const steps = page.steps.slice(0, 4)
   if (steps.length) {
     const s = BRIEF.steps
-    y += s.gapAbove
+    gaps++
+    y += s.gapAbove + sp.gap
     b.rect('brief.steps-rule', MARGIN, y, CONTENT_W, s.rule, { fill: tone('navy') })
     const w = stepW(steps.length)
     const stepLines = Math.max(
@@ -289,7 +317,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
       ...steps.map((st) => Math.min(count(st.body, w, 'small'), s.bodyLines))
     )
     const top = y + s.rule + s.ruleGap
-    const titleY = top + line('stepNumber')
+    const titleY = top + line('stepNumber') + sp.stepGap
     steps.forEach((st, i) => {
       const x = MARGIN + i * (w + s.gap)
       const slot = `brief.steps.${i + 1}`
@@ -329,14 +357,16 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const caps = drop.capabilities ? [] : page.capabilities.slice(0, 3)
   if (caps.length) {
     const c = BRIEF.caps
-    y += c.gapAbove
+    gaps++
+    y += c.gapAbove + sp.gap
     const w = capW(caps.length)
     const inner = w - c.pad * 2
     const capLines = Math.max(
       1,
       ...caps.map((cap) => Math.min(count(cap.body, inner, 'small'), c.bodyLines))
     )
-    const h = c.pad + line('cardTitle') + c.titleGap + lines('small', capLines) + c.pad
+    const pad = c.pad + sp.cardPad
+    const h = pad + line('cardTitle') + c.titleGap + lines('small', capLines) + pad
     caps.forEach((cap, i) => {
       const x = MARGIN + i * (w + c.gap)
       const slot = `brief.capabilities.${i + 1}`
@@ -344,7 +374,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
       b.text(
         `${slot}.title`,
         x + c.pad,
-        y + c.pad,
+        y + pad,
         inner,
         line('cardTitle'),
         [paragraph(cap.title)],
@@ -353,7 +383,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
       b.text(
         `${slot}.body`,
         x + c.pad,
-        y + c.pad + line('cardTitle') + c.titleGap,
+        y + pad + line('cardTitle') + c.titleGap,
         inner,
         lines('small', capLines),
         [paragraph(cap.body, ...cites(cap.chunks))],
@@ -367,7 +397,8 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const roadmap = drop.roadmap ? '' : (page.roadmap ?? '').trim()
   if (roadmap) {
     const r = BRIEF.roadmap
-    y += r.gapAbove
+    gaps++
+    y += r.gapAbove + sp.gap
     b.rect('brief.roadmap-box', MARGIN, y, CONTENT_W, r.h, {
       fill: 'white',
       radius: pt(r.radius),
@@ -398,7 +429,8 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const cta = page.cta
   if (cta && (cta.text.trim() || cta.button.trim())) {
     const c = BRIEF.cta
-    y += c.gapAbove
+    gaps++
+    y += c.gapAbove + sp.gap
     b.rect('brief.cta-bar', MARGIN, y, CONTENT_W, c.h, {
       fill: tone('navy'),
       radius: pt(c.radius),
@@ -447,7 +479,15 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
     )
   }
   footer(b, 'brief', ctx.footer, ctx.page, ctx.total)
-  return { b, bottom: y }
+  return {
+    b,
+    bottom: y,
+    gaps,
+    colsTop,
+    hasCaps: caps.length > 0,
+    hasSteps: steps.length > 0,
+    hasBand: results.length > 0,
+  }
 }
 
 const printedNotes = (page: BriefPage) => page.footnotes.filter((f) => f.text.trim())
@@ -522,7 +562,8 @@ export function withoutResults(page: BriefPage, drop: ReadonlySet<number>): Brie
   return next
 }
 
-export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
+/** The brief at its natural (minimum-gap) layout, after the overflow drops. */
+function natural(entry: BriefInput, ctx: SheetContext) {
   // Over-tall content gives way in a fixed order: roadmap, capability cards, step bodies.
   const order: Drops[] = [
     { roadmap: false, capabilities: false, stepBodies: false },
@@ -530,24 +571,151 @@ export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
     { roadmap: true, capabilities: true, stepBodies: false },
     { roadmap: true, capabilities: true, stepBodies: true },
   ]
-  let built = draw(entry, ctx, order[0])
-  for (const drop of order.slice(1)) {
+  let drop = order[0]
+  let built = draw(entry, ctx, drop)
+  for (const next of order.slice(1)) {
     if (built.bottom <= BRIEF.limit) break
+    drop = next
     built = draw(entry, ctx, drop)
   }
+  return { built, drop }
+}
+
+/**
+ * How to hand out the slack between the natural bottom and the limit: equal extra gaps (each capped),
+ * then card and step padding (capped), then the gold band's height and, for very thin content, extra navy around the hero's content. So the
+ * stack always ends at the limit, never leaving a block of white above the footnotes.
+ */
+function spreadFor(slack: number, built: ReturnType<typeof draw>): Spread {
+  if (slack < 1) return NATURAL
+  const gap = Math.min(BRIEF_GAP_CAP, slack / Math.max(built.gaps, 1))
+  let rest = slack - gap * built.gaps
+  const room = (built.hasCaps ? PAD_CAP * 2 * 1 : 0) + (built.hasSteps ? PAD_CAP : 0)
+  const f = room > 0 ? Math.min(1, rest / room) : 0
+  rest -= f * room
+  const bandPad = built.hasBand ? Math.min(BAND_CAP, rest) : 0
+  rest -= bandPad
+  return { gap, cardPad: f * PAD_CAP, stepGap: f * PAD_CAP, bandPad, heroPad: Math.max(rest, 0) }
+}
+
+export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
+  const { built: base, drop } = natural(entry, ctx)
+  const slack = BRIEF.limit - base.bottom
+  const built = slack >= 1 ? draw(entry, ctx, drop, spreadFor(slack, base)) : base
   return { id: ctx.sheetId, background: 'white', frames: built.b.frames }
 }
 
 // -------------------------------------------------------------------- budgets
 
+const FILL_CTX: SheetContext = {
+  sheetId: 'fill',
+  index: 0,
+  sources: new Map(),
+  reps: new Map(),
+  footer: '',
+  page: 1,
+  total: 1,
+}
+
 /**
- * How full the brief is, 0 to 1: the share of the space above the footnote rule its content uses.
- * TODO(v2 phase 2: brief-fill): stub that always reports a full page.
+ * How full the brief is, 0 to 1: the share of the space between the top of the challenge and
+ * solution band and the footnote rule that the stacked content uses at the natural (minimum-gap)
+ * layout, after the overflow drops. Deterministic: it uses the same line counts as the layout.
  */
 export function briefFill(page: BriefPage, hasImage: boolean): number {
-  void page
-  void hasImage
-  return 1
+  const { built } = natural({ page, sampleFigure: hasImage }, FILL_CTX)
+  const space = BRIEF.foot.ruleY - built.colsTop
+  const used = built.bottom - built.colsTop
+  return Math.min(Math.max(used / space, 0), 1)
+}
+
+/** The least lines a field should reach to fill its slot: 80% of its budget, rounded up. */
+const target = (max: number) => Math.ceil(max * 0.8)
+
+export type BriefTarget = {
+  field: string
+  /** Fewest lines the field should print on a full page. */
+  minLines: number
+  /** Its line budget. */
+  max: number
+  /** How many items of a list field should reach `minLines`, of how many there should be. */
+  items?: { atLeast: number; of: number }
+}
+
+/**
+ * What a full page looks like, per field: a page meeting every target has `briefFill` of at least
+ * 0.9. Derived from the geometry (80% of each slot's line budget, rounded up), not hand-set.
+ */
+export function briefTargets(): BriefTarget[] {
+  return [
+    { field: 'challenge.text', minLines: target(BRIEF.cols.bodyLines), max: BRIEF.cols.bodyLines },
+    { field: 'solution.text', minLines: target(BRIEF.cols.bodyLines), max: BRIEF.cols.bodyLines },
+    {
+      field: 'steps[].body',
+      minLines: target(BRIEF.steps.bodyLines),
+      max: BRIEF.steps.bodyLines,
+      items: { atLeast: 4, of: 4 },
+    },
+    {
+      field: 'capabilities[].body',
+      minLines: target(BRIEF.caps.bodyLines),
+      max: BRIEF.caps.bodyLines,
+      items: { atLeast: 3, of: 3 },
+    },
+    {
+      field: 'results[].label',
+      minLines: target(BRIEF.band.labelLines),
+      max: BRIEF.band.labelLines,
+      items: { atLeast: 2, of: 3 },
+    },
+    { field: 'roadmap', minLines: 1, max: 1, items: { atLeast: 1, of: 1 } },
+    { field: 'subhead', minLines: target(BRIEF.subhead.lines) - 1, max: BRIEF.subhead.lines },
+  ]
+}
+
+/**
+ * The fields well under their line budget, measured at the real widths, for the writer's "expand"
+ * corrective. `lines` is what the field prints now; `max` its budget. A list that is missing items
+ * the page should have (results, steps, capabilities, roadmap) appears once under its plural name
+ * with `lines` the item count and `max` the count to aim for (roadmap: 0 of 1).
+ */
+export function briefShortFields(
+  page: BriefPage,
+  hasImage: boolean
+): { field: string; lines: number; max: number }[] {
+  const out: { field: string; lines: number; max: number }[] = []
+  const t = Object.fromEntries(briefTargets().map((x) => [x.field, x]))
+  const check = (field: string, text: string, width: number, role: BriefRole, key: string) => {
+    const n = count(text, width, role)
+    if (n < t[key].minLines) out.push({ field, lines: n, max: t[key].max })
+  }
+  check('subhead', page.subhead, subheadW(hasImage), 'subhead', 'subhead')
+  const results = page.results.slice(0, 3)
+  const rw = resultW(results.length)
+  const labels = results.map((r) => count(r.label, rw, 'label'))
+  const reached = labels.filter((n) => n >= t['results[].label'].minLines).length
+  if (reached < t['results[].label'].items!.atLeast)
+    labels.forEach((_, i) => {
+      if (labels[i] < t['results[].label'].minLines)
+        out.push({ field: `results[${i}].label`, lines: labels[i], max: t['results[].label'].max })
+    })
+  if (results.length < 3) out.push({ field: 'results', lines: results.length, max: 3 })
+  check('challenge.text', page.challenge.text, colW(), 'body', 'challenge.text')
+  check('solution.text', page.solution.text, colW(), 'body', 'solution.text')
+  const sw = stepW(page.steps.length)
+  page.steps.forEach((s, i) => check(`steps[${i}].body`, s.body, sw, 'small', 'steps[].body'))
+  if (page.steps.length < 4) out.push({ field: 'steps', lines: page.steps.length, max: 4 })
+  const inner = capW(page.capabilities.length) - BRIEF.caps.pad * 2
+  page.capabilities.forEach((c, i) =>
+    check(`capabilities[${i}].body`, c.body, inner, 'small', 'capabilities[].body')
+  )
+  if (page.capabilities.length < 3)
+    out.push({ field: 'capabilities', lines: page.capabilities.length, max: 3 })
+  const roadmap = (page.roadmap ?? '').trim()
+  if (!roadmap) out.push({ field: 'roadmap', lines: 0, max: 1 })
+  else if (textWidth(roadmap, BRIEF_TYPE.small) < roadmapW() * 0.6)
+    out.push({ field: 'roadmap', lines: 1, max: 1 })
+  return out
 }
 
 /** Every field of the brief that is over its slot's line budget, measured at the real widths. */
@@ -596,6 +764,7 @@ export function briefOverBudget(page: BriefPage, hasImage: boolean): BudgetIssue
 
 /** The brief's slots as budgets for the prompt's "length per slot" lines. */
 export function briefSlotBudgets(): SlotBudget[] {
+  // Max lines and chars only; `briefTargets()` carries the minimums for a full page.
   const cpl = (w: number, role: BriefRole) => charsPerLine(w, BRIEF_TYPE[role])
   return [
     { name: 'category', maxChars: 28 },
