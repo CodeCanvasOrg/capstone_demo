@@ -337,12 +337,20 @@ export const ENTRY_FIGURE = { mmPerPt: 25.4 / 72 } as const
  * top with these gaps and a dropped band closes up.
  */
 export const BRIEF = {
-  hero: { height: 290, bottomPad: 30, eyebrowY: 50, headlineY: 68, headlineLines: 2, gap: 12 },
+  hero: {
+    height: 220,
+    bottomPad: 18,
+    eyebrowY: 50,
+    headlineY: 66,
+    headlineLines: 2,
+    gap: 10,
+    cardY: 58,
+  },
   subhead: { lines: 3, wWithCard: 296, gap: 14 },
   card: { w: 190, h: 142, radius: 6, pad: 8, labelStrip: 12 },
   band: {
-    height: 106,
-    padTop: 20,
+    height: 120,
+    padTop: 22,
     valueGap: 3,
     labelLines: 2,
     gap: 20,
@@ -376,7 +384,7 @@ export const HERO_FRAME_PT = {
 
 /** Text roles of the brief page. Kept beside the geometry so the shared TYPE table stays as is. */
 export const BRIEF_TYPE = {
-  headline: { size: 31, line: 33, weight: 700, tracking: -0.95, color: 'white', display: true },
+  headline: { size: 24, line: 26.5, weight: 700, tracking: -0.7, color: 'white', display: true },
   subhead: { size: 10, line: 15, weight: 400, color: 'light' },
   value: { size: 28, line: 32, weight: 700, tracking: -0.7, color: 'navy', display: true },
   label: { size: 9.5, line: 13, weight: 600, color: 'navy' },
