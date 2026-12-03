@@ -118,7 +118,7 @@ type Drops = { roadmap: boolean; capabilities: boolean; stepBodies: boolean }
 /**
  * Extra vertical room handed out after the natural layout, in points: more gap above each band below
  * the stat band, then more padding inside the cards and between a step number and its title, and
- * last (only for very thin content) more navy under the hero. All zero is the natural layout.
+ * then (capped, see HERO_CAP) more navy under the hero. All zero is the natural layout.
  */
 type Spread = {
   gap: number
@@ -135,6 +135,8 @@ export const BRIEF_GAP_CAP = 18
 const PAD_CAP = 8
 /** The most extra height the gold stat band receives, split above and below its content. */
 const BAND_CAP = 24
+/** The most extra height the navy hero receives; any rest goes back to the gaps. */
+export const HERO_CAP = 36
 
 function draw(entry: BriefInput, ctx: SheetContext, drop: Drops, sp: Spread = NATURAL) {
   let gaps = 0
@@ -566,7 +568,7 @@ export function withoutResults(page: BriefPage, drop: ReadonlySet<number>): Brie
 }
 
 /** The brief at its natural (minimum-gap) layout, after the overflow drops. */
-function natural(entry: BriefInput, ctx: SheetContext) {
+export function natural(entry: BriefInput, ctx: SheetContext) {
   // Over-tall content gives way in a fixed order: roadmap, capability cards, step bodies.
   const order: Drops[] = [
     { roadmap: false, capabilities: false, stepBodies: false },
@@ -586,8 +588,10 @@ function natural(entry: BriefInput, ctx: SheetContext) {
 
 /**
  * How to hand out the slack between the natural bottom and the limit: equal extra gaps (each capped),
- * then card and step padding (capped), then the gold band's height and, for very thin content, extra navy around the hero's content. So the
- * stack always ends at the limit, never leaving a block of white above the footnotes.
+ * then card and step padding (capped), then the gold band's height (capped), then extra navy under
+ * the hero (capped at HERO_CAP). Whatever is still left goes back to the gaps, equally, so the stack
+ * always ends at the limit, never leaving a block of white above the footnotes, and a thin brief
+ * does not stretch its navy hero without limit.
  */
 function spreadFor(slack: number, built: ReturnType<typeof draw>): Spread {
   if (slack < 1) return NATURAL
@@ -598,7 +602,24 @@ function spreadFor(slack: number, built: ReturnType<typeof draw>): Spread {
   rest -= f * room
   const bandPad = built.hasBand ? Math.min(BAND_CAP, rest) : 0
   rest -= bandPad
-  return { gap, cardPad: f * PAD_CAP, stepGap: f * PAD_CAP, bandPad, heroPad: Math.max(rest, 0) }
+  const heroPad = Math.min(HERO_CAP, Math.max(rest, 0))
+  rest -= heroPad
+  if (rest > 0 && built.gaps > 0) {
+    return {
+      gap: gap + rest / built.gaps,
+      cardPad: f * PAD_CAP,
+      stepGap: f * PAD_CAP,
+      bandPad,
+      heroPad,
+    }
+  }
+  return {
+    gap,
+    cardPad: f * PAD_CAP,
+    stepGap: f * PAD_CAP,
+    bandPad,
+    heroPad: heroPad + Math.max(rest, 0),
+  }
 }
 
 export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
