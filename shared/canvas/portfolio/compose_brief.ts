@@ -499,6 +499,26 @@ const footnoteText = (page: BriefPage) => {
     .join('  ')
 }
 
+/**
+ * The brief without the results at `drop` (by index). Footnotes are matched to results by position,
+ * so the footnote of each dropped non-measured result (among the first three results) goes too, if
+ * it exists; the footnotes of the remaining results keep their symbols.
+ */
+export function withoutResults(page: BriefPage, drop: ReadonlySet<number>): BriefPage {
+  const next: BriefPage = structuredClone(page)
+  const notes = printedNotes(next)
+  const dropNotes = new Set<object>()
+  let tagged = 0
+  next.results.slice(0, 3).forEach((r, i) => {
+    if (r.evidence === 'measured') return
+    if (drop.has(i) && notes[tagged]) dropNotes.add(notes[tagged])
+    tagged++
+  })
+  next.footnotes = next.footnotes.filter((f) => !dropNotes.has(f))
+  next.results = next.results.filter((_, i) => !drop.has(i))
+  return next
+}
+
 export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
   // Over-tall content gives way in a fixed order: roadmap, capability cards, step bodies.
   const order: Drops[] = [
@@ -626,7 +646,7 @@ export function briefSlotBudgets(): SlotBudget[] {
  */
 export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage; cut: string[] } {
   const cut: string[] = []
-  const next: BriefPage = structuredClone(page)
+  let next: BriefPage = structuredClone(page)
   const fit = (
     label: string,
     value: string,
@@ -644,6 +664,17 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
   next.headline = fit('Headline', next.headline, CONTENT_W, 'headline', BRIEF.hero.headlineLines)
   next.subhead = fit('Subhead', next.subhead, subheadW(hasImage), 'subhead', BRIEF.subhead.lines)
   next.results = next.results.slice(0, 3)
+  // A value that does not fit on one line is removed with its footnote, never cut into a false figure.
+  const rw0 = resultW(next.results.length)
+  const tooLong = new Set<number>()
+  next.results.forEach((r, i) => {
+    if (count(r.value + marks(r.chunks), rw0, 'value') > 1) tooLong.add(i)
+  })
+  if (tooLong.size) {
+    for (const i of tooLong)
+      cut.push(`Result ${i + 1} was removed: its value is too long for the stat band.`)
+    next = withoutResults(next, tooLong)
+  }
   const rw = resultW(next.results.length)
   next.results.forEach((r, i) => {
     r.value = fit(`Result ${i + 1} value`, r.value, rw, 'value', 1, marks(r.chunks))

@@ -17,7 +17,11 @@ import {
   type EntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
-import { briefOverBudget, fitBrief } from '../../../../shared/canvas/portfolio/compose_brief.ts'
+import {
+  briefOverBudget,
+  fitBrief,
+  withoutResults,
+} from '../../../../shared/canvas/portfolio/compose_brief.ts'
 import { detailOverBudget, fitDetail } from '../../../../shared/canvas/portfolio/compose_detail.ts'
 import {
   sanitizeBrief,
@@ -105,10 +109,11 @@ const withGaps = (notes: string[], gaps: string[]) =>
 /** A brief with the model's citation and gap talk removed, and items emptied by that dropped. */
 export function cleanBrief(page: BriefPage, brand?: string): BriefPage {
   const { tidy, gaps } = tidier(brand)
-  const next = tidyDeep(page, tidy)
+  let next = tidyDeep(page, tidy)
   const all = <T extends { title: string; body: string }>(items: T[]) =>
     items.every((i) => i.title && i.body) ? items : items.filter((i) => i.title && i.body)
-  next.results = next.results.filter((r) => r.value && r.label)
+  const incomplete = new Set(next.results.flatMap((r, i) => (r.value && r.label ? [] : [i])))
+  next = withoutResults(next, incomplete)
   next.steps = all(next.steps)
   if (next.steps.length < 3) next.steps = []
   next.capabilities = all(next.capabilities)
@@ -277,7 +282,7 @@ export default class PortfolioWriter {
         .filter((p) => p.code.startsWith('result_'))
         .map((p) => Number(/\[(\d+)\]/.exec(p.field)![1]))
     )
-    if (bad.size) page!.results = page!.results.filter((_, i) => !bad.has(i))
+    if (bad.size) page = withoutResults(page!, bad)
     for (const problem of problems) notes.push(problemNote(problem))
     page!.reviewer_notes = withGaps([...page!.reviewer_notes, ...notes], [])
     return { page: page!, calls, tokens, notes }
