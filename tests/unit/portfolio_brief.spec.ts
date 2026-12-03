@@ -5,6 +5,7 @@ import {
   briefSlotBudgets,
   composeBrief,
   fitBrief,
+  withoutResults,
   type SheetContext,
 } from '../../shared/canvas/portfolio/compose_brief.ts'
 import {
@@ -171,6 +172,56 @@ test.group('portfolio brief budgets', () => {
     const fitted = fitBrief(SAMPLE_BRIEF.page, true)
     assert.deepEqual(fitted.cut, [])
     assert.deepEqual(fitted.page, SAMPLE_BRIEF.page)
+  })
+
+  test('fitBrief removes a result whose value is too long instead of cutting it', ({ assert }) => {
+    const page = withPage((p) => {
+      p.results[1].value = '12,500 documents processed each and every working day across the region'
+      p.results[1].evidence = 'estimated'
+      p.footnotes = [{ text: 'First caveat.' }, { text: 'Second caveat.' }]
+    }).page
+    const fitted = fitBrief(page, true)
+    assert.lengthOf(fitted.page.results, 2)
+    assert.deepEqual(fitted.page.results[0], page.results[0])
+    assert.deepEqual(fitted.page.results[1], page.results[2])
+    assert.include(fitted.cut, 'Result 2 was removed: its value is too long for the stat band.')
+    assert.notInclude(JSON.stringify(fitted.page.results), '12,500 documents.')
+    assert.deepEqual(briefOverBudget(fitted.page, true), [])
+  })
+
+  test('withoutResults drops the footnote of a removed estimated result and keeps the others', ({
+    assert,
+  }) => {
+    const page = withPage((p) => {
+      p.results[0].evidence = 'estimated'
+      p.results[1].evidence = 'estimated'
+      p.results[2].evidence = 'measured'
+      p.footnotes = [{ text: 'First caveat.' }, { text: 'Second caveat.' }]
+    }).page
+    const out = withoutResults(page, new Set([0]))
+    assert.deepEqual(out.results, page.results.slice(1))
+    assert.deepEqual(out.footnotes, [{ text: 'Second caveat.' }])
+    assert.deepEqual(page.footnotes, [{ text: 'First caveat.' }, { text: 'Second caveat.' }])
+  })
+
+  test('a removed result leaves the second caveat on the second result under the first symbol', ({
+    assert,
+  }) => {
+    const text = (f: Frame | undefined) =>
+      JSON.stringify((f as { doc?: unknown } | undefined)?.doc ?? '')
+    const input = withPage((p) => {
+      p.results[0].evidence = 'estimated'
+      p.results[1].evidence = 'estimated'
+      p.results[2].evidence = 'measured'
+      p.footnotes = [{ text: 'First caveat.' }, { text: 'Second caveat.' }]
+    })
+    input.page = withoutResults(input.page, new Set([0]))
+    const sheet = compose(input)
+    assert.match(text(find(sheet, 'brief.results.1.tag')), /Estimated\*/i)
+    const notes = text(find(sheet, 'brief.footnotes'))
+    assert.include(notes, 'Second caveat.')
+    assert.notInclude(notes, 'First caveat.')
+    assert.include(notes, '"*"')
   })
 
   test('caveat footnotes use symbols tied to the non-measured result tags, never numbers', ({
