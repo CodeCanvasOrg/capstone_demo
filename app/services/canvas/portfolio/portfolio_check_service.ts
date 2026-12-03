@@ -126,8 +126,7 @@ export default class PortfolioCheckService {
     const html = await new PortfolioRenderService().html(canvas)
     const measured = await this.measure(canvas, html)
     const tokens = await this.tokens()
-    // TODO: tokens.json describes the old cover/entry/sources pages. The sample is now cover, brief,
-    // detail, sources, so only the cover (unchanged) has a design to be checked against.
+    // tokens.json and the previews describe the cover only.
     const sheetOf: Record<string, string> = { cover: 's0' }
     const drift: Drift[] = []
     let checked = 0
@@ -232,6 +231,41 @@ export default class PortfolioCheckService {
     }
   }
 
+  /**
+   * Every text frame of the sample whose text is taller or wider than its box, measured in Chromium.
+   * The 3 px allowance absorbs the accepted line-height rounding.
+   */
+  async overflow(): Promise<{ sheet: string; frame: string }[]> {
+    const canvas = sampleCanvas()
+    const html = await new PortfolioRenderService().html(canvas)
+    const ids = canvas.sheets.map((s) => s.id)
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage({ viewport: { width: 794, height: 1123 } })
+      await page.emulateMedia({ media: 'print' })
+      await page.setContent(html)
+      await page.evaluate(() => document.fonts.ready)
+      return await page.evaluate((sheetIds) => {
+        const out: { sheet: string; frame: string }[] = []
+        for (const sheet of sheetIds) {
+          document
+            .getElementById(sheet)!
+            .querySelectorAll<HTMLElement>('.cv-frame')
+            .forEach((frame) => {
+              if (
+                frame.scrollHeight > frame.clientHeight + 3 ||
+                frame.scrollWidth > frame.clientWidth + 3
+              )
+                out.push({ sheet, frame: frame.id })
+            })
+        }
+        return out
+      }, ids)
+    } finally {
+      await browser.close()
+    }
+  }
+
   /** The share of pixels that differ between a rendered page and the design's preview PNG. */
   async differing(rendered: Buffer, reference: Buffer) {
     const a = await sharp(reference).removeAlpha().raw().toBuffer({ resolveWithObject: true })
@@ -256,8 +290,7 @@ export default class PortfolioCheckService {
   /** Every sample page against `preview/pw-N.png`. */
   async visual(): Promise<VisualResult[]> {
     const pages = await new PortfolioRenderService().pages(sampleCanvas(), PREVIEW_DPI)
-    // TODO: the design's reference previews (pw-N.png) only cover the old cover/entry/sources pages;
-    // the brief, detail and sources appendix have no reference image yet, so only the cover is compared.
+    // tokens.json and the previews describe the cover only, so only the cover is compared.
     const names = ['cover']
     const out: VisualResult[] = []
     for (const [i, name] of names.entries()) {
