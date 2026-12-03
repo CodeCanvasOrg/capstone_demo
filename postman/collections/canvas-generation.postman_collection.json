@@ -270,6 +270,7 @@
                 "exec": [
                   "pm.test('ok', () => pm.response.to.have.status(200))",
                   "const run = pm.response.json().data",
+                  "pm.collectionVariables.set('sourcesPageIndex', run && run.pages ? run.pages.findIndex(p => p.design === 'sources') : -1)",
                   "const states = ['queued','planning','retrieving','writing','fitting','images','composing','ready','failed']",
                   "pm.test('a run, or null before the first', () => pm.expect(run === null || states.includes(run.status)).to.eql(true))"
                 ]
@@ -449,7 +450,7 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/workspaces/{{workspaceId}}/documents/{{documentId}}/canvas/pages/2/regenerate",
+              "raw": "{{baseUrl}}/workspaces/{{workspaceId}}/documents/{{documentId}}/canvas/pages/{{sourcesPageIndex}}/regenerate",
               "host": [
                 "{{baseUrl}}"
               ],
@@ -460,7 +461,7 @@
                 "{{documentId}}",
                 "canvas",
                 "pages",
-                "2",
+                "{{sourcesPageIndex}}",
                 "regenerate"
               ]
             },
