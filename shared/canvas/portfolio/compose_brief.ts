@@ -67,6 +67,8 @@ const stepW = (n: number) => evenColumns(n, BRIEF.steps.gap)
 const capW = (n: number) => evenColumns(n, BRIEF.caps.gap)
 const colW = () => evenColumns(2, BRIEF.cols.gap)
 const subheadW = (hasImage: boolean) => (hasImage ? BRIEF.subhead.wWithCard : CONTENT_W)
+/** With a picture the hero is two columns: the headline shares the left column with the subhead. */
+const headlineW = (hasImage: boolean) => (hasImage ? BRIEF.subhead.wWithCard : CONTENT_W)
 const roadmapW = () => CONTENT_W - BRIEF.roadmap.padX * 2 - BRIEF.roadmap.labelW
 const buttonW = (button: string) =>
   Math.min(
@@ -119,8 +121,9 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
     citations(chunks, ctx.sources, ctx.reps, firstOnly)
 
   // ---- hero
+  const headW = headlineW(hasFigure)
   const headLines = Math.min(
-    Math.max(count(page.headline, CONTENT_W, 'headline'), 1),
+    Math.max(count(page.headline, headW, 'headline'), 1),
     BRIEF.hero.headlineLines
   )
   const headBottom = BRIEF.hero.headlineY + lines('headline', headLines)
@@ -129,14 +132,14 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   const subY = headBottom + BRIEF.hero.gap
   const subBottom = subY + lines('subhead', subLines)
   const heroH = hasFigure
-    ? BRIEF.hero.height
-    : Math.min(BRIEF.hero.height, subBottom + BRIEF.hero.bottomPad)
+    ? Math.max(BRIEF.hero.cardY + BRIEF.card.h, subBottom) + BRIEF.hero.bottomPad
+    : subBottom + BRIEF.hero.bottomPad
   b.rect('hero', 0, 0, PAGE.w, heroH, { fill: tone('navy') })
   b.text(
     'brief.eyebrow',
     MARGIN,
     BRIEF.hero.eyebrowY,
-    CONTENT_W,
+    headW,
     12,
     [paragraph(`Case study · ${page.category}`)],
     style('eyebrow')
@@ -145,7 +148,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
     'brief.headline',
     MARGIN,
     BRIEF.hero.headlineY,
-    CONTENT_W,
+    headW,
     lines('headline', headLines),
     [paragraph(page.headline)],
     briefStyle('headline')
@@ -162,7 +165,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
   if (hasFigure) {
     const c = BRIEF.card
     const x = MARGIN + CONTENT_W - c.w
-    const y = BRIEF.hero.headlineY + lines('headline', BRIEF.hero.headlineLines) + 4
+    const y = BRIEF.hero.cardY
     b.rect('brief.figure', x, y, c.w, c.h, { fill: 'white', radius: pt(c.radius) })
     const generated = !!image?.generated && !entry.sampleFigure
     const foot = generated ? c.labelStrip : 0
@@ -524,8 +527,10 @@ export function briefOverBudget(page: BriefPage, hasImage: boolean): BudgetIssue
     const n = count(text, width, role)
     if (n > max) issues.push({ field, lines: n, max })
   }
-  add('category', `Case study · ${page.category}`, CONTENT_W, 'section', 1)
-  add('headline', page.headline, CONTENT_W, 'headline', BRIEF.hero.headlineLines)
+  // The eyebrow is drawn with the eyebrow style, not the section role, so it is measured that way.
+  const eyebrowLines = lineCount(`Case study · ${page.category}`, headlineW(hasImage), 'eyebrow')
+  if (eyebrowLines > 1) issues.push({ field: 'category', lines: eyebrowLines, max: 1 })
+  add('headline', page.headline, headlineW(hasImage), 'headline', BRIEF.hero.headlineLines)
   add('subhead', page.subhead, subheadW(hasImage), 'subhead', BRIEF.subhead.lines)
   const results = page.results.slice(0, 3)
   const rw = resultW(results.length)
@@ -567,7 +572,7 @@ export function briefSlotBudgets(): SlotBudget[] {
     {
       name: 'headline',
       maxLines: BRIEF.hero.headlineLines,
-      charsPerLine: cpl(CONTENT_W, 'headline'),
+      charsPerLine: cpl(headlineW(true), 'headline'),
     },
     // Written for the narrower line of a hero with a picture; without one it only gets more room.
     {
@@ -640,8 +645,19 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
     cut.push(`${label} was shortened to fit its space.`)
     return reserve && out.text.endsWith(reserve) ? out.text.slice(0, -reserve.length) : out.text
   }
-  next.category = trimToLines(next.category, 200, BRIEF_TYPE.section, 1).text
-  next.headline = fit('Headline', next.headline, CONTENT_W, 'headline', BRIEF.hero.headlineLines)
+  // Trimmed as the eyebrow is drawn; a trailing period the cut adds is not part of the category.
+  const eyebrow = trimToLines(`Case study · ${next.category}`, headlineW(hasImage), 'eyebrow', 1)
+  if (eyebrow.cut) {
+    cut.push('The category was shortened to fit its space.')
+    next.category = eyebrow.text.slice('Case study · '.length).replace(/\.$/, '')
+  }
+  next.headline = fit(
+    'Headline',
+    next.headline,
+    headlineW(hasImage),
+    'headline',
+    BRIEF.hero.headlineLines
+  )
   next.subhead = fit('Subhead', next.subhead, subheadW(hasImage), 'subhead', BRIEF.subhead.lines)
   next.results = next.results.slice(0, 3)
   const rw = resultW(next.results.length)
