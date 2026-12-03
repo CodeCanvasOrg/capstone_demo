@@ -6,22 +6,16 @@ import {
   type Geo,
   type Sheet,
   type TipTapBlock,
+  walkNodes,
 } from '../model.ts'
 import { citationNumbers } from './citations.ts'
-import {
-  printedRows,
-  rowText,
-  type CoverMeta,
-  type EntryClaim,
-  type LegacyEntryPage,
-  type EntryRow,
-} from './content.ts'
-import { balanceLines, lineCount, trimToLines, wrap } from './measure.ts'
+import { composeBrief } from './compose_brief.ts'
+import { composeDetail } from './compose_detail.ts'
+import type { BriefPage, CoverMeta, DetailPage, EntryPage } from './content.ts'
+import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
   COVER,
-  DEFAULT_NOTE,
-  ENTRY,
   FOOTER,
   HAIRLINE,
   HEADER,
@@ -31,20 +25,16 @@ import {
   SOURCES,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
-  figureCells,
   pt,
-  rowHeights,
-  rowLines,
   style,
-  ILLUSTRATION_LABEL,
   TYPE,
   tone,
   type TypeRole,
 } from './tokens.ts'
 
 /**
- * Lays the navy and gold portfolio out as canvas sheets: a cover, then for each entry an
- * entry page and its sources page(s). Every frame sits where `tokens.json` puts its slot, in
+ * Lays the navy and gold portfolio out as canvas sheets: a cover, then for each entry its brief
+ * page and 0 to 2 detail pages, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
  * the canvas unit, with exact type metrics, so the editor and the export draw the design.
  * Deterministic and browser-safe: nothing here reads the clock, a font file or the network.
  */
@@ -63,7 +53,7 @@ export type SourceInfo = {
 export type PortfolioImage = { imageId: string; alt: string; generated?: boolean }
 
 export type EntryInput = {
-  page: LegacyEntryPage
+  page: EntryPage
   images?: PortfolioImage[]
   /** Draws the design's sample thumbnails in the figure frame: for the template's own sample only. */
   sampleFigure?: boolean
@@ -346,9 +336,44 @@ export function footer(
 
 export const two = (n: number) => String(n).padStart(2, '0')
 
-// ---------------------------------------------------------------------- entry
+// ---------------------------------------------------------------------- entries
 
 export type Representatives = ReadonlyMap<string, string>
+
+/**
+ * The chunk ids an entry cites, in order of first mention without repeats: brief results,
+ * challenge, solution, steps and capabilities, then each detail page's table rows and cards.
+ */
+export function entryChunks(page: EntryPage): string[] {
+  const out: string[] = []
+  const add = (chunks: readonly string[]) => {
+    for (const id of chunks) if (!out.includes(id)) out.push(id)
+  }
+  add(briefChunks(page))
+  for (const d of page.details) add(detailChunks(d))
+  return out
+}
+
+/** The chunk ids a brief cites, in order of first mention: results, challenge, solution, steps, capabilities. */
+export function briefChunks(page: BriefPage): string[] {
+  return uniqueIds([
+    ...page.results.flatMap((r) => r.chunks),
+    ...page.challenge.chunks,
+    ...page.solution.chunks,
+    ...page.steps.flatMap((s) => s.chunks),
+    ...page.capabilities.flatMap((c) => c.chunks),
+  ])
+}
+
+/** The chunk ids a detail page cites, in order of first mention: table rows, then cards. */
+export function detailChunks(page: DetailPage): string[] {
+  return uniqueIds([
+    ...(page.table?.rows ?? []).flatMap((r) => r.chunks),
+    ...(page.cards ?? []).flatMap((c) => c.chunks),
+  ])
+}
+
+const uniqueIds = (ids: readonly string[]) => [...new Set(ids)]
 
 /** One representative chunk per source document, so footnote numbers count documents. */
 export function representatives(
@@ -357,119 +382,11 @@ export function representatives(
 ): Map<string, string> {
   const reps = new Map<string, string>()
   for (const { page } of entries)
-    for (const row of page.rows)
-      for (const id of row.chunks) {
-        const info = sources.get(id)
-        if (info && !reps.has(info.fileName)) reps.set(info.fileName, id)
-      }
-  return reps
-}
-
-/** The citation nodes of a row: one per source document, in order of first mention. */
-function rowCitations(
-  row: EntryRow,
-  sources: ReadonlyMap<string, SourceInfo>,
-  reps: Representatives
-) {
-  const docs: string[] = []
-  for (const id of row.chunks) {
-    const info = sources.get(id)
-    if (info && !docs.includes(info.fileName)) docs.push(info.fileName)
-  }
-  return docs.map((doc) => cite(reps.get(doc)!))
-}
-
-export function composeEntry(
-  entry: EntryInput,
-  ctx: {
-    sheetId: string
-    index: number
-    sources: ReadonlyMap<string, SourceInfo>
-    reps: Representatives
-    footer: string
-    page: number
-    total: number
-  }
-): Sheet {
-  const b = new SheetBuilder(ctx.sheetId)
-  const { page } = entry
-  const images = (entry.images ?? []).slice(0, 4)
-  header(b, 'entry', two(ctx.index), page.category, page.title, page.intro)
-  const wide = images.length === 0 && !entry.sampleFigure
-  if (!wide) {
-    const f = ENTRY.figure
-    b.rect('figure', f.x, f.y, f.w, f.h, {
-      fill: 'white',
-      radius: pt(f.radius),
-      border: { width: pt(f.hairline), color: COLORS.line, style: 'solid' },
-    })
-    if (entry.sampleFigure) b.art('thumbnails', 'thumbnails', box(f.x, f.y, f.w, f.h))
-    else
-      figureCells(images.length).forEach((cell, i) =>
-        b.image(`figure-${i + 1}`, f.x + cell.x, f.y + cell.y, cell.w, cell.h, images[i])
-      )
-    // An AI illustration says so, in a strip along the foot of the figure.
-    if (!entry.sampleFigure && images.some((image) => image.generated)) {
-      const strip = 12
-      const y = f.y + f.h - 3 - strip
-      b.rect('figure-label-bg', f.x + 3, y, f.w - 6, strip, { fill: 'white' })
-      b.text(
-        'figure-label',
-        f.x + 6,
-        y + (strip - TYPE.footer.line) / 2,
-        f.w - 12,
-        TYPE.footer.line,
-        [paragraph(ILLUSTRATION_LABEL)],
-        style('footer')
-      )
+    for (const id of entryChunks(page)) {
+      const info = sources.get(id)
+      if (info && !reps.has(info.fileName)) reps.set(info.fileName, id)
     }
-  }
-  const x = wide ? MARGIN : ENTRY.rowsX
-  const w = wide ? CONTENT_W : ENTRY.rowsW
-  // Rows with nothing to say are dropped, and the rest are laid out from the top again.
-  const rows = printedRows(page.rows).slice(0, ENTRY.maxRows)
-  const budgets = rowLines(rows.length)
-  const heights = rowHeights(rows.length)
-  let top = ENTRY.bodyTop
-  rows.forEach((row, i) => {
-    const slot = `entry.rows.${i + 1}`
-    const labelY = top + ENTRY.rowPad
-    const bodyY = labelY + styleLine('rowLabel')
-    b.text(
-      `${slot}.label`,
-      x,
-      labelY,
-      w,
-      styleLine('rowLabel'),
-      [paragraph(row.label)],
-      style('rowLabel')
-    )
-    b.text(
-      `${slot}.body`,
-      x,
-      bodyY,
-      w,
-      linesHeight('rowBody', budgets[i]),
-      [
-        paragraph(
-          row.constraint
-            ? { type: 'text', text: row.constraint, marks: [{ type: 'bold' }] }
-            : false,
-          row.body && (row.constraint ? ` ${row.body}` : row.body),
-          ...rowCitations(row, ctx.sources, ctx.reps)
-        ),
-      ],
-      style('rowBody', {
-        strongColor: COLORS.red,
-        citeColor: tone('goldDark'),
-        citeSize: 7,
-      })
-    )
-    b.hairline(`sep-${i + 1}`, x, top + heights[i] - HAIRLINE, w)
-    top += heights[i]
-  })
-  footer(b, 'entry', ctx.footer, ctx.page, ctx.total)
-  return { id: ctx.sheetId, background: 'white', frames: b.frames }
+  return reps
 }
 
 // -------------------------------------------------------------------- sources
@@ -478,10 +395,11 @@ export type Reference = {
   number: number
   name: string
   locator: string
-  /** The short form used in the evidence table: "pp. 3–7 / R01–R06". */
-  short: string
   note: string
 }
+
+/** The documents first cited by one entry, under that entry's number and title. */
+export type SourcesGroup = { index: number; title: string; refs: Reference[] }
 
 const stripExtension = (name: string) => name.replace(/\.[A-Za-z0-9]{2,4}$/, '').replace(/_/g, ' ')
 
@@ -510,39 +428,6 @@ export function locatorOf(infos: readonly SourceInfo[]) {
 const ellipsis = (value: string, max: number) =>
   value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value
 
-/** The documents one entry cites, numbered as the export numbers them. */
-export function referencesOf(
-  entry: EntryInput,
-  sources: ReadonlyMap<string, SourceInfo>,
-  reps: Representatives,
-  numbers: ReadonlyMap<string, number>
-): Reference[] {
-  const rows = printedRows(entry.page.rows)
-  const docs = new Map<string, { chunks: string[]; rows: string[] }>()
-  rows.forEach((row) => {
-    for (const id of row.chunks) {
-      const info = sources.get(id)
-      if (!info) continue
-      const doc = docs.get(info.fileName) ?? { chunks: [], rows: [] }
-      if (!doc.chunks.includes(id)) doc.chunks.push(id)
-      if (!doc.rows.includes(row.label)) doc.rows.push(row.label)
-      docs.set(info.fileName, doc)
-    }
-  })
-  return [...docs.entries()].map(([fileName, doc]) => {
-    const infos = doc.chunks.map((id) => sources.get(id)!)
-    const { locator, short } = locatorOf(infos)
-    const noted = entry.page.sourceNotes.find((n) => doc.chunks.includes(n.chunk))
-    return {
-      number: numbers.get(reps.get(fileName)!) ?? 0,
-      name: ellipsis(stripExtension(fileName), 90),
-      locator: ellipsis(locator, 70),
-      short,
-      note: ellipsis(noted?.note ?? `Supports ${doc.rows.slice(0, 3).join(', ')}`, 100),
-    }
-  })
-}
-
 export const EVIDENCE_LABEL = {
   measured: 'Measured result',
   estimated: 'Estimate',
@@ -550,239 +435,297 @@ export const EVIDENCE_LABEL = {
   design_target: 'Objective, not measured',
 } as const
 
-type EvidenceRow = [claim: string, source: string, kind: string]
-
-function evidenceRows(
-  entry: EntryInput,
-  refs: Reference[],
-  sources: ReadonlyMap<string, SourceInfo>
-) {
-  const rows = printedRows(entry.page.rows)
-  const out: EvidenceRow[] = []
-  for (const claim of entry.page.claims as EntryClaim[]) {
-    const row = rows[claim.row - 1]
-    const first = row?.chunks.map((id) => sources.get(id)).find(Boolean)
-    const ref = first && refs.find((r) => r.name === ellipsis(stripExtension(first.fileName), 90))
-    if (!ref) continue
-    out.push([
-      claim.claim,
-      `${ref.number}${ref.short ? ` · ${ref.short}` : ''}`,
-      claim.label ?? EVIDENCE_LABEL[claim.kind],
-    ])
-  }
-  return out.slice(0, SOURCES.evidence.maxRows)
+/** Page numbers as prose: "page 2", "pages 2 and 4", "pages 2, 3 and 5". */
+function pagesText(pages: readonly number[]) {
+  const shown = pages.slice(0, 6).map(String)
+  const list =
+    shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown.at(-1)}` : (shown[0] ?? '')
+  return `${pages.length === 1 ? 'page' : 'pages'} ${list}${pages.length > 6 ? ' and more' : ''}`
 }
 
-/** Pages of references an entry needs. */
-export const sourcesPageCount = (references: number) =>
-  Math.max(1, Math.ceil(references / SOURCES.perPage))
-
-export function composeSources(
-  entry: EntryInput,
-  ctx: {
-    sheetId: string
-    index: number
-    refs: Reference[]
-    /** Which page of this entry's sources this is, from zero. */
-    part: number
-    sources: ReadonlyMap<string, SourceInfo>
-    footer: string
-    page: number
-    total: number
-  }
-): Sheet {
-  const b = new SheetBuilder(ctx.sheetId)
-  const refs = ctx.refs.slice(ctx.part * SOURCES.perPage, (ctx.part + 1) * SOURCES.perPage)
-  const intro =
-    entry.page.sourcesIntro ??
-    `Supporting material for “${entry.page.title}”. Superscript numbers in the entry point to the documents below. Locators identify the exact pages or chunks used to support each statement.`
-  header(
-    b,
-    'sources',
-    two(ctx.index),
-    'Sources & references',
-    ctx.part ? 'Evidence behind the entry (continued)' : 'Evidence behind the entry',
-    intro
-  )
-  refs.forEach((ref, k) => {
-    const top = SOURCES.top + k * SOURCES.rowPitch
-    const y = top + SOURCES.rowPad
-    const slot = `sources.references.${k + 1}`
-    b.text(
-      `${slot}.number`,
-      MARGIN,
-      y - 0.75,
-      SOURCES.numberW,
-      8.5,
-      [paragraph(String(ref.number))],
-      style('sourceNumber')
-    )
-    b.text(
-      `${slot}.document`,
-      SOURCES.textX,
-      y,
-      SOURCES.textW,
-      13.5,
-      [paragraph(ref.name)],
-      style('sourceName')
-    )
-    b.text(
-      `${slot}.locator`,
-      SOURCES.textX,
-      y + 13.5 + 3,
-      SOURCES.textW,
-      12,
-      [paragraph(ref.locator)],
-      style('sourceLocator')
-    )
-    b.text(
-      `${slot}.note`,
-      SOURCES.textX,
-      y + 13.5 + 3 + 12 + 3,
-      SOURCES.textW,
-      13.5,
-      [paragraph(ref.note)],
-      style('sourceNote')
-    )
-    b.hairline(`sep-${k + 1}`, MARGIN, top + SOURCES.rowPitch - HAIRLINE, CONTENT_W)
+/** For each footnote number, the pages (1-based sheet positions, `firstPage` being the first sheet's) that print it. */
+function citationPages(sheets: readonly Sheet[]) {
+  const pages = new Map<string, number[]>()
+  sheets.forEach((sheet, i) => {
+    for (const frame of sheet.frames) {
+      if (frame.kind !== 'text') continue
+      walkNodes(frame.doc, (node) => {
+        const id = node.type === 'sourceCitation' ? node.attrs?.sourceChunkId : undefined
+        if (typeof id !== 'string') return
+        const list = pages.get(id) ?? []
+        if (!list.includes(i + 1)) list.push(i + 1)
+        pages.set(id, list)
+      })
+    }
   })
-  let cursor = SOURCES.top + refs.length * SOURCES.rowPitch
-  // The table and the note belong to the first page of an entry's sources.
-  const table = ctx.part === 0 ? evidenceRows(entry, ctx.refs, ctx.sources) : []
-  if (table.length) {
-    const e = SOURCES.evidence
-    const titleY = cursor + e.gapAfterRefs
-    b.text(
-      'sources.evidence.title',
-      MARGIN,
-      titleY,
-      CONTENT_W,
-      18.75,
-      [paragraph('Evidence at a glance')],
-      style('evidenceTitle')
+  return pages
+}
+
+/** Documents first cited by each entry, in order of first mention, with every chunk cited anywhere. */
+function documentsByEntry(
+  entries: readonly Pick<EntryInput, 'page'>[],
+  sources: ReadonlyMap<string, SourceInfo>
+) {
+  const chunks = new Map<string, string[]>()
+  for (const { page } of entries)
+    for (const id of entryChunks(page)) {
+      const info = sources.get(id)
+      if (!info) continue
+      const list = chunks.get(info.fileName) ?? []
+      if (!list.includes(id)) list.push(id)
+      chunks.set(info.fileName, list)
+    }
+  const seen = new Set<string>()
+  return entries.map(({ page }) => {
+    const files: string[] = []
+    for (const id of entryChunks(page)) {
+      const info = sources.get(id)
+      if (!info || seen.has(info.fileName)) continue
+      seen.add(info.fileName)
+      files.push(info.fileName)
+    }
+    return files.map((fileName) => ({ fileName, chunks: chunks.get(fileName)! }))
+  })
+}
+
+/**
+ * The appendix's content once the entry sheets exist: every cited document once, numbered by
+ * the document-wide `citationNumbers` of `sheets`, under the entry that first cites it. A document
+ * whose citation did not reach a sheet has no number and is left out.
+ */
+export function sourcesGroups(
+  entries: readonly Pick<EntryInput, 'page'>[],
+  sheets: readonly Sheet[],
+  sources: ReadonlyMap<string, SourceInfo>,
+  reps: Representatives
+): SourcesGroup[] {
+  const numbers = citationNumbers(sheets)
+  const where = citationPages(sheets)
+  return documentsByEntry(entries, sources).map((docs, k) => ({
+    index: k + 1,
+    title: entries[k].page.title,
+    refs: docs
+      .flatMap(({ fileName, chunks }): Reference[] => {
+        const rep = reps.get(fileName)
+        const number = rep ? numbers.get(rep) : undefined
+        if (!rep || !number) return []
+        return [
+          {
+            number,
+            name: ellipsis(stripExtension(fileName), 90),
+            locator: ellipsis(locatorOf(chunks.map((id) => sources.get(id)!)).locator, 70),
+            note: `Cited on ${pagesText(where.get(rep) ?? [])}`,
+          },
+        ]
+      })
+      .sort((a, b) => a.number - b.number),
+  }))
+}
+
+/** Geometry of the appendix: where rows may start and stop, and what a group's subheading takes. */
+export const APPENDIX = {
+  top: SOURCES.top,
+  /** Last point a row may reach: clear of the footer. */
+  bottom: FOOTER.y - 24,
+  groupHead: 30,
+  rowPitch: SOURCES.rowPitch,
+} as const
+
+export type AppendixItem =
+  | { kind: 'group'; index: number; title: string; continued: boolean }
+  | { kind: 'ref'; ref: Reference }
+
+/**
+ * Splits the groups over pages by geometry: a subheading always has at least one row under it,
+ * and a group that runs over repeats its subheading on the next page.
+ */
+export function paginateAppendix<T>(
+  groups: readonly { index: number; title: string; refs: readonly T[] }[]
+): { index: number; title: string; continued: boolean; refs: T[] }[][] {
+  const pages: { index: number; title: string; continued: boolean; refs: T[] }[][] = [[]]
+  let y = APPENDIX.top
+  const room = (h: number) => y + h <= APPENDIX.bottom
+  for (const group of groups) {
+    let at = 0
+    let continued = false
+    while (at < group.refs.length) {
+      if (!room(APPENDIX.groupHead + APPENDIX.rowPitch)) {
+        pages.push([])
+        y = APPENDIX.top
+      }
+      const part: T[] = []
+      y += APPENDIX.groupHead
+      while (at < group.refs.length && room(APPENDIX.rowPitch)) {
+        part.push(group.refs[at++])
+        y += APPENDIX.rowPitch
+      }
+      pages.at(-1)!.push({ index: group.index, title: group.title, continued, refs: part })
+      continued = true
+    }
+  }
+  return pages
+}
+
+/** Sheets the appendix takes: always at least one. */
+export const appendixPageCount = (groups: readonly { refs: readonly unknown[] }[]) =>
+  paginateAppendix(groups.map((g, i) => ({ index: i, title: '', refs: g.refs }))).length
+
+export const SOURCES_LEAD = 'Superscript numbers in the text refer to the documents below.'
+
+/**
+ * The sources appendix: one or more sheets with the detail page's header (badge "S", eyebrow
+ * "SOURCES"), a subheading per entry and a row per document. Sheet `n` is `s${firstSheet + n}`.
+ */
+export function composeSourcesAppendix(
+  groups: readonly SourcesGroup[],
+  ctx: { firstSheet: number; footer: string; firstPage: number; total: number }
+): Sheet[] {
+  const pages = paginateAppendix(groups)
+  return pages.map((blocks, p) => {
+    const b = new SheetBuilder(`s${ctx.firstSheet + p}`)
+    header(
+      b,
+      'sources',
+      'S',
+      'SOURCES',
+      'Sources and evidence',
+      groups.some((g) => g.refs.length) ? SOURCES_LEAD : 'No source documents are cited.'
     )
-    const headY = titleY + e.titleToHead
-    ;['Claim', 'Source / locator', 'Evidence type'].forEach((label, c) =>
+    let y = APPENDIX.top
+    let k = 0
+    for (const block of blocks) {
       b.text(
-        `sources.evidence.headers.${c + 1}`,
-        e.cols[c].x,
-        headY + e.head.padTop,
-        e.cols[c].w - e.cellPadRight,
-        13.2,
-        [paragraph(label)],
-        style('evidenceHead')
+        `sources.groups.${block.index}.title`,
+        MARGIN,
+        y + 4,
+        CONTENT_W,
+        TYPE.evidenceTitle.line,
+        [
+          paragraph(
+            `${two(block.index)} · ${ellipsis(block.title, 70)}${block.continued ? ' (continued)' : ''}`
+          ),
+        ],
+        style('evidenceTitle')
       )
-    )
-    b.hairline('head-rule', MARGIN, headY + e.head.h - HAIRLINE, CONTENT_W, tone('navy'))
-    table.forEach((row, r) => {
-      const rowY = headY + e.head.h + r * e.row.h
-      row.forEach((cell, c) =>
+      y += APPENDIX.groupHead
+      for (const ref of block.refs) {
+        const top = y
+        const ty = top + SOURCES.rowPad
+        const slot = `sources.references.${++k}`
         b.text(
-          `sources.evidence.rows.${r + 1}.${c + 1}`,
-          e.cols[c].x,
-          rowY + e.row.padTop,
-          e.cols[c].w - e.cellPadRight,
-          13.2,
-          [paragraph(cell)],
-          style(c === 2 ? 'evidenceKind' : 'evidenceCell')
+          `${slot}.number`,
+          MARGIN,
+          ty - 0.75,
+          SOURCES.numberW,
+          8.5,
+          [paragraph(String(ref.number))],
+          style('sourceNumber')
         )
-      )
-      b.hairline(`row-rule-${r + 1}`, MARGIN, rowY + e.row.h - HAIRLINE, CONTENT_W)
-    })
-    cursor = headY + e.head.h + table.length * e.row.h + SOURCES.callout.gapAfterTable
-  }
-  if (ctx.part === 0) {
-    const c = SOURCES.callout
-    const innerW = CONTENT_W - c.edge - c.pad * 2
-    const noteText = trimToLines(
-      entry.page.evidenceNote ?? DEFAULT_NOTE.body,
-      innerW,
-      'noteBody',
-      3
-    ).text
-    const lines = Math.min(lineCount(noteText, innerW, 'noteBody'), 3)
-    const top = table.length ? cursor : cursor + SOURCES.evidence.gapAfterRefs
-    const height = c.pad + 13.5 + c.titleGap + 13.5 * lines + c.pad
-    b.rect('callout', MARGIN, top, CONTENT_W, height, { fill: tone('paper') })
-    b.rect('callout-edge', MARGIN, top, c.edge, height, { fill: tone('gold') })
-    const x = MARGIN + c.edge + c.pad
-    b.text(
-      'sources.note.title',
-      x,
-      top + c.pad,
-      innerW,
-      13.5,
-      [paragraph(DEFAULT_NOTE.title)],
-      style('noteTitle')
-    )
-    b.text(
-      'sources.note.body',
-      x,
-      top + c.pad + 13.5 + c.titleGap,
-      innerW,
-      13.5 * 3,
-      [paragraph(noteText)],
-      style('noteBody')
-    )
-  }
-  footer(b, 'sources', ctx.footer, ctx.page, ctx.total)
-  return { id: ctx.sheetId, background: 'white', frames: b.frames }
+        b.text(
+          `${slot}.document`,
+          SOURCES.textX,
+          ty,
+          SOURCES.textW,
+          13.5,
+          [paragraph(ref.name)],
+          style('sourceName')
+        )
+        b.text(
+          `${slot}.locator`,
+          SOURCES.textX,
+          ty + 13.5 + 3,
+          SOURCES.textW,
+          12,
+          [paragraph(ref.locator)],
+          style('sourceLocator')
+        )
+        if (ref.note)
+          b.text(
+            `${slot}.note`,
+            SOURCES.textX,
+            ty + 13.5 + 3 + 12 + 3,
+            SOURCES.textW,
+            13.5,
+            [paragraph(ref.note)],
+            style('sourceNote')
+          )
+        b.hairline(`sep-${k}`, MARGIN, top + APPENDIX.rowPitch - HAIRLINE, CONTENT_W)
+        y += APPENDIX.rowPitch
+      }
+    }
+    footer(b, 'sources', ctx.footer, ctx.firstPage + p, ctx.total)
+    return { id: `s${ctx.firstSheet + p}`, background: 'white' as const, frames: b.frames }
+  })
 }
 
 // ------------------------------------------------------------------- document
 
-/** The pages of the document: how many sheets each entry takes (its entry page and its sources). */
-export function pagePlan(entries: readonly EntryInput[], sources: ReadonlyMap<string, SourceInfo>) {
-  return entries.map((entry) => {
-    const docs = new Set<string>()
-    for (const row of printedRows(entry.page.rows))
-      for (const id of row.chunks) {
-        const info = sources.get(id)
-        if (info) docs.add(info.fileName)
-      }
-    return 1 + sourcesPageCount(docs.size)
-  })
+/** Sheets of the document: the brief and detail pages of each entry, then the appendix. */
+export type PagePlan = {
+  entries: { brief: 1; details: number }[]
+  /** Sheets of the sources appendix at the end. */
+  appendix: number
+}
+
+/** Sheets in the whole document, cover included. */
+export const pageTotal = (plan: PagePlan) =>
+  1 + plan.entries.reduce((n, e) => n + e.brief + e.details, 0) + plan.appendix
+
+/**
+ * The pages of the document, from the content alone: per entry one brief and its detail pages
+ * (at most two), plus the appendix, whose length follows from how many documents each entry
+ * is first to cite.
+ */
+export function pagePlan(
+  entries: readonly Pick<EntryInput, 'page'>[],
+  sources: ReadonlyMap<string, SourceInfo>
+): PagePlan {
+  const docs = documentsByEntry(entries, sources)
+  return {
+    entries: entries.map((e) => ({ brief: 1, details: Math.min(e.page.details.length, 2) })),
+    appendix: appendixPageCount(
+      docs.map((files, k) => ({ index: k + 1, title: entries[k].page.title, refs: files }))
+    ),
+  }
 }
 
 export function composePortfolio(input: PortfolioInput): CanvasDocument {
   const reps = representatives(input.entries, input.sources)
   const plan = pagePlan(input.entries, input.sources)
-  const total = 1 + plan.reduce((a, b) => a + b, 0)
-  const sheets: Sheet[] = [composeCover(input.cover, 's0')]
-  input.entries.forEach((entry, k) => {
-    const index = k + 1
-    const entrySheet = composeEntry(entry, {
-      sheetId: `s${sheets.length}`,
-      index,
-      sources: input.sources,
-      reps,
+  const build = (total: number) => {
+    const sheets: Sheet[] = [composeCover(input.cover, 's0')]
+    input.entries.forEach((entry, k) => {
+      const ctx = () => ({
+        sheetId: `s${sheets.length}`,
+        index: k + 1,
+        sources: input.sources,
+        reps,
+        footer: input.footer,
+        page: sheets.length + 1,
+        total,
+      })
+      sheets.push(composeBrief(entry, ctx()))
+      entry.page.details.slice(0, 2).forEach((detail) => {
+        sheets.push(composeDetail(detail, { ...ctx(), entryIndex: k + 1 }))
+      })
+    })
+    const groups = sourcesGroups(input.entries, sheets, input.sources, reps)
+    const appendix = composeSourcesAppendix(groups, {
+      firstSheet: sheets.length,
       footer: input.footer,
-      page: sheets.length + 1,
+      firstPage: sheets.length + 1,
       total,
     })
-    sheets.push(entrySheet)
-    // Numbers count in reading order over every sheet so far: later entries cannot change earlier numbers.
-    const numbers = citationNumbers(sheets)
-    const refs = referencesOf(entry, input.sources, reps, numbers)
-    for (let part = 0; part < sourcesPageCount(refs.length); part++)
-      sheets.push(
-        composeSources(entry, {
-          sheetId: `s${sheets.length}`,
-          index,
-          refs,
-          part,
-          sources: input.sources,
-          footer: input.footer,
-          page: sheets.length + 1,
-          total,
-        })
-      )
-  })
+    return { sheets: [...sheets, ...appendix], appendix: appendix.length }
+  }
+  // The appendix length follows from the citations the sheets really print; when it differs from
+  // the plan's estimate the sheets are composed again with the true total.
+  let built = build(pageTotal(plan))
+  if (built.appendix !== plan.appendix)
+    built = build(pageTotal({ ...plan, appendix: built.appendix }))
   return {
     schemaVersion: CANVAS_SCHEMA_VERSION,
     template: { id: TEMPLATE_ID, version: TEMPLATE_VERSION },
-    sheets,
+    sheets: built.sheets,
   }
 }
-
-export { rowText }

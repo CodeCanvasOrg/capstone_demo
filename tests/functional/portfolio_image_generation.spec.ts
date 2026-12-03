@@ -129,7 +129,7 @@ test.group('Portfolio generation: AI illustrations', (group) => {
     assert.deepEqual(images.map((i) => i.origin).sort(), ['generated', 'source'])
     // One call: for the entry that had no picture.
     assert.lengthOf(calls, 1)
-    const entryImages = r.pages.filter((p) => p.designId === 'entry').map((p) => p.imageIds)
+    const entryImages = r.pages.filter((p) => p.designId === 'brief').map((p) => p.imageIds)
     assert.lengthOf(entryImages.flat(), 2)
     assert.isTrue(entryImages.every((ids) => ids.length === 1))
   })
@@ -165,7 +165,7 @@ test.group('Portfolio generation: AI illustrations', (group) => {
       )
     }
 
-    const entryPages = r.pages.filter((p) => p.designId === 'entry')
+    const entryPages = r.pages.filter((p) => p.designId === 'brief')
     assert.sameMembers(
       entryPages.flatMap((p) => p.imageIds),
       images.map((i) => i.id)
@@ -204,7 +204,7 @@ test.group('Portfolio generation: AI illustrations', (group) => {
     const r = await generate(g)
     assert.equal(r.row.status, 'ready')
     assert.lengthOf(await DocumentImage.query().where('documentId', g.a.document.id), 0)
-    const entryPages = r.pages.filter((p) => p.designId === 'entry')
+    const entryPages = r.pages.filter((p) => p.designId === 'brief')
     assert.deepEqual(
       entryPages.flatMap((p) => p.imageIds),
       []

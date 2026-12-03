@@ -103,11 +103,11 @@ test.group('New case study: the portfolio layout', (group) => {
     assert.isNotNull(after.body().props.state.project)
     assert.equal(after.body().props.state.baseVersionId, doc.currentVersionId)
     assert.isDefined(saved.project)
-    // A cover, two entries and their sources pages: what the options asked for.
+    // A cover, two entries' briefs and one sources appendix: what the options asked for.
     const pages = await CanvasGenerationPage.query().where('runId', run.id).orderBy('pageIndex')
     assert.deepEqual(
       pages.map((p) => p.designId),
-      ['cover', 'entry', 'sources', 'entry', 'sources']
+      ['cover', 'brief', 'brief', 'sources']
     )
   }).timeout(30_000)
 
