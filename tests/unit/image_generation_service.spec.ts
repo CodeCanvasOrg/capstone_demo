@@ -5,10 +5,13 @@ import ImageGenerationService, {
   DEFAULT_IMAGE_MODEL,
   ILLUSTRATION_LABEL,
   ImageGenerationFailure,
+  GENERATION_ASPECT,
   PRINT_SIZE,
 } from '#services/canvas/image_generation_service'
 import { composePortfolio, frameIdFor } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE_BRIEF } from '../../shared/canvas/portfolio/sample.ts'
+import { briefSubjectText, uploadScore } from '#services/canvas/portfolio/portfolio_image_planner'
 import { walkNodes } from '../../shared/canvas/model.ts'
 
 async function picture(width: number, height: number) {
@@ -43,13 +46,65 @@ test.group('ImageGenerationService', (group) => {
     assert.equal(ImageGenerationService.model(), 'vendor/other-image')
   })
 
-  test('the print size is the single-picture figure cell at 300 dpi', ({ assert }) => {
-    assert.deepEqual(PRINT_SIZE, { width: 897, height: 1266 })
+  test('the print size is the 190 x 150 pt hero card at 300 dpi, landscape', ({ assert }) => {
+    assert.deepEqual(PRINT_SIZE, { width: 792, height: 625 })
+    assert.isAbove(PRINT_SIZE.width, PRINT_SIZE.height)
+    assert.equal(GENERATION_ASPECT, '4:3')
   })
 
-  test('the prompt carries the entry, the palette and the no-text rule, and no source text', ({
+  test('the provider is asked for the landscape aspect', async ({ assert }) => {
+    let aspect: string | undefined
+    ImageGenerationService.fake(async (input) => {
+      aspect = input.aspectRatio
+      return answer(1184, 864)
+    })
+    const made = await new ImageGenerationService().generate({ prompt: 'p' })
+    assert.equal(aspect, '4:3')
+    assert.equal(made.width, 792)
+    assert.equal(made.height, 625)
+  })
+
+  test('the prompt states the subject, scene and each object, in the palette', ({ assert }) => {
+    const { page } = SAMPLE_BRIEF
+    const prompt = ImageGenerationService.illustrationPrompt(page)
+    assert.include(prompt, page.illustration.subject)
+    assert.include(prompt, page.illustration.scene)
+    for (const object of page.illustration.objects) assert.include(prompt, object)
+    assert.include(prompt, page.category)
+    assert.include(prompt, '#14213d')
+    assert.include(prompt, '#f2a900')
+    assert.match(prompt, /flat editorial vector/)
+    assert.match(prompt, /4:3/)
+  })
+
+  test('without an illustration it derives the scene from the solution and step titles', ({
     assert,
   }) => {
+    const prompt = ImageGenerationService.illustrationPrompt({
+      headline: 'Faster claims',
+      solution: 'Claims are read, checked and routed by a local model.',
+      steps: [{ title: 'Upload' }, { title: 'Detect' }, { title: 'Extract' }, { title: 'Review' }],
+    })
+    assert.include(prompt, 'Faster claims')
+    assert.include(prompt, 'Claims are read, checked and routed')
+    assert.include(prompt, 'Upload \u2192 Detect \u2192 Extract \u2192 Review')
+    assert.match(prompt, /objects moving through a process/)
+  })
+
+  test('the strict rules always stay', ({ assert }) => {
+    for (const prompt of [
+      ImageGenerationService.illustrationPrompt(SAMPLE_BRIEF.page),
+      ImageGenerationService.illustrationPrompt({ headline: 'x' }),
+    ]) {
+      assert.match(prompt, /no readable text, no letters, no numbers/)
+      assert.match(prompt, /no logos or brands/)
+      assert.match(prompt, /no real data/)
+      assert.match(prompt, /no charts or graphs presented as results, no maps, no screenshots/)
+      assert.match(prompt, /not a photograph/)
+    }
+  })
+
+  test('the old { title, intro, category } shape is still accepted', ({ assert }) => {
     const prompt = ImageGenerationService.illustrationPrompt({
       title: 'Cooling districts',
       intro: 'Trees and permeable paving lower summer heat.',
@@ -58,10 +113,7 @@ test.group('ImageGenerationService', (group) => {
     assert.include(prompt, 'Cooling districts')
     assert.include(prompt, 'Urban heat')
     assert.include(prompt, 'Trees and permeable paving')
-    assert.include(prompt, '#14213d')
-    assert.include(prompt, '#f2a900')
-    assert.match(prompt, /no text, no letters/)
-    assert.match(prompt, /not a photograph/)
+    assert.match(prompt, /no readable text/)
   })
 
   test('the picture is fitted to the print size and the model, prompt and cost are recorded', async ({
@@ -70,7 +122,7 @@ test.group('ImageGenerationService', (group) => {
     let seen: { model: string; prompt: string; references: unknown[] } | undefined
     ImageGenerationService.fake(async (input) => {
       seen = input
-      return answer(896, 1200)
+      return answer(1184, 864)
     })
     const made = await new ImageGenerationService().generate({ prompt: 'A navy and gold sketch' })
     const meta = await sharp(made.bytes).metadata()
@@ -83,8 +135,8 @@ test.group('ImageGenerationService', (group) => {
       model: DEFAULT_IMAGE_MODEL,
       prompt: 'A navy and gold sketch',
       costUsd: 0.0665,
-      sourceWidth: 896,
-      sourceHeight: 1200,
+      sourceWidth: 1184,
+      sourceHeight: 864,
       referenceCount: 0,
     })
   })
@@ -179,5 +231,21 @@ test.group('portfolio template: AI illustration label', () => {
     assert.equal(textOf(labelled, 'figure-label'), ILLUSTRATION_LABEL)
     const plain = composePortfolio({ ...SAMPLE, entries: [entry(false)] })
     assert.isNull(textOf(plain, 'figure-label'))
+  })
+})
+
+test.group('PortfolioImagePlanner: scoring against the brief', () => {
+  test('an upload whose caption matches the illustration objects outranks an unrelated one', ({
+    assert,
+  }) => {
+    const subject = briefSubjectText(SAMPLE_BRIEF.page)
+    const match = uploadScore(
+      subject,
+      'Conveyor with documents, a camera and a padlock by a monitor'
+    )
+    const other = uploadScore(subject, 'Team photo at the annual picnic')
+    assert.isAbove(match, other)
+    assert.isAtLeast(match, 0.3)
+    assert.equal(other, 0.25)
   })
 })

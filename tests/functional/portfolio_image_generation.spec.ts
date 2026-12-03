@@ -145,7 +145,7 @@ test.group('Portfolio generation: AI illustrations', (group) => {
     assert.equal(r.row.status, 'ready')
     assert.lengthOf(calls, 2)
     assert.isTrue(calls.every((c) => c.model === 'vendor/test-image'))
-    assert.isTrue(calls.every((c) => /no text, no letters/.test(c.prompt)))
+    assert.isTrue(calls.every((c) => /no readable text, no letters/.test(c.prompt)))
 
     const images = await DocumentImage.query().where('documentId', g.a.document.id)
     assert.lengthOf(images, 2)
