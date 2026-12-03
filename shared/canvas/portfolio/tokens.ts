@@ -162,6 +162,10 @@ export const ENTRY = {
   rowPad: 6,
   maxRows: 8,
   minRows: 3,
+  /** The last point a continuation row may reach: the footer is at FOOTER.y, with 24 pt above it. */
+  bottom: 795,
+  /** Most extra height one continuation row receives, so the rows reach `bottom` without gaps. */
+  rowSpreadMax: 40,
 } as const
 
 /** Body lines of each row of an eight-row entry, and the heights the design gives those rows. */
