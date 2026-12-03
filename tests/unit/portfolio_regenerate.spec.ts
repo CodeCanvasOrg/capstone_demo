@@ -1,10 +1,13 @@
 import { test } from '@japa/runner'
 import type CanvasGenerationPage from '#models/canvas_generation_page'
-import { entryToRegenerate } from '../../app/services/canvas/portfolio/portfolio_regenerate.ts'
+import {
+  entryToRegenerate,
+  olderLayout,
+} from '../../app/services/canvas/portfolio/portfolio_regenerate.ts'
 import type { StoredPlan } from '../../app/services/canvas/portfolio/portfolio_pipeline.ts'
-import type { DetailPage, EntryPage } from '../../shared/canvas/portfolio/content.ts'
+import type { ContinuationPage, EntryPage } from '../../shared/canvas/portfolio/content.ts'
 
-/** Stored rows: a cover, entry A (brief and one detail), entry B (brief and two details). */
+/** Stored rows: a cover, entry A (brief and its continuation page), entry B (brief and its continuation page). */
 const stored = [
   { pageIndex: 0, designId: 'cover', purpose: 'Cover.', queries: [] },
   {
@@ -13,30 +16,29 @@ const stored = [
     purpose: 'Purpose A.',
     queries: ['Entry A subject', 'Question A1', 'Question A2'],
   },
-  { pageIndex: 2, designId: 'detail', purpose: 'Detail of A.', queries: [] },
+  { pageIndex: 2, designId: 'entry', purpose: 'Continuation of A.', queries: [] },
   {
     pageIndex: 3,
     designId: 'brief',
     purpose: 'Purpose B.',
     queries: ['Entry B subject', 'Question B1'],
   },
-  { pageIndex: 4, designId: 'detail', purpose: 'Detail of B.', queries: [] },
-  { pageIndex: 5, designId: 'detail', purpose: 'Second detail of B.', queries: [] },
+  { pageIndex: 4, designId: 'entry', purpose: 'Continuation of B.', queries: [] },
 ] as unknown as CanvasGenerationPage[]
 
-const detail = (heading: string) => ({ heading }) as unknown as DetailPage
+const continuation = (title: string) => ({ title }) as unknown as ContinuationPage
 const contents = [
   {
     title: 'Entry A',
     category: 'Service design',
     summary: 'A summary.',
-    details: [detail('A detail')],
+    continuation: continuation('A continued'),
   },
   {
     title: 'Entry B',
     category: 'Research',
     summary: 'B summary.',
-    details: [detail('B first'), detail('B second')],
+    continuation: continuation('B continued'),
   },
 ] as unknown as EntryPage[]
 
@@ -53,7 +55,7 @@ const plan = {
       questions: ['Planned question A1', 'Planned question A2'],
       keyTerms: ['term'],
       wantsImage: false,
-      detailPages: 1,
+      continuation: true,
     },
     {
       design: 'brief',
@@ -67,7 +69,9 @@ const plan = {
 } as unknown as StoredPlan
 
 test.group('entryToRegenerate', () => {
-  test('a detail row resolves to its brief entry and that brief row queries', ({ assert }) => {
+  test('a continuation row resolves to its brief entry and that brief row queries', ({
+    assert,
+  }) => {
     const { j, queries, entry } = entryToRegenerate(stored, plan, contents, 2)
     assert.equal(j, 0)
     assert.deepEqual(queries, ['Entry A subject', 'Question A1', 'Question A2'])
@@ -76,8 +80,8 @@ test.group('entryToRegenerate', () => {
     assert.deepEqual(entry.questions, ['Planned question A1', 'Planned question A2'])
   })
 
-  test('the second entry detail rows resolve to the second brief', ({ assert }) => {
-    for (const index of [3, 4, 5]) {
+  test('the second entry continuation row resolves to the second brief', ({ assert }) => {
+    for (const index of [3, 4]) {
       const { j, queries } = entryToRegenerate(stored, plan, contents, index)
       assert.equal(j, 1, `index ${index}`)
       assert.deepEqual(queries, ['Entry B subject', 'Question B1'], `index ${index}`)
@@ -91,13 +95,32 @@ test.group('entryToRegenerate', () => {
     assert.equal(entry.purpose, 'Planned purpose B.')
   })
 
-  test('detailPages comes from the plan when it is planned', ({ assert }) => {
-    assert.equal(entryToRegenerate(stored, plan, contents, 1).entry.detailPages, 1)
+  test('continuation comes from the plan when it is planned', ({ assert }) => {
+    assert.isTrue(entryToRegenerate(stored, plan, contents, 1).entry.continuation)
   })
 
-  test('detailPages falls back to the stored detail count when the plan has none', ({ assert }) => {
-    assert.equal(entryToRegenerate(stored, plan, contents, 3).entry.detailPages, 2)
+  test('continuation falls back to whether a continuation page is stored', ({ assert }) => {
+    assert.isTrue(entryToRegenerate(stored, plan, contents, 3).entry.continuation)
     const bare = { ...plan, pages: [] } as unknown as StoredPlan
-    assert.equal(entryToRegenerate(stored, bare, contents, 1).entry.detailPages, 1)
+    assert.isTrue(entryToRegenerate(stored, bare, contents, 1).entry.continuation)
+    const none = [{ ...contents[0], continuation: undefined }, contents[1]] as EntryPage[]
+    assert.isFalse(entryToRegenerate(stored, bare, none, 1).entry.continuation)
+  })
+})
+
+test.group('olderLayout', () => {
+  const rows = (...designIds: string[]) => designIds.map((designId) => ({ designId }))
+
+  test('the current layout is not older', ({ assert }) => {
+    assert.isFalse(olderLayout(rows('cover', 'brief', 'entry', 'sources')))
+    assert.isFalse(olderLayout(rows('cover', 'brief', 'sources')))
+  })
+
+  test('an entry row without a brief before it is an older layout', ({ assert }) => {
+    assert.isTrue(olderLayout(rows('cover', 'entry', 'sources')))
+  })
+
+  test('a detail row is an older layout', ({ assert }) => {
+    assert.isTrue(olderLayout(rows('cover', 'brief', 'detail', 'sources')))
   })
 })

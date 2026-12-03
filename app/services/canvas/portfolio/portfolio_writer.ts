@@ -9,34 +9,43 @@ import {
 } from '../../../../shared/canvas/copy_rules.ts'
 import { wordCount } from '../../../../shared/canvas/fit.ts'
 import {
+  CONTINUATION_MIN_ROWS,
   coverOverBudget,
+  entryFill,
+  entryOverBudget,
   fitCover,
+  fitEntry,
+  printedRows,
+  sanitizeEntry,
+  validateEntry,
   type BriefPage,
+  type ContinuationPage,
   type CoverPage,
-  type DetailPage,
   type EntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import {
+  briefFill,
   briefOverBudget,
+  briefShortFields,
+  briefTargets,
   fitBrief,
   withoutResults,
 } from '../../../../shared/canvas/portfolio/compose_brief.ts'
-import { detailOverBudget, fitDetail } from '../../../../shared/canvas/portfolio/compose_detail.ts'
 import {
+  SOURCE_TALK,
   sanitizeBrief,
-  sanitizeDetail,
   validateBrief,
-  validateDetail,
   type CopyProblem,
 } from '../../../../shared/canvas/portfolio/quality.ts'
 import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
 import {
   briefSystem,
   condenseCorrective,
+  continuationAllowed,
+  continuationSystem,
   coverSystem,
-  detailPageLimit,
-  detailSystem,
+  expandCorrective,
   problemCorrective,
   sourcesText,
 } from './portfolio_prompts.ts'
@@ -49,6 +58,49 @@ const ROUNDS = 2
  * generated or taken from the sources, so it writes for the tighter layout.
  */
 const HAS_IMAGE = true
+
+/** A brief filling less of its page than this gets one expand call. */
+export const BRIEF_FILL_TARGET = 0.9
+export { CONTINUATION_MIN_ROWS }
+/** A continuation page is kept only with at least CONTINUATION_MIN_ROWS printed rows, and rows that fill at least this share of their lines. */
+export const CONTINUATION_MIN_FILL = 0.75
+
+/** Whether a brief that fills `fill` of its page is expanded. */
+export const needsExpand = (fill: number) => fill < BRIEF_FILL_TARGET
+
+/** Whether a written continuation page is full enough to print. */
+export const keepContinuation = (page: ContinuationPage | null | undefined): boolean =>
+  !!page &&
+  printedRows(page.rows).length >= CONTINUATION_MIN_ROWS &&
+  entryFill(page) >= CONTINUATION_MIN_FILL
+
+/** Optional slots of a brief that are empty or under their usual count. */
+export function emptySlots(page: BriefPage): string[] {
+  const out: string[] = []
+  if (page.results.length < 3) out.push('results')
+  if (page.steps.length < 4) out.push('steps')
+  if (page.capabilities.length < 3) out.push('capabilities')
+  if (!page.roadmap) out.push('roadmap')
+  if (!page.cta) out.push('cta')
+  return out
+}
+
+/** The brief with its continuation page, or without it (its notes moved to the brief) when not full. */
+export function decideContinuation(brief: BriefPage, continuation: ContinuationPage) {
+  if (keepContinuation(continuation)) return { page: { ...brief, continuation } as EntryPage }
+  const notes = [...new Set([...brief.reviewer_notes, ...continuation.reviewer_notes])]
+  return {
+    page: {
+      ...brief,
+      reviewer_notes: [
+        ...notes.slice(0, 7),
+        'Continuation page dropped: not enough material to fill it.',
+      ],
+    } as EntryPage,
+  }
+}
+
+type PageProblem = { code: string; field: string; detail?: string }
 
 export type WriteContext = {
   title: string
@@ -125,20 +177,29 @@ export function cleanBrief(page: BriefPage, brand?: string): BriefPage {
   return next
 }
 
-export function cleanDetail(page: DetailPage, brand?: string): DetailPage {
-  const { tidy, gaps } = tidier(brand)
-  const next = tidyDeep(page, tidy)
-  next.reviewer_notes = withGaps(page.reviewer_notes, gaps)
-  return next
-}
-
 /** Words of source text a set of chunks holds. */
 export const sourceWords = (chunks: readonly SourceChunk[]) =>
   wordCount(chunks.map((c) => c.content).join(' '))
 
-/** Detail pages this entry will be written with: the plan's, held down by its own sources. */
-export const detailsFor = (plan: PlanEntry, chunks: readonly SourceChunk[]) =>
-  Math.min(plan.detailPages ?? 0, detailPageLimit(sourceWords(chunks)))
+/**
+ * Whether an expand call can find anything new: the entry's extra chunks, or sources holding at
+ * least twice the words the brief already prints.
+ */
+export function hasMoreMaterial(
+  page: BriefPage,
+  chunks: readonly SourceChunk[],
+  extra: readonly SourceChunk[]
+): boolean {
+  const printed = [
+    page.challenge.text,
+    page.solution.text,
+    ...page.steps.map((s) => s.body),
+    ...page.capabilities.map((c) => c.body),
+    ...page.results.map((r) => r.label),
+    page.roadmap ?? '',
+  ].join(' ')
+  return extra.length > 0 || sourceWords(chunks) >= 2 * wordCount(printed)
+}
 
 const problemNote = (problem: CopyProblem) => {
   switch (problem.code) {
@@ -161,7 +222,7 @@ const problemNote = (problem: CopyProblem) => {
 
 /**
  * The portfolio's model calls. One call writes an entry's brief from its own evidence, and one
- * more call per planned detail page; each page is cleaned, checked (copy, citations, figures) and
+ * more call for its continuation page (phase 2); each page is cleaned, checked (copy, citations, figures) and
  * corrected; then every field is measured against its slots and at most one condense call, then a
  * deterministic cut, fits it.
  */
@@ -203,35 +264,6 @@ export default class PortfolioWriter {
     return JSON.stringify({
       ...this.base(ctx, plan, index),
       earlierEntries: earlier,
-      sources: sourcesText(chunks),
-      ...this.noSources(chunks),
-    })
-  }
-
-  /** What the brief already says, so a detail page adds to it. */
-  private detailUser(
-    ctx: WriteContext,
-    plan: PlanEntry,
-    index: number,
-    chunks: SourceChunk[],
-    brief: BriefPage,
-    before: DetailPage[],
-    n: number,
-    total: number
-  ) {
-    return JSON.stringify({
-      ...this.base(ctx, plan, index),
-      detailPage: { number: n + 1, of: total },
-      briefAlreadySays: {
-        headline: brief.headline,
-        subhead: brief.subhead,
-        results: brief.results.map((r) => `${r.value} ${r.label}`),
-        challenge: brief.challenge.text,
-        solution: brief.solution.text,
-        steps: brief.steps.map((s) => s.title),
-        capabilities: brief.capabilities.map((c) => c.title),
-      },
-      earlierDetailPages: before.map((d) => ({ eyebrow: d.eyebrow, heading: d.heading })),
       sources: sourcesText(chunks),
       ...this.noSources(chunks),
     })
@@ -290,57 +322,6 @@ export default class PortfolioWriter {
     return { page: page!, calls, tokens, notes }
   }
 
-  private async produceDetail(
-    ctx: WriteContext,
-    plan: PlanEntry,
-    index: number,
-    chunks: SourceChunk[],
-    brief: BriefPage,
-    before: DetailPage[],
-    n: number,
-    total: number,
-    extra: string[] = []
-  ) {
-    const system = detailSystem()
-    const user = this.detailUser(ctx, plan, index, chunks, brief, before, n, total)
-    const allowed = new Set(chunks.map((c) => c.id))
-    const evidence = evidenceOf(chunks)
-    let corrections = [...extra]
-    let tokens = 0
-    let calls = 0
-    let page: DetailPage | null = null
-    let problems: CopyProblem[] = []
-    const notes: string[] = []
-    for (let round = 0; round <= ROUNDS; round++) {
-      const raw = await this.provider.writeCaseStudyDetail(
-        { system, user, model: this.model(ctx.options), corrections },
-        ctx.guard
-      )
-      calls++
-      tokens +=
-        countTokens(system) +
-        countTokens(user) +
-        corrections.reduce((c, t) => c + countTokens(t), 0) +
-        countTokens(JSON.stringify(raw))
-      // The model says the evidence is not there: fewer pages, not a padded one.
-      if (!raw) return { page: null, calls, tokens, notes }
-      const clean = sanitizeDetail(cleanDetail(raw, ctx.brand), allowed)
-      page = clean.page
-      problems = validateDetail(page, evidence)
-      if (clean.dropped)
-        notes.push('A citation pointed at a source that was not supplied and was removed.')
-      if (!problems.length) break
-      corrections = [
-        ...extra,
-        `The previous detail page was:\n${JSON.stringify(page)}`,
-        problemCorrective(problems, 'detail page'),
-      ]
-    }
-    for (const problem of problems) notes.push(problemNote(problem))
-    page!.reviewer_notes = withGaps([...page!.reviewer_notes, ...notes], [])
-    return { page: page!, calls, tokens, notes }
-  }
-
   /** A brief made to fit: one condense call when over budget, then the deterministic cut. */
   private async fitBriefPage(
     ctx: WriteContext,
@@ -371,39 +352,53 @@ export default class PortfolioWriter {
     return { page, calls, tokens, notes: [...notes, ...fitted.cut] }
   }
 
-  private async fitDetailPage(
+  /**
+   * After the first valid brief: when it fills under BRIEF_FILL_TARGET of its page, one expand call
+   * names the short fields and asks for them to be lengthened from the supplied chunks (the
+   * entry's own plus `extra`, the next best evidence). The result goes through the normal fit.
+   */
+  private async expandBrief(
     ctx: WriteContext,
     plan: PlanEntry,
     index: number,
     chunks: SourceChunk[],
-    brief: BriefPage,
-    before: DetailPage[],
-    n: number,
-    total: number,
-    first: { page: DetailPage; calls: number; tokens: number; notes: string[] }
+    extra: SourceChunk[],
+    earlier: Earlier[],
+    first: { page: BriefPage; calls: number; tokens: number; notes: string[] }
   ) {
-    let { page } = first
-    let calls = first.calls
-    let tokens = first.tokens
-    const notes = [...first.notes]
-    const over = detailOverBudget(page)
-    if (over.length) {
-      const made = await this.produceDetail(ctx, plan, index, chunks, brief, before, n, total, [
-        `The detail page you wrote:\n${JSON.stringify(page)}`,
-        condenseCorrective(over, 'detail page'),
-      ])
-      calls += made.calls
-      tokens += made.tokens
-      if (made.page && detailOverBudget(made.page).length < over.length) page = made.page
-      notes.push(...made.notes)
+    const fill = briefFill(first.page, HAS_IMAGE)
+    const short = briefShortFields(first.page, HAS_IMAGE)
+    if (!needsExpand(fill) || !short.length) return { first, supplied: chunks }
+    // Over budget, the brief is already too long: lengthening it would only be cut again.
+    if (briefOverBudget(first.page, HAS_IMAGE).length > 0) return { first, supplied: chunks }
+    if (!hasMoreMaterial(first.page, chunks, extra)) return { first, supplied: chunks }
+    const known = new Set(chunks.map((c) => c.id))
+    const supplied = [...chunks, ...extra.filter((c) => !known.has(c.id))]
+    const targets = briefTargets()
+    const made = await this.produceBrief(ctx, plan, index, supplied, earlier, [
+      `The brief you wrote:\n${JSON.stringify(first.page)}`,
+      expandCorrective(
+        short.map((f) => ({
+          field: f.field,
+          lines: f.lines,
+          target:
+            targets.find((t) => t.field === f.field.replace(/\[\d+\]/, '[]'))?.minLines ?? f.max,
+        })),
+        emptySlots(first.page)
+      ),
+    ])
+    const calls = first.calls + made.calls
+    const tokens = first.tokens + made.tokens
+    // The longer brief is kept only when it fills more of the page.
+    if (briefFill(made.page, HAS_IMAGE) <= fill)
+      return { first: { ...first, calls, tokens }, supplied: chunks }
+    return {
+      first: { page: made.page, calls, tokens, notes: [...first.notes, ...made.notes] },
+      supplied,
     }
-    const fitted = fitDetail(page)
-    page = fitted.page
-    page.reviewer_notes = [...new Set([...page.reviewer_notes, ...fitted.cut])].slice(0, 8)
-    return { page, calls, tokens, notes: [...notes, ...fitted.cut] }
   }
 
-  /** One entry: its brief, then each planned detail page, every page fitted to its slots. */
+  /** One entry: its brief fitted to its slots, then its continuation page when the sources hold one. */
   async write(
     ctx: WriteContext,
     plan: PlanEntry,
@@ -412,61 +407,205 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     extra: SourceChunk[] = []
   ): Promise<Written> {
-    // `extra` is used by `adjust` only; kept for the regenerate call signature.
-    void extra
     const first = await this.produceBrief(ctx, plan, index, chunks, earlier)
-    const brief = await this.fitBriefPage(ctx, plan, index, chunks, earlier, first)
+    const expanded = await this.expandBrief(ctx, plan, index, chunks, extra, earlier, first)
+    const brief = await this.fitBriefPage(
+      ctx,
+      plan,
+      index,
+      expanded.supplied,
+      earlier,
+      expanded.first
+    )
     let calls = brief.calls
     let tokens = brief.tokens
     const notes = [...brief.notes]
-    const details = await this.writeDetails(ctx, plan, index, chunks, brief.page, [])
-    calls += details.calls
-    tokens += details.tokens
-    notes.push(...details.notes)
-    return {
-      page: { ...brief.page, details: details.pages },
-      attempts: calls,
-      tokens,
-      notes,
-      supplied: [...chunks],
+    let page: EntryPage = brief.page
+    const fill = briefFill(page, HAS_IMAGE)
+    if (needsExpand(fill))
+      page.reviewer_notes = [
+        ...page.reviewer_notes,
+        `Brief fills ${Math.round(fill * 100)}% of the page; the sources do not support more.`,
+      ].slice(0, 8)
+    if (plan.continuation && continuationAllowed(sourceWords(expanded.supplied))) {
+      const made = await this.writeContinuation(ctx, plan, index, expanded.supplied, page, earlier)
+      calls += made.calls
+      tokens += made.tokens
+      page = made.page
+      notes.push(...made.notes)
     }
+    return { page, attempts: calls, tokens, notes, supplied: [...expanded.supplied] }
   }
 
-  /** The detail pages the plan asks for (held down by the sources), stopping where the model skips. */
-  private async writeDetails(
+  private continuationUser(
     ctx: WriteContext,
     plan: PlanEntry,
     index: number,
     chunks: SourceChunk[],
     brief: BriefPage,
-    kept: DetailPage[]
+    earlier: Earlier[]
   ) {
-    const total = detailsFor(plan, chunks)
-    const pages = [...kept]
-    let calls = 0
+    return JSON.stringify({
+      ...this.base(ctx, plan, index),
+      brief: {
+        headline: brief.headline,
+        challenge: brief.challenge.text,
+        solution: brief.solution.text,
+        steps: brief.steps.map((s) => s.title),
+        capabilities: brief.capabilities.map((c) => c.title),
+        results: brief.results.map((r) => `${r.value} ${r.label}`),
+      },
+      earlierEntries: earlier,
+      sources: sourcesText(chunks),
+    })
+  }
+
+  /** Why a continuation page's copy must be rewritten: source talk, on top of the entry checks. */
+  private continuationProblems(
+    page: ContinuationPage,
+    evidence: ReadonlyMap<string, string>
+  ): PageProblem[] {
+    const found: PageProblem[] = [...validateEntry(page, evidence)]
+    const check = (field: string, value: string | undefined) => {
+      if (value && SOURCE_TALK.test(value))
+        found.push({ code: 'source_talk', field, detail: value.slice(0, 60) })
+    }
+    check('intro', page.intro)
+    page.rows.forEach((row, i) => {
+      check(`rows[${i}].body`, row.body)
+      check(`rows[${i}].constraint`, row.constraint)
+    })
+    return found
+  }
+
+  /** One continuation call with its repair rounds; null when the model reports nothing new to add. */
+  private async produceContinuation(
+    ctx: WriteContext,
+    plan: PlanEntry,
+    index: number,
+    chunks: SourceChunk[],
+    brief: BriefPage,
+    earlier: Earlier[],
+    extra: string[] = []
+  ) {
+    const system = continuationSystem()
+    const user = this.continuationUser(ctx, plan, index, chunks, brief, earlier)
+    const allowed = new Set(chunks.map((c) => c.id))
+    const evidence = evidenceOf(chunks)
+    let corrections = [...extra]
     let tokens = 0
+    let calls = 0
+    let page: ContinuationPage | undefined
+    let problems: PageProblem[] = []
     const notes: string[] = []
-    for (let n = pages.length; n < total; n++) {
-      const made = await this.produceDetail(ctx, plan, index, chunks, brief, pages, n, total)
+    for (let round = 0; round <= ROUNDS; round++) {
+      const raw = await this.provider.writeCaseStudyContinuation(
+        { system, user, model: this.model(ctx.options), corrections },
+        ctx.guard
+      )
+      calls++
+      tokens +=
+        countTokens(system) +
+        countTokens(user) +
+        corrections.reduce((n, c) => n + countTokens(c), 0) +
+        countTokens(JSON.stringify(raw))
+      if (!raw) return { page: null, calls, tokens, notes }
+      const { tidy, gaps } = tidier(ctx.brand)
+      const clean = sanitizeEntry(tidyDeep(raw, tidy), allowed)
+      page = { ...clean.page, reviewer_notes: withGaps(raw.reviewer_notes, gaps) }
+      problems = this.continuationProblems(page, evidence)
+      if (clean.dropped)
+        notes.push('A citation pointed at a source that was not supplied and was removed.')
+      if (!problems.length) break
+      corrections = [
+        ...extra,
+        `The previous continuation page was:\n${JSON.stringify(page)}`,
+        problemCorrective(problems, 'continuation page'),
+      ]
+    }
+    // A row with a figure or a claim the sources do not carry is never printed.
+    const bad = new Set(
+      problems.flatMap((p) => {
+        const m = /^rows\[(\d+)\]/.exec(p.field)
+        return m && ['uncited', 'unsupported_number', 'source_talk'].includes(p.code)
+          ? [Number(m[1])]
+          : []
+      })
+    )
+    if (bad.size) {
+      const rows = printedRows(page!.rows)
+      const dropped = new Set([...bad].map((i) => rows[i]))
+      page = { ...page!, rows: page!.rows.filter((r) => !dropped.has(r)) }
+      notes.push(
+        `${bad.size} continuation ${bad.size === 1 ? 'row was' : 'rows were'} removed: not supported by the sources.`
+      )
+    }
+    return { page: page!, calls, tokens, notes }
+  }
+
+  /** A continuation page made to fit: one condense call when over budget, then the deterministic cut. */
+  private async fitContinuationPage(
+    ctx: WriteContext,
+    plan: PlanEntry,
+    index: number,
+    chunks: SourceChunk[],
+    brief: BriefPage,
+    earlier: Earlier[],
+    first: { page: ContinuationPage; calls: number; tokens: number; notes: string[] }
+  ) {
+    let { page } = first
+    let calls = first.calls
+    let tokens = first.tokens
+    const notes = [...first.notes]
+    const over = entryOverBudget(page)
+    if (over.length) {
+      const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, [
+        `The continuation page you wrote:\n${JSON.stringify(page)}`,
+        condenseCorrective(over, 'continuation page'),
+      ])
       calls += made.calls
       tokens += made.tokens
-      if (!made.page) break
-      const fitted = await this.fitDetailPage(ctx, plan, index, chunks, brief, pages, n, total, {
-        ...made,
-        page: made.page,
-      })
-      calls += fitted.calls - made.calls
-      tokens += fitted.tokens - made.tokens
-      notes.push(...fitted.notes)
-      pages.push(fitted.page)
+      if (made.page && entryOverBudget(made.page).length < over.length) page = made.page
+      notes.push(...made.notes)
     }
-    return { pages, calls, tokens, notes }
+    const fitted = fitEntry(page)
+    return { page: fitted.page, calls, tokens, notes: [...notes, ...fitted.notes] }
   }
 
   /**
-   * Asked for by the author ("Add depth", "Make shorter"): one call on the brief as it stands,
-   * which keeps its chunk ids; detail pages are kept, and expanding adds one the plan allows if
-   * the sources now support it. Expanding may use the next best evidence.
+   * The continuation page of an entry, written from the same chunks as its brief, checked and fitted.
+   * It is kept only when it is full (keepContinuation); otherwise it is dropped and its reviewer
+   * notes move to the brief.
+   */
+  private async writeContinuation(
+    ctx: WriteContext,
+    plan: PlanEntry,
+    index: number,
+    chunks: SourceChunk[],
+    page: EntryPage,
+    earlier: Earlier[]
+  ): Promise<{ page: EntryPage; calls: number; tokens: number; notes: string[] }> {
+    const brief = { ...page, continuation: undefined }
+    delete brief.continuation
+    const first = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier)
+    if (!first.page)
+      return { page: brief, calls: first.calls, tokens: first.tokens, notes: first.notes }
+    const fitted = await this.fitContinuationPage(ctx, plan, index, chunks, brief, earlier, {
+      ...first,
+      page: first.page,
+    })
+    return {
+      ...decideContinuation(brief, fitted.page),
+      calls: fitted.calls,
+      tokens: fitted.tokens,
+      notes: fitted.notes,
+    }
+  }
+
+  /**
+   * Asked for by the author ("Add depth", "Make shorter"): one call on the brief as it stands, which
+   * keeps its chunk ids, and one on its continuation page. Expanding may use the next best evidence
+   * and may add a continuation page once the sources hold enough words; shortening shortens both.
    */
   async adjust(
     ctx: WriteContext,
@@ -478,7 +617,7 @@ export default class PortfolioWriter {
     mode: 'expand' | 'condense'
   ): Promise<Written> {
     const supplied = mode === 'expand' ? [...written.supplied, ...extra] : written.supplied
-    const { details, ...current } = written.page
+    const { continuation, ...current } = written.page
     const correction =
       mode === 'expand'
         ? 'Give the brief more depth: use each field to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
@@ -491,21 +630,53 @@ export default class PortfolioWriter {
     let calls = written.attempts + brief.calls
     let tokens = written.tokens + brief.tokens
     const notes = [...written.notes, ...brief.notes]
-    let pages = details
-    if (mode === 'expand') {
-      const more = await this.writeDetails(ctx, plan, index, supplied, brief.page, details)
-      pages = more.pages
-      calls += more.calls
-      tokens += more.tokens
-      notes.push(...more.notes)
+    let page: EntryPage = brief.page
+    if (continuation) {
+      // Rewritten at the same depth as its brief; a page that is no longer full is dropped.
+      const first = await this.produceContinuation(
+        ctx,
+        plan,
+        index,
+        supplied,
+        brief.page,
+        earlier,
+        [
+          `The continuation page you wrote:\n${JSON.stringify(continuation)}`,
+          mode === 'expand'
+            ? 'Give the continuation page more depth: use each row to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
+            : 'Shorten the continuation page: merge overlapping sentences, drop restatement and keep only the strongest facts. Keep every figure and chunk id that still applies.',
+        ]
+      )
+      calls += first.calls
+      tokens += first.tokens
+      notes.push(...first.notes)
+      if (first.page) {
+        const fitted = await this.fitContinuationPage(
+          ctx,
+          plan,
+          index,
+          supplied,
+          brief.page,
+          earlier,
+          {
+            ...first,
+            page: first.page,
+          }
+        )
+        calls += fitted.calls - first.calls
+        tokens += fitted.tokens - first.tokens
+        notes.push(...fitted.notes.slice(first.notes.length))
+        // A page that is no longer full is dropped, its notes moved to the brief.
+        page = decideContinuation(brief.page, fitted.page).page
+      } else page = { ...brief.page, continuation }
+    } else if (mode === 'expand' && continuationAllowed(sourceWords(supplied))) {
+      const added = await this.writeContinuation(ctx, plan, index, supplied, brief.page, earlier)
+      calls += added.calls
+      tokens += added.tokens
+      notes.push(...added.notes)
+      page = added.page
     }
-    return {
-      page: { ...brief.page, details: pages },
-      attempts: calls,
-      tokens,
-      notes,
-      supplied,
-    }
+    return { page, attempts: calls, tokens, notes, supplied }
   }
 
   /** The cover, written last from the summaries of every entry. */

@@ -1,8 +1,11 @@
 import type { SourceChunk } from '#services/documents/chunk_metadata_service'
 import { lengthRules, lengthTargets } from '../../../../shared/canvas/copy_rules.ts'
-import { coverSlotBudgets } from '../../../../shared/canvas/portfolio/content.ts'
-import { briefSlotBudgets } from '../../../../shared/canvas/portfolio/compose_brief.ts'
-import { detailSlotBudgets } from '../../../../shared/canvas/portfolio/compose_detail.ts'
+import { coverSlotBudgets, entrySlotBudgets } from '../../../../shared/canvas/portfolio/content.ts'
+import {
+  briefSlotBudgets,
+  briefTargets,
+  type BriefTarget,
+} from '../../../../shared/canvas/portfolio/compose_brief.ts'
 import type { Depth } from '../../../../shared/canvas/options.ts'
 
 /**
@@ -19,18 +22,16 @@ export const ENTRIES_BY_DEPTH: Record<Depth, { min: number; max: number }> = {
 }
 
 /**
- * Detail pages follow a brief only when the entry's retrieved sources can fill them. Words of
- * source text the entry needs before it may have 1 and 2 detail pages. A one-page brief carries
- * roughly 250 words of copy; a detail page about 150, drawn from fresh evidence, so an entry
- * needs about twice what it prints before a page is worth its space. Applied twice: the planner
- * estimates from the share of the plan's sources each entry gets, the writer from the entry's own
- * retrieval, and the lower of the two wins.
+ * A continuation page follows a brief only when the entry's retrieved sources can fill it: the
+ * words of source text an entry needs before it may have one. About 900 words is the point where
+ * a full brief (roughly 350 words of copy) leaves enough unused material for 4 or more rows of
+ * new detail. The planner applies it to each entry's share of the plan retrieval and the writer
+ * to the entry's own retrieved chunks.
  */
-export const DETAIL_PAGE_MIN_WORDS = [500, 1000] as const
+export const CONTINUATION_MIN_WORDS = 900
 
-/** Detail pages (0 to 2) a body of `words` source words can support. */
-export const detailPageLimit = (words: number) =>
-  DETAIL_PAGE_MIN_WORDS.filter((min) => words >= min).length
+/** Whether a body of `words` source words can support a continuation page. */
+export const continuationAllowed = (words: number) => words >= CONTINUATION_MIN_WORDS
 
 export const entryCount = (depth: Depth, entries: 'auto' | number) =>
   entries === 'auto' ? ENTRIES_BY_DEPTH[depth] : { min: entries, max: entries }
@@ -58,8 +59,8 @@ Output protocol. Call plan_portfolio once.
 - eyebrow: optional, at most 30 characters ("Selected project portfolio").
 - thesis: what the portfolio shows, in one or two sentences.
 - audience: who reads it and what they already know.
-- entries: ${count.min === count.max ? `exactly ${count.min}` : `${count.min} to ${count.max}`}. Each is one project or body of work the sources describe: a heading of at most 40 characters, a category of at most 25 characters ("Service design"), its purpose, 2 to 5 questions the sources can answer, up to 6 key terms, wantsImages and detailPages.
-- detailPages: 0, 1 or 2, the detail pages that follow the entry's one-page brief. Use 0 unless the sources hold clearly more than one page can carry: a multi-stage method, a comparison, or several distinct capabilities with evidence. Use 1 for one such topic and 2 only when two different topics each have their own evidence. Most entries need 0. The application lowers it when an entry's sources are thin.
+- entries: ${count.min === count.max ? `exactly ${count.min}` : `${count.min} to ${count.max}`}. Each is one project or body of work the sources describe: a heading of at most 40 characters, a category of at most 25 characters ("Service design"), its purpose, 2 to 5 questions the sources can answer, up to 6 key terms, wantsImages and continuation.
+- continuation: true or false, whether one continuation page follows the entry's brief. Use false unless the sources hold clearly more than a full one-page brief can carry. Most entries need false. The application sets it to false when an entry's sources are thin.
 - coverageGaps: topics the brief needs that the sources do not support.
 
 Rules
@@ -87,17 +88,51 @@ Output protocol. Call write_case_study_brief once with this entry only. It is a 
 - summary: one line stating what this entry established; later entries are told it so they do not repeat you.
 - reviewer_notes: private notes for the reviewer (gaps, doubts, uncited fields); never part of the page.
 
-${rulesFor(lengthTargets(briefSlotBudgets()))}`
+Fill each slot. The brief is one printed page and it must be full: a short slot leaves a hole on the page, and one full page is better than several sparse ones.
+- Write every field close to its maximum length (see the lengths below), with a concrete detail from the sources in each: a name, a number, a place, a method, a time.
+- Give 3 results, 4 steps and 3 capabilities whenever the sources support them, plus the roadmap (only planned work the sources mention) and the call to action.
+- Prefer specific detail from the sources over generic phrasing ("Officers retyped 40 invoices a day" over "Manual work was slow").
+- Filling a slot never allows inventing: where the sources do not support a field or an item, leave it empty and add a reviewer note.
 
-export const detailSystem = () => `${SHARED_RULES}
+${rulesFor(lengthTargets(briefSlotBudgets()))}${minimumLines()}`
 
-Output protocol. Call write_case_study_detail once for one detail page that follows the entry's brief. The reader has already read the brief (it is given to you): add depth, never repeat it.
-- If the sources do not hold enough new evidence for this topic, return skip: true and no page.
-- Otherwise return the page in "page": eyebrow (a section label such as "How it works"), heading (one line), lead (two or three sentences of context).
-- Then a table (2 to 4 columns, 2 to 5 rows, first column names the row, each row lists its chunks), a card grid (3 or 6 cards with a title, a body and chunks), or both, and optionally a callout (a title and a short body for the one point to remember). Use a table for a comparison or a staged method, cards for distinct capabilities. Leave out what the sources do not support.
-- The same rules as the brief hold: figures only from cited chunks, never the words "source", "case study" or "document" as a reference to the evidence, no ids or brackets in the text, gaps go into reviewer_notes.
+/** The minimum lines each brief field should reach, next to the maximum lines of the length rules. */
+export function minimumLines(targets: readonly BriefTarget[] = briefTargets()) {
+  const lines = targets.map((t) => {
+    const count = t.items ? ` (${t.items.atLeast} of ${t.items.of} items)` : ''
+    return `- ${t.field}: at least ${t.minLines} of ${t.max} ${t.max === 1 ? 'line' : 'lines'}${count}`
+  })
+  return lines.length
+    ? `\n\nMinimum length per slot. A field under its minimum leaves a hole in the page.\n${lines.join('\n')}`
+    : ''
+}
 
-${rulesFor(lengthTargets(detailSlotBudgets()))}`
+/** Row labels of the continuation page, in the order they appear where they apply. */
+export const CONTINUATION_LABELS = [
+  'Context',
+  'Research',
+  'Approach',
+  'Evaluation',
+  'Evidence',
+  'Constraints',
+  'Lessons',
+  'Next steps',
+] as const
+
+export const continuationSystem = () => `${SHARED_RULES}
+
+Output protocol. Call write_case_study_continuation once for one continuation page that follows the entry's brief. The reader has already read the brief (it is given to you as "brief"): do not repeat the brief. Add depth it does not carry, never its headline, challenge, solution, step titles or results in other words.
+- If the sources do not hold enough new evidence for a full page, return skip: true and no page.
+- Otherwise return the page in "page". title and category repeat the plan's, tightened if needed; intro says what this page adds to the brief (not what the project was).
+- rows: 6 to 8 short rows, each a label (one or two words) and a body. Use these labels where the evidence supports them, in this order: ${CONTINUATION_LABELS.join(', ')}. The brief already shows Challenge, Solution and the steps, so do not use those as labels. Leave the body empty for a row the sources do not support; it is dropped. If the sources cannot fill 6 rows with new detail, return skip: true.
+- A row's "constraint" is an explicit limit, risk or trade-off from the sources, as one short sentence. It prints first, in bold. Use it only for a real constraint, in at most one or two rows.
+- "chunks" of a row: every chunk that supports the row; rows with facts must have at least one.
+- claims: up to three statements a reader may want to verify, each a short claim, the row it comes from, and its evidence kind: measured (counted or timed in the sources), estimated, client_reported, or design_target (an objective not yet measured).
+- summary: one line stating what this page established; later entries are told it so they do not repeat you.
+- reviewer_notes: private notes for the reviewer (gaps, doubts, uncited rows); never part of the page.
+- Fill every row close to its length: a short row leaves a hole on the page.
+
+${rulesFor(lengthTargets(entrySlotBudgets(6)))}`
 
 export const coverSystem = () => `${SHARED_RULES}
 
@@ -107,6 +142,19 @@ Output protocol. Call write_portfolio_cover once.
 - reviewer_notes: private notes only.
 
 ${rulesFor(lengthTargets(coverSlotBudgets()))}`
+
+/** Fed back once when the brief leaves the page short: the short fields, with lines now and target. */
+export const expandCorrective = (
+  fields: { field: string; lines: number; target: number }[],
+  empty: string[] = []
+) =>
+  `The brief leaves part of the page empty. These fields are short: ${fields
+    .map(
+      (f) => `${f.field} has ${f.lines} ${f.lines === 1 ? 'line' : 'lines'} (target ${f.target})`
+    )
+    .join(
+      '; '
+    )}.${empty.length ? ` These optional slots are empty: ${empty.join(', ')}.` : ''} Return the whole brief again with the short fields lengthened to their target, using a concrete detail from the supplied chunks, and fill the empty slots where the chunks support them. Use only the supplied chunks, never invent anything, keep every figure and every chunk id that still applies, and list the chunks of any new text.`
 
 /** Fed back when a page is over its slots: the fields are named with their lines and limits. */
 export const condenseCorrective = (
@@ -131,6 +179,7 @@ const PROBLEM_TEXT: Record<string, string> = {
   unsupported_number: 'has a figure its cited chunks do not contain',
   duplicate_step: 'repeats an earlier title',
   duplicate_capability: 'repeats an earlier title',
+  too_few_rows: 'has too few rows with content',
 }
 
 export const problemCorrective = (

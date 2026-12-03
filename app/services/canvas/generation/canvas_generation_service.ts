@@ -21,6 +21,7 @@ import AccessService, {
 import { PORTFOLIO_PIPELINE_VERSION } from '#services/canvas/portfolio/portfolio_pipeline'
 import { AI_DESIGN_PIPELINE_VERSION } from '#services/canvas/ai_design/ai_design_pipeline'
 import { AI_PAGE_ACTIONS } from '#services/canvas/generation/canvas_pipeline'
+import { olderLayout } from '#services/canvas/portfolio/portfolio_regenerate'
 import { Exception } from '@adonisjs/core/exceptions'
 import { canvasOptionsSchema, type CanvasOptions } from '../../../../shared/canvas/options.ts'
 
@@ -149,11 +150,10 @@ export default class CanvasGenerationService {
     const rows = await CanvasGenerationPage.query().where('runId', run.id).orderBy('pageIndex')
     if (!canvas || rows.length !== canvas.sheetCount)
       throw conflict('The pages were rearranged after they were generated. Generate them again.')
+    if (olderLayout(rows)) throw conflict('These pages use an older layout. Generate them again.')
     const row = rows.find((r) => r.pageIndex === index)
     if (!row) throw missingResource()
-    if (row.designId === 'entry' || rows.some((r) => r.designId === 'entry'))
-      throw conflict('These pages use an older layout. Generate them again.')
-    if (!['cover', 'brief', 'detail'].includes(row.designId))
+    if (!['cover', 'brief', 'entry'].includes(row.designId))
       throw conflict('The application writes this page; there is nothing to regenerate.')
     return { doc, run, canvas, rows, row }
   }

@@ -9,16 +9,26 @@ import {
   walkNodes,
 } from '../model.ts'
 import { citationNumbers } from './citations.ts'
-import { composeBrief } from './compose_brief.ts'
-import { composeDetail } from './compose_detail.ts'
-import type { BriefPage, CoverMeta, DetailPage, EntryPage } from './content.ts'
+import { composeBrief, type SheetContext } from './compose_brief.ts'
+import {
+  printedRows,
+  rowText,
+  type BriefPage,
+  type ContinuationPage,
+  type CoverMeta,
+  type EntryPage,
+  type EntryRow,
+} from './content.ts'
 import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
   COVER,
-  DETAIL,
-  DETAIL_LEAD_W,
-  DETAIL_TYPE,
+  APPENDIX as APPENDIX_HEAD,
+  APPENDIX_TYPE,
+  ENTRY,
+  HEADER,
+  figureCells,
+  rowLines,
   FOOTER,
   HAIRLINE,
   MARGIN,
@@ -27,7 +37,7 @@ import {
   SOURCES,
   TEMPLATE_ID,
   TEMPLATE_VERSION,
-  detailStyle,
+  appendixStyle,
   pt,
   style,
   TYPE,
@@ -37,7 +47,7 @@ import {
 
 /**
  * Lays the navy and gold portfolio out as canvas sheets: a cover, then for each entry its brief
- * page and 0 to 2 detail pages, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
+ * page and at most one continuation page, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
  * the canvas unit, with exact type metrics, so the editor and the export draw the design.
  * Deterministic and browser-safe: nothing here reads the clock, a font file or the network.
  */
@@ -58,6 +68,8 @@ export type PortfolioImage = { imageId: string; alt: string; generated?: boolean
 export type EntryInput = {
   page: EntryPage
   images?: PortfolioImage[]
+  /** Pictures for the continuation page when the pipeline picks them; by default the real ones after the brief's. */
+  continuationImages?: PortfolioImage[]
   /** Draws the design's sample thumbnails in the figure frame: for the template's own sample only. */
   sampleFigure?: boolean
 }
@@ -265,12 +277,22 @@ export const TYPE_LINE = {
 
 export function footer(
   b: SheetBuilder,
-  kind: 'entry' | 'sources' | 'brief' | 'detail',
+  kind: 'entry' | 'sources' | 'brief',
   title: string,
   page: number,
-  total: number
+  total: number,
+  color?: FrameStyle['color']
 ) {
-  b.text(`${kind}.doc_title`, MARGIN, FOOTER.y, 400, FOOTER.h, [paragraph(title)], style('footer'))
+  const tint: FrameStyle = color ? { color } : {}
+  b.text(
+    `${kind}.doc_title`,
+    MARGIN,
+    FOOTER.y,
+    400,
+    FOOTER.h,
+    [paragraph(title)],
+    style('footer', tint)
+  )
   b.text(
     `${kind}.page_counter`,
     MARGIN + CONTENT_W - 100,
@@ -278,7 +300,7 @@ export function footer(
     100,
     FOOTER.h,
     [paragraph(`${page} / ${total}`)],
-    style('footer', { align: 'right' })
+    style('footer', { align: 'right', ...tint })
   )
 }
 
@@ -290,7 +312,7 @@ export type Representatives = ReadonlyMap<string, string>
 
 /**
  * The chunk ids an entry cites, in order of first mention without repeats: brief results,
- * challenge, solution, steps and capabilities, then each detail page's table rows and cards.
+ * challenge, solution, steps and capabilities, then the continuation page's rows.
  */
 export function entryChunks(page: EntryPage): string[] {
   const out: string[] = []
@@ -298,7 +320,7 @@ export function entryChunks(page: EntryPage): string[] {
     for (const id of chunks) if (!out.includes(id)) out.push(id)
   }
   add(briefChunks(page))
-  for (const d of page.details) add(detailChunks(d))
+  if (page.continuation) add(continuationChunks(page.continuation))
   return out
 }
 
@@ -313,12 +335,9 @@ export function briefChunks(page: BriefPage): string[] {
   ])
 }
 
-/** The chunk ids a detail page cites, in order of first mention: table rows, then cards. */
-export function detailChunks(page: DetailPage): string[] {
-  return uniqueIds([
-    ...(page.table?.rows ?? []).flatMap((r) => r.chunks),
-    ...(page.cards ?? []).flatMap((c) => c.chunks),
-  ])
+/** The chunk ids a continuation page cites, in order of first mention: its rows. */
+export function continuationChunks(page: Pick<ContinuationPage, 'rows'>): string[] {
+  return uniqueIds(page.rows.flatMap((r) => r.chunks))
 }
 
 const uniqueIds = (ids: readonly string[]) => [...new Set(ids)]
@@ -470,14 +489,17 @@ export function sourcesGroups(
   }))
 }
 
-/** Geometry of the appendix: where rows may start and stop, and what a group's subheading takes. */
-/** Top of the appendix's lead, placed as the detail page places it: under the heading and gold rule. */
+/** Top of the appendix's lead, placed under the heading and gold rule. */
 const APPENDIX_LEAD_TOP =
-  DETAIL.heading.y + DETAIL_TYPE.heading.line + DETAIL.rule.gap + DETAIL.rule.h + DETAIL.lead.gap
+  APPENDIX_HEAD.heading.y +
+  APPENDIX_TYPE.heading.line +
+  APPENDIX_HEAD.rule.gap +
+  APPENDIX_HEAD.rule.h +
+  APPENDIX_HEAD.lead.gap
 
 export const APPENDIX = {
-  /** The lead is one line, then the detail page's block gap before the first group. */
-  top: APPENDIX_LEAD_TOP + DETAIL_TYPE.lead.line + DETAIL.blockGap,
+  /** The lead is one line, then a block gap before the first group. */
+  top: APPENDIX_LEAD_TOP + APPENDIX_TYPE.lead.line + APPENDIX_HEAD.blockGap,
   /** Last point a row may reach: clear of the footer. */
   bottom: FOOTER.y - 24,
   groupHead: 30,
@@ -525,18 +547,18 @@ export const appendixPageCount = (groups: readonly { refs: readonly unknown[] }[
 
 export const SOURCES_LEAD = 'Superscript numbers in the text refer to the documents below.'
 
-/** The appendix header, drawn with the detail page's geometry: badge "S", eyebrow, heading, gold rule, lead. */
+/** The appendix header, drawn with its own header geometry: badge "S", eyebrow, heading, gold rule, lead. */
 function appendixHeader(b: SheetBuilder, lead: string) {
-  const badge = DETAIL.badge
-  const eyebrowLine = DETAIL_TYPE.eyebrow.line
+  const badge = APPENDIX_HEAD.badge
+  const eyebrowLine = APPENDIX_TYPE.eyebrow.line
   b.text(
     'sources.section_number',
     MARGIN,
-    DETAIL.top,
+    APPENDIX_HEAD.top,
     badge.w,
     badge.h,
     [paragraph('S')],
-    detailStyle('badge', {
+    appendixStyle('badge', {
       fill: tone('navy'),
       radius: pt(badge.radius),
       align: 'center',
@@ -546,42 +568,42 @@ function appendixHeader(b: SheetBuilder, lead: string) {
   b.text(
     'sources.section_label',
     MARGIN + badge.w + badge.gap,
-    DETAIL.top + (badge.h - eyebrowLine) / 2,
+    APPENDIX_HEAD.top + (badge.h - eyebrowLine) / 2,
     CONTENT_W - badge.w - badge.gap,
     eyebrowLine,
     [paragraph('SOURCES')],
-    detailStyle('eyebrow')
+    appendixStyle('eyebrow')
   )
   b.text(
     'sources.title',
     MARGIN,
-    DETAIL.heading.y,
+    APPENDIX_HEAD.heading.y,
     CONTENT_W,
-    DETAIL_TYPE.heading.line,
+    APPENDIX_TYPE.heading.line,
     [paragraph('Sources and evidence')],
-    detailStyle('heading')
+    appendixStyle('heading')
   )
   b.rect(
     'sources-rule',
     MARGIN,
-    DETAIL.heading.y + DETAIL_TYPE.heading.line + DETAIL.rule.gap,
-    DETAIL.rule.w,
-    DETAIL.rule.h,
+    APPENDIX_HEAD.heading.y + APPENDIX_TYPE.heading.line + APPENDIX_HEAD.rule.gap,
+    APPENDIX_HEAD.rule.w,
+    APPENDIX_HEAD.rule.h,
     { fill: tone('gold') }
   )
   b.text(
     'sources.intro',
     MARGIN,
     APPENDIX_LEAD_TOP,
-    DETAIL_LEAD_W,
-    DETAIL_TYPE.lead.line,
+    APPENDIX_HEAD.lead.w,
+    APPENDIX_TYPE.lead.line,
     [paragraph(lead)],
-    detailStyle('lead')
+    appendixStyle('lead')
   )
 }
 
 /**
- * The sources appendix: one or more sheets with the detail page's header (badge "S", eyebrow
+ * The sources appendix: one or more sheets with its own header (badge "S", eyebrow
  * "SOURCES"), a subheading per entry and a row per document. Sheet `n` is `s${firstSheet + n}`.
  */
 export function composeSourcesAppendix(
@@ -662,22 +684,178 @@ export function composeSourcesAppendix(
   })
 }
 
+// --------------------------------------------------------------- continuation
+
+/** Every text of the continuation page is black; only the pill number on the navy fill is white. */
+const BLACK = tone('black')
+const blackText = (role: TypeRole, extra: FrameStyle = {}) =>
+  style(role, { color: BLACK, ...extra })
+
+/** The citation nodes of a row: one per source document, in order of first mention. */
+function rowCitations(
+  row: EntryRow,
+  sources: ReadonlyMap<string, SourceInfo>,
+  reps: Representatives
+) {
+  const docs: string[] = []
+  for (const id of row.chunks) {
+    const info = sources.get(id)
+    if (info && !docs.includes(info.fileName)) docs.push(info.fileName)
+  }
+  return docs.flatMap((doc) => (reps.has(doc) ? [cite(reps.get(doc)!)] : []))
+}
+
+/** The continuation page's header: pill with the entry number, section label, title, gold rule, intro. */
+function header(
+  b: SheetBuilder,
+  kind: 'entry',
+  number: string,
+  label: string,
+  title: string,
+  intro: string
+) {
+  const slot = (name: string) => `${kind}.${name}`
+  b.text(
+    slot('section_number'),
+    MARGIN,
+    HEADER.tag.y,
+    HEADER.tag.w,
+    HEADER.tag.h,
+    [paragraph(number)],
+    {
+      ...style('tagNumber'),
+      fill: tone('navy'),
+      radius: pt(HEADER.tag.radius),
+      align: 'center',
+      valign: 'middle',
+    }
+  )
+  const labelX = MARGIN + HEADER.tag.w + HEADER.tag.gap
+  b.text(
+    slot('section_label'),
+    labelX,
+    HEADER.label.y,
+    250,
+    TYPE_LINE.metaLabel,
+    [paragraph(label)],
+    blackText('tagLabel')
+  )
+  b.text(
+    slot('title'),
+    MARGIN,
+    HEADER.title.y,
+    HEADER.title.w,
+    HEADER.title.h,
+    [paragraph(title)],
+    blackText('heading')
+  )
+  b.rect('rule', MARGIN, HEADER.rule.y, HEADER.rule.w, HEADER.rule.h, { fill: tone('gold') })
+  b.text(
+    slot('intro'),
+    MARGIN,
+    HEADER.intro.y,
+    HEADER.intro.w,
+    linesHeight('intro', HEADER.intro.lines),
+    [paragraph(intro)],
+    blackText('intro')
+  )
+}
+
+/**
+ * The continuation page of an entry (design `entry`, the classic row layout of the pre-brief
+ * portfolio): header, a figure frame with one to four real pictures (the wide layout when there
+ * are none), labelled rows with hairlines and citations, the footer. All text is black.
+ */
+export function composeContinuation(
+  page: ContinuationPage,
+  ctx: SheetContext & { images?: PortfolioImage[]; sampleFigure?: boolean }
+): Sheet {
+  const b = new SheetBuilder(ctx.sheetId)
+  const images = (ctx.images ?? []).slice(0, 4)
+  header(b, 'entry', two(ctx.index), page.category, page.title, page.intro)
+  const wide = images.length === 0 && !ctx.sampleFigure
+  if (!wide) {
+    const f = ENTRY.figure
+    b.rect('figure', f.x, f.y, f.w, f.h, {
+      fill: 'white',
+      radius: pt(f.radius),
+      border: { width: pt(f.hairline), color: COLORS.line, style: 'solid' },
+    })
+    if (ctx.sampleFigure) b.art('thumbnails', 'thumbnails', box(f.x, f.y, f.w, f.h))
+    else
+      figureCells(images.length).forEach((cell, i) =>
+        b.image(`figure-${i + 1}`, f.x + cell.x, f.y + cell.y, cell.w, cell.h, images[i])
+      )
+  }
+  const x = wide ? MARGIN : ENTRY.rowsX
+  const w = wide ? CONTENT_W : ENTRY.rowsW
+  // Rows with nothing to say are dropped, and the rest are laid out from the top again.
+  const rows = printedRows(page.rows).slice(0, ENTRY.maxRows)
+  const budgets = rowLines(rows.length)
+  // Each row takes the lines its text needs at this width (at most its budget); the room left
+  // above ENTRY.bottom is shared out, so the rows reach the foot of the page.
+  const lines = rows.map((row, i) =>
+    Math.min(
+      budgets[i],
+      Math.max(1, lineCount(rowText(row) + '00'.repeat(new Set(row.chunks).size), w, 'rowBody'))
+    )
+  )
+  const base = lines.map((n) => Math.round((26.4 + 13.2 * n) * 4) / 4)
+  const slack = ENTRY.bottom - ENTRY.bodyTop - base.reduce((sum, h) => sum + h, 0)
+  const extra = slack > 0 ? Math.min(ENTRY.rowSpreadMax, slack / rows.length) : 0
+  let top = ENTRY.bodyTop
+  rows.forEach((row, i) => {
+    const slot = `entry.rows.${i + 1}`
+    const labelY = top + ENTRY.rowPad
+    const bodyY = labelY + styleLine('rowLabel')
+    b.text(
+      `${slot}.label`,
+      x,
+      labelY,
+      w,
+      styleLine('rowLabel'),
+      [paragraph(row.label)],
+      blackText('rowLabel')
+    )
+    b.text(
+      `${slot}.body`,
+      x,
+      bodyY,
+      w,
+      linesHeight('rowBody', lines[i]),
+      [
+        paragraph(
+          row.constraint ? textNode(row.constraint, true) : false,
+          row.body && (row.constraint ? ` ${row.body}` : row.body),
+          ...rowCitations(row, ctx.sources, ctx.reps)
+        ),
+      ],
+      blackText('rowBody', { weight: 400, strongColor: BLACK, citeColor: BLACK, citeSize: 7 })
+    )
+    const height = base[i] + extra
+    b.hairline(`sep-${i + 1}`, x, top + height - HAIRLINE, w)
+    top += height
+  })
+  footer(b, 'entry', ctx.footer, ctx.page, ctx.total, BLACK)
+  return { id: ctx.sheetId, background: 'white', frames: b.frames }
+}
+
 // ------------------------------------------------------------------- document
 
-/** Sheets of the document: the brief and detail pages of each entry, then the appendix. */
+/** Sheets of the document: the brief and continuation page of each entry, then the appendix. */
 export type PagePlan = {
-  entries: { brief: 1; details: number }[]
+  entries: { brief: 1; continuation: number }[]
   /** Sheets of the sources appendix at the end. */
   appendix: number
 }
 
 /** Sheets in the whole document, cover included. */
 export const pageTotal = (plan: PagePlan) =>
-  1 + plan.entries.reduce((n, e) => n + e.brief + e.details, 0) + plan.appendix
+  1 + plan.entries.reduce((n, e) => n + e.brief + e.continuation, 0) + plan.appendix
 
 /**
- * The pages of the document, from the content alone: per entry one brief and its detail pages
- * (at most two), plus the appendix, whose length follows from how many documents each entry
+ * The pages of the document, from the content alone: per entry one brief and its continuation page
+ * (at most one), plus the appendix, whose length follows from how many documents each entry
  * is first to cite.
  */
 export function pagePlan(
@@ -686,11 +864,20 @@ export function pagePlan(
 ): PagePlan {
   const docs = documentsByEntry(entries, sources)
   return {
-    entries: entries.map((e) => ({ brief: 1, details: Math.min(e.page.details.length, 2) })),
+    entries: entries.map((e) => ({ brief: 1, continuation: e.page.continuation ? 1 : 0 })),
     appendix: appendixPageCount(
       docs.map((files, k) => ({ index: k + 1, title: entries[k].page.title, refs: files }))
     ),
   }
+}
+
+/**
+ * The pictures of an entry's continuation page: real source or uploaded pictures only, and never
+ * the one the brief already shows (the first of `images`). `continuationImages` wins when set.
+ */
+export function continuationImages(entry: Pick<EntryInput, 'images' | 'continuationImages'>) {
+  if (entry.continuationImages) return entry.continuationImages.filter((i) => !i.generated)
+  return (entry.images ?? []).slice(1).filter((i) => !i.generated)
 }
 
 export function composePortfolio(input: PortfolioInput): CanvasDocument {
@@ -709,9 +896,14 @@ export function composePortfolio(input: PortfolioInput): CanvasDocument {
         total,
       })
       sheets.push(composeBrief(entry, ctx()))
-      entry.page.details.slice(0, 2).forEach((detail) => {
-        sheets.push(composeDetail(detail, { ...ctx(), entryIndex: k + 1 }))
-      })
+      if (entry.page.continuation)
+        sheets.push(
+          composeContinuation(entry.page.continuation, {
+            ...ctx(),
+            images: continuationImages(entry),
+            sampleFigure: entry.sampleFigure,
+          })
+        )
     })
     const groups = sourcesGroups(input.entries, sheets, input.sources, reps)
     const appendix = composeSourcesAppendix(groups, {

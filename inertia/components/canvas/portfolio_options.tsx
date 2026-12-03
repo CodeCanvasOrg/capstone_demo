@@ -18,8 +18,8 @@ const radio =
 /** What the choices add up to: a cover, one brief per entry, then the sources appendix. */
 export function pageSummary(entries: GenerationOptions['entries']) {
   if (entries === 'auto')
-    return 'A cover, a one-page brief per entry (with up to two detail pages where the sources allow), then the sources: 2 to 4 entries for most sources.'
-  return `A cover, ${entries} ${entries === 1 ? 'brief' : 'briefs'} (up to two detail pages each where the sources allow) and the sources: ${entries + 2} to ${3 * entries + 2} pages.`
+    return 'A cover, a one-page brief per entry (with an optional second page where the sources allow), then the sources: 2 to 4 entries for most sources.'
+  return `A cover, ${entries} ${entries === 1 ? 'brief' : 'briefs'} (up to one extra page each where the sources allow) and the sources: ${entries + 2} to ${2 * entries + 2} pages.`
 }
 
 /**

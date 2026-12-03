@@ -212,11 +212,13 @@ test.group('Portfolio generation: HTTP', (group) => {
     // The cover and the second entry's brief are the author's sheets and stay as they were.
     assert.equal(hashOf(after.project.sheets[0]), hashOf(before.sheets[0]))
     assert.equal(hashOf(after.project.sheets[2]), hashOf(before.sheets[2]))
-    // One writer call for the entry, with its own evidence; nothing else was asked again.
-    assert.deepEqual(
-      model.calls.map((c) => c.kind),
-      ['entry']
-    )
+    // The entry is written once, or twice when its brief is short of the page: every call is the
+    // entry writer, and the second one (the expand call) names the short part of the page.
+    const kinds = model.calls.map((c) => c.kind)
+    assert.isTrue(kinds.every((kind) => kind === 'entry'))
+    assert.isAtMost(kinds.length, 2)
+    if (kinds.length === 2)
+      assert.match(model.calls[1].corrections.join(' '), /leaves part of the page empty/)
     const run = await CanvasGenerationRun.findOrFail(res.body().data.runId)
     assert.equal(run.status, 'ready')
   })

@@ -67,7 +67,8 @@ export default class EvalCanvas extends BaseCommand {
       await import('#services/canvas/generation/canvas_generation_service')
     const { portfolioProblems, portfolioReport } =
       await import('../shared/canvas/portfolio/quality.ts')
-    const { validateBrief, validateDetail } = await import('../shared/canvas/portfolio/quality.ts')
+    const { validateBrief } = await import('../shared/canvas/portfolio/quality.ts')
+    const { validateEntry } = await import('../shared/canvas/portfolio/content.ts')
     const { randomUUID } = await import('node:crypto')
 
     const corpus = JSON.parse(await readFile(app.makePath(this.corpus), 'utf8')) as Corpus
@@ -143,11 +144,11 @@ export default class EvalCanvas extends BaseCommand {
         const report = portfolioReport(generated.canvas)
         const entries = report.pages.filter((p) => p.portfolio === 'brief')
         const evidence = new Map(Object.entries(generated.evidence))
-        const problems = generated.pages.flatMap((row) =>
+        const problems = generated.pages.flatMap((row): { code: string }[] =>
           row.design === 'brief'
             ? validateBrief(row.content as never, evidence)
-            : row.design === 'detail'
-              ? validateDetail(row.content as never, evidence)
+            : row.design === 'entry'
+              ? validateEntry(row.content as never, evidence)
               : []
         )
         // A figure that the chunks it cites do not contain is an invented figure.

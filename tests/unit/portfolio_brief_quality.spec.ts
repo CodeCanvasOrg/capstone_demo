@@ -2,6 +2,7 @@ import { test } from '@japa/runner'
 import {
   briefPageSchema,
   planEntrySchema,
+  type ContinuationPage,
   type PlanEntry,
 } from '../../shared/canvas/portfolio/content.ts'
 import {
@@ -9,13 +10,22 @@ import {
   briefCitedChunks,
   sanitizeBrief,
   validateBrief,
-  validateDetail,
 } from '../../shared/canvas/portfolio/quality.ts'
-import { SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
-import { boundDetailPages } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
 import {
-  DETAIL_PAGE_MIN_WORDS,
-  detailPageLimit,
+  BRIEF_FILL_TARGET,
+  CONTINUATION_MIN_FILL,
+  CONTINUATION_MIN_ROWS,
+  decideContinuation,
+  emptySlots,
+  hasMoreMaterial,
+  keepContinuation,
+  needsExpand,
+} from '../../app/services/canvas/portfolio/portfolio_writer.ts'
+import type { SourceChunk } from '../../app/services/documents/chunk_metadata_service.ts'
+import { boundContinuation } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
+import {
+  CONTINUATION_MIN_WORDS,
+  continuationAllowed,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
 
 const evidence = new Map([
@@ -125,83 +135,133 @@ test.group('brief copy quality', () => {
     assert.deepEqual(briefCitedChunks(page), ['a'])
   })
 
-  test('a detail page is checked for source talk and uncited rows', ({ assert }) => {
-    const detail = structuredClone(SAMPLE_DETAIL)
-    detail.lead = 'The source describes three stages.'
-    assert.include(
-      validateDetail(detail, evidence).map((p) => p.code),
-      'source_talk'
-    )
-  })
-
-  test('a figure in brief prose or a detail row must appear in its cited chunks', ({ assert }) => {
+  test('a figure in brief prose must appear in its cited chunks', ({ assert }) => {
     const page = brief()
     page.challenge.text = 'Officers retyped 3,000 invoices by hand.'
     assert.deepEqual(
       validateBrief(page, evidence).map((p) => `${p.code}:${p.field}:${p.detail}`),
       ['unsupported_number:challenge:3000']
     )
-    const detail = structuredClone(SAMPLE_DETAIL)
-    detail.table!.rows[0] = { cells: ['Stage', 'Took 7 days'], chunks: ['a'] }
-    assert.deepEqual(
-      validateDetail(detail, evidence)
-        .filter((p) => p.code === 'unsupported_number')
-        .map((p) => `${p.code}:${p.field}:${p.detail}`),
-      ['unsupported_number:table.rows[0]:7']
-    )
   })
 })
 
-test.group('detail page bound', () => {
-  test('detail pages are limited by source words', ({ assert }) => {
-    const [one, two] = DETAIL_PAGE_MIN_WORDS
-    assert.equal(detailPageLimit(one - 1), 0)
-    assert.equal(detailPageLimit(one), 1)
-    assert.equal(detailPageLimit(two - 1), 1)
-    assert.equal(detailPageLimit(two), 2)
-    assert.equal(detailPageLimit(10_000), 2)
+test.group('continuation bound', () => {
+  test('a continuation page needs enough source words', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_WORDS, 900)
+    assert.isFalse(continuationAllowed(CONTINUATION_MIN_WORDS - 1))
+    assert.isTrue(continuationAllowed(CONTINUATION_MIN_WORDS))
+    assert.isTrue(continuationAllowed(10_000))
   })
 
-  test('a plan entry without detailPages means none, and more than two is refused', ({
-    assert,
-  }) => {
+  test('a plan entry without a continuation flag means none', ({ assert }) => {
     const entry = {
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
     }
-    assert.equal(planEntrySchema.parse(entry).detailPages, 0)
-    assert.isFalse(planEntrySchema.safeParse({ ...entry, detailPages: 3 }).success)
+    assert.isFalse(planEntrySchema.parse(entry).continuation)
   })
 
-  test("the plan is clamped to what an entry's share of the sources supports", ({ assert }) => {
-    const entry = (detailPages?: number): PlanEntry => ({
+  test("the flag is cleared when an entry's share of the sources is thin", ({ assert }) => {
+    const entry = (continuation?: boolean): PlanEntry => ({
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
       keyTerms: [],
       wantsImages: false,
-      detailPages,
+      continuation,
     })
-    const [one, two] = DETAIL_PAGE_MIN_WORDS
-    // Two entries share the words: each gets half.
+    const min = CONTINUATION_MIN_WORDS
+    // The words are shared between the entries: each gets its share.
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(1), entry()], 3 * one - 1).map((e) => e.detailPages),
-      [0, 0, 0]
+      boundContinuation([entry(true), entry(true), entry()], 3 * min - 1).map(
+        (e) => e.continuation
+      ),
+      [false, false, false]
     )
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(1), entry()], 3 * one).map((e) => e.detailPages),
-      [1, 1, 0]
+      boundContinuation([entry(true), entry(false), entry()], 3 * min).map((e) => e.continuation),
+      [true, false, false]
     )
     assert.deepEqual(
-      boundDetailPages([entry(2), entry(2)], 2 * two).map((e) => e.detailPages),
-      [2, 2]
+      boundContinuation([entry(true)], 0).map((e) => e.continuation),
+      [false]
     )
-    assert.deepEqual(
-      boundDetailPages([entry(2)], 0).map((e) => e.detailPages),
-      [0]
+  })
+})
+
+test.group('expand trigger and continuation keep rule', () => {
+  const rowsOf = (count: number, body: string): ContinuationPage =>
+    ({
+      title: 'T',
+      category: 'C',
+      intro: 'I',
+      rows: Array.from({ length: count }, (_, i) => ({ label: `Row ${i}`, body, chunks: ['a'] })),
+      claims: [],
+      summary: 'S',
+      reviewer_notes: ['Row 2 is thin.'],
+    }) as ContinuationPage
+  const long =
+    'Planners compared twelve districts against the baseline each summer, using the same sensors in every district through the whole pilot and recording the readings at noon and at night.'
+
+  test('a brief under 90% of the page is expanded once', ({ assert }) => {
+    assert.equal(BRIEF_FILL_TARGET, 0.9)
+    assert.isTrue(needsExpand(0.89))
+    assert.isFalse(needsExpand(0.9))
+    assert.isFalse(needsExpand(1))
+  })
+
+  test('an expand call needs extra material or sources holding twice the brief words', ({
+    assert,
+  }) => {
+    const chunk = (id: string, words: number) =>
+      ({ id, content: Array.from({ length: words }, () => 'word').join(' ') }) as SourceChunk
+    const page = brief()
+    assert.isFalse(hasMoreMaterial(page, [chunk('a', 3)], []))
+    assert.isTrue(hasMoreMaterial(page, [chunk('a', 3)], [chunk('c', 3)]))
+    assert.isTrue(hasMoreMaterial(page, [chunk('a', 1000)], []))
+  })
+
+  test('a continuation page needs 6 printed rows filling 75% of their lines', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_ROWS, 6)
+    assert.equal(CONTINUATION_MIN_FILL, 0.75)
+    assert.isTrue(keepContinuation(rowsOf(6, long)))
+    // Too few rows, however long: five rows cannot fill the page.
+    assert.isFalse(keepContinuation(rowsOf(5, long)))
+    assert.isFalse(keepContinuation(rowsOf(3, long)))
+    // Enough rows, but short ones leave the page sparse.
+    assert.isFalse(keepContinuation(rowsOf(6, 'Short.')))
+    assert.isFalse(keepContinuation(undefined))
+  })
+
+  test('rows with an empty body do not count as printed', ({ assert }) => {
+    const page = rowsOf(6, long)
+    page.rows[0].body = ''
+    page.rows[1].body = ''
+    page.rows[2].body = ''
+    assert.isFalse(keepContinuation(page))
+  })
+
+  test('a dropped continuation page moves its notes to the brief with a note', ({ assert }) => {
+    const sparse = rowsOf(2, 'Short.')
+    const { page } = decideContinuation(brief(), sparse)
+    assert.isUndefined(page.continuation)
+    assert.include(page.reviewer_notes, 'Row 2 is thin.')
+    assert.include(
+      page.reviewer_notes,
+      'Continuation page dropped: not enough material to fill it.'
     )
+    const kept = decideContinuation(brief(), rowsOf(6, long)).page
+    assert.isDefined(kept.continuation)
+    assert.notInclude(
+      kept.reviewer_notes,
+      'Continuation page dropped: not enough material to fill it.'
+    )
+  })
+
+  test('empty optional slots are named for the expand call', ({ assert }) => {
+    assert.deepEqual(emptySlots(brief()), ['results', 'steps', 'capabilities', 'roadmap', 'cta'])
   })
 })

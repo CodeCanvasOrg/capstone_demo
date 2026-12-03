@@ -31,9 +31,11 @@ import {
   type EntryInput,
   type SourceInfo,
 } from '../../shared/canvas/portfolio/compose.ts'
-import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
+import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRY,
+  FOOTER,
+  PAGE,
   PT,
   ROW_HEIGHTS_8,
   ROW_LINES_8,
@@ -67,13 +69,13 @@ const frame = (canvas: CanvasDocument, sheet: number, slot: string) =>
 const sample = () => composePortfolio(SAMPLE)
 /** What a sheet is, from the slot names its frame ids carry (every design has a footer or a title). */
 const kindOf = (sheet: Sheet) =>
-  (['cover', 'brief', 'detail', 'sources'] as const).find((k) =>
+  (['cover', 'brief', 'entry', 'sources'] as const).find((k) =>
     sheet.frames.some((f) => f.id.includes(`-${k}-`))
   )
 const kinds = (canvas: CanvasDocument) => canvas.sheets.map(kindOf)
 const shell = (sheets: Sheet[]): CanvasDocument => ({ ...sample(), sheets })
 
-/** A sheet whose text cites `chunkIds`, one superscript each: stands in for a brief or detail page. */
+/** A sheet whose text cites `chunkIds`, one superscript each: stands in for a brief or continuation page. */
 const citing = (id: string, chunkIds: string[]): Sheet => {
   const b = new SheetBuilder(id)
   b.text('body', 56, 100, 400, 14, [paragraph('Text', ...chunkIds.map(cite))], style('intro'))
@@ -87,7 +89,6 @@ const pageCiting = (chunks: string[], title = 'Entry') => ({
   solution: { text: 'Solution.', chunks: [] },
   steps: [],
   capabilities: [],
-  details: [],
 })
 
 /** Cover, two entries' briefs that cite documents, and the appendix built from them. */
@@ -188,7 +189,7 @@ test.group('portfolio template: tokens', () => {
 })
 
 test.group('portfolio template: composer', () => {
-  test('the sample is a valid canvas: cover, brief, detail, sources, with the template marker', ({
+  test('the sample is a valid canvas: cover, brief, continuation, sources, with the template marker', ({
     assert,
   }) => {
     const canvas = sample()
@@ -200,7 +201,7 @@ test.group('portfolio template: composer', () => {
       canvas.sheets.map((s) => s.background),
       ['surface', 'white', 'white', 'white']
     )
-    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'detail', 'sources'])
+    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'entry', 'sources'])
     // Frame ids are slot names: a frame can be traced to the design.
     assert.exists(frame(canvas, 3, 'sources.title'))
     assert.match(frame(canvas, 3, 'sources.title')!.id, /^s3-sources-title$/)
@@ -238,25 +239,24 @@ test.group('portfolio template: composer', () => {
     assert.approximately((two.geo.y - one.geo.y) / PT, 13.5, 0.3)
   })
 
-  test('a document is cover, then each entry’s brief and details, then one sources appendix', ({
+  test('a document is cover, then each entry’s brief and optional continuation page, then one sources appendix', ({
     assert,
   }) => {
-    const two = (details: number): EntryInput => ({
+    const two = (continuation: boolean): EntryInput => ({
       ...SAMPLE.entries[0],
       page: {
         ...SAMPLE.entries[0].page,
-        details: Array.from({ length: details }, () => SAMPLE_DETAIL),
+        continuation: continuation ? SAMPLE_CONTINUATION : undefined,
       },
     })
-    const canvas = composePortfolio({ ...SAMPLE, entries: [two(2), two(0), two(1)] })
+    const canvas = composePortfolio({ ...SAMPLE, entries: [two(true), two(false), two(true)] })
     assert.deepEqual(kinds(canvas), [
       'cover',
       'brief',
-      'detail',
-      'detail',
+      'entry',
       'brief',
       'brief',
-      'detail',
+      'entry',
       'sources',
     ])
     // Sources are only ever at the end, and sheet ids are unique and in order.
@@ -271,30 +271,21 @@ test.group('portfolio template: composer', () => {
     assert.isTrue(parseCanvas(canvas).ok)
   })
 
-  test('a third detail page of an entry is not composed', ({ assert }) => {
-    const entry: EntryInput = {
-      ...SAMPLE.entries[0],
-      page: { ...SAMPLE.entries[0].page, details: [SAMPLE_DETAIL, SAMPLE_DETAIL, SAMPLE_DETAIL] },
-    }
-    assert.deepEqual(kinds(composePortfolio({ ...SAMPLE, entries: [entry] })), [
-      'cover',
-      'brief',
-      'detail',
-      'detail',
-      'sources',
-    ])
-  })
-
-  test('the page plan counts a brief and its details per entry, and the appendix', ({ assert }) => {
+  test('the page plan counts a brief and its continuation page per entry, and the appendix', ({
+    assert,
+  }) => {
     assert.deepEqual(pagePlan(SAMPLE.entries, SAMPLE.sources), {
-      entries: [{ brief: 1, details: 1 }],
+      entries: [{ brief: 1, continuation: 1 }],
       appendix: 1,
     })
     assert.equal(pageTotal(pagePlan(SAMPLE.entries, SAMPLE.sources)), 4)
-    const none = { ...SAMPLE.entries[0], page: { ...SAMPLE.entries[0].page, details: [] } }
+    const none = {
+      ...SAMPLE.entries[0],
+      page: { ...SAMPLE.entries[0].page, continuation: undefined },
+    }
     assert.deepEqual(pagePlan([none, none], SAMPLE.sources).entries, [
-      { brief: 1, details: 0 },
-      { brief: 1, details: 0 },
+      { brief: 1, continuation: 0 },
+      { brief: 1, continuation: 0 },
     ])
     assert.equal(pageTotal(pagePlan([none, none], SAMPLE.sources)), 4)
     // The plan agrees with the document.
@@ -317,7 +308,7 @@ test.group('portfolio template: composer', () => {
   }) => {
     const canvas = sample()
     assert.equal(textOf(frame(canvas, 1, 'brief.page_counter')!), '2 / 4')
-    assert.equal(textOf(frame(canvas, 2, 'detail.page_counter')!), '3 / 4')
+    assert.equal(textOf(frame(canvas, 2, 'entry.page_counter')!), '3 / 4')
     assert.equal(textOf(frame(canvas, 3, 'sources.page_counter')!), '4 / 4')
   })
 
@@ -388,7 +379,7 @@ test.group('portfolio template: composer', () => {
       ).length,
       4
     )
-    // The header is the detail page's: badge, caps eyebrow, heading, lead.
+    // The header: badge, caps eyebrow, heading, lead.
     assert.equal(at('sources.section_number'), 'S')
     assert.equal(at('sources.section_label'), 'SOURCES')
     assert.equal(at('sources.title'), 'Sources and evidence')
@@ -461,5 +452,186 @@ test.group('portfolio template: composer', () => {
     })
     assert.equal(locatorOf([infos[0]]).locator, 'Page 4 · chunks 4')
     assert.equal(locatorOf([{ fileName: 'b.txt', chunkIndex: 0 }]).locator, 'Chunks 1')
+  })
+})
+
+test.group('portfolio template: continuation page', () => {
+  const continuation = () => sample().sheets[2]
+  const imagesOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ imageId: `img-${i + 1}`, alt: `Picture ${i + 1}` }))
+  /** The sample entry with a continuation page and these pictures (the first is the brief's). */
+  const withImages = (n: number): EntryInput => ({
+    ...SAMPLE.entries[0],
+    sampleFigure: false,
+    images: imagesOf(n),
+  })
+
+  test('every text frame is black; only the number on the navy pill is white', ({ assert }) => {
+    for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(3)] })]) {
+      const sheet = canvas.sheets[2]
+      const texts = sheet.frames.filter((f) => f.kind === 'text')
+      assert.isAbove(texts.length, 10)
+      for (const f of texts) {
+        const st = f.style as { color?: string; strongColor?: string; citeColor?: string }
+        if (f.id.endsWith('-entry-sectionnumber')) {
+          assert.equal(st.color, 'white')
+          assert.equal((f.style as { fill?: string }).fill, 'primary')
+        } else {
+          assert.equal(st.color, '#000000', f.id)
+          if (st.strongColor) assert.equal(st.strongColor, '#000000', f.id)
+          if (st.citeColor) assert.equal(st.citeColor, '#000000', f.id)
+        }
+      }
+    }
+  })
+
+  test('the constraint is bold and the rows keep their old slot ids', ({ assert }) => {
+    const canvas = sample()
+    const body = frame(canvas, 2, 'entry.rows.3.body')!
+    assert.equal(body.kind, 'text')
+    const doc = (body as unknown as { doc: { content: { text?: string; marks?: unknown }[] }[] })
+      .doc
+    const first = doc[0].content[0]
+    assert.deepEqual(first.marks, [{ type: 'bold' }])
+    assert.equal(first.text, SAMPLE_CONTINUATION.rows[2].constraint)
+    for (const slot of ['entry.title', 'entry.section_label', 'entry.intro', 'entry.rows.1.label'])
+      assert.exists(frame(canvas, 2, slot), slot)
+    assert.equal(textOf(frame(canvas, 2, 'entry.section_number')!), '01')
+    assert.equal(textOf(frame(canvas, 2, 'entry.section_label')!), SAMPLE_CONTINUATION.category)
+  })
+
+  test('row bodies are regular weight; the constraint stands out by its bold mark', ({
+    assert,
+  }) => {
+    const body = frame(sample(), 2, 'entry.rows.1.body')!
+    assert.equal((body.style as { weight?: number }).weight, 400)
+  })
+
+  /** The hairlines under the rows, top to bottom. */
+  const seps = (canvas: CanvasDocument) =>
+    canvas.sheets[2].frames.filter((f) => /sep-\d+$/.test(f.id)).sort((a, b) => a.geo.y - b.geo.y)
+
+  test('the rows of the sample reach the bottom of the page, within a point', ({ assert }) => {
+    const last = seps(sample()).at(-1)!
+    assert.approximately((last.geo.y + last.geo.h) / PT, ENTRY.bottom, 1)
+  })
+
+  test('a page of eight rows never runs past ENTRY.bottom', ({ assert }) => {
+    const eight = Array.from({ length: 8 }, (_, i) => ({
+      ...SAMPLE_CONTINUATION.rows[i % SAMPLE_CONTINUATION.rows.length],
+      label: `Row ${i + 1}`,
+    }))
+    const canvas = composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...SAMPLE.entries[0],
+          page: {
+            ...SAMPLE.entries[0].page,
+            continuation: { ...SAMPLE_CONTINUATION, rows: eight },
+          },
+        },
+      ],
+    })
+    const rows = seps(canvas)
+    assert.lengthOf(rows, 8)
+    for (const sep of rows) assert.isAtMost((sep.geo.y + sep.geo.h) / PT, ENTRY.bottom + 1, sep.id)
+  })
+
+  test('no continuation frame is a figure label', ({ assert }) => {
+    const canvas = composePortfolio({ ...SAMPLE, entries: [withImages(2)] })
+    for (const f of canvas.sheets[2].frames) assert.isFalse(f.id.endsWith('figure-label'), f.id)
+  })
+
+  test('frames sit inside the page and nothing but the footer is over the footer', ({ assert }) => {
+    for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(4)] })]) {
+      for (const f of canvas.sheets[2].frames) {
+        if (f.kind === 'art') continue
+        assert.isAtLeast(f.geo.x, 0, f.id)
+        assert.isAtLeast(f.geo.y, 0, f.id)
+        assert.isAtMost(f.geo.x + f.geo.w, pt(PAGE.w) + 1, f.id)
+        assert.isAtMost(f.geo.y + f.geo.h, pt(PAGE.h) + 1, f.id)
+        if (!/-entry-(doctitle|pagecounter)$/.test(f.id))
+          assert.isAtMost(f.geo.y + f.geo.h, pt(FOOTER.y) + 1, `${f.id} reaches the footer`)
+      }
+    }
+  })
+
+  test('without pictures the rows use the whole width; with pictures a figure frame and cells', ({
+    assert,
+  }) => {
+    const wide = composePortfolio({ ...SAMPLE, entries: [withImages(0)] })
+    const rowW = (c: CanvasDocument) => frame(c, 2, 'entry.rows.1.body')!.geo.w
+    assert.notExists(frame(wide, 2, 'figure'))
+    assert.approximately(rowW(wide) / PT, 493.5, 0.6)
+    // One picture is the brief's own: the continuation has none left, so it is wide too.
+    assert.notExists(frame(composePortfolio({ ...SAMPLE, entries: [withImages(1)] }), 2, 'figure'))
+    for (const n of [1, 2, 3, 4]) {
+      const canvas = composePortfolio({ ...SAMPLE, entries: [withImages(n + 1)] })
+      assert.exists(frame(canvas, 2, 'figure'))
+      assert.lengthOf(
+        canvas.sheets[2].frames.filter((f) => f.kind === 'image'),
+        n
+      )
+      assert.approximately(rowW(canvas) / PT, ENTRY.rowsW, 0.6)
+    }
+  })
+
+  test('the continuation figure takes real pictures only, never the brief’s and never an illustration', ({
+    assert,
+  }) => {
+    const entry: EntryInput = {
+      ...SAMPLE.entries[0],
+      sampleFigure: false,
+      images: [
+        { imageId: 'brief-pic', alt: 'On the brief' },
+        { imageId: 'ai', alt: 'Generated', generated: true },
+        { imageId: 'real', alt: 'Real' },
+      ],
+    }
+    const canvas = composePortfolio({ ...SAMPLE, entries: [entry] })
+    const ids = canvas.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : []))
+    assert.deepEqual(ids, ['real'])
+    const explicit = composePortfolio({
+      ...SAMPLE,
+      entries: [{ ...entry, continuationImages: [{ imageId: 'x', alt: 'X' }] }],
+    })
+    assert.deepEqual(
+      explicit.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : [])),
+      ['x']
+    )
+  })
+
+  test('a document with continuations goes cover, brief, continuation, sources and parses', ({
+    assert,
+  }) => {
+    const canvas = composePortfolio({ ...SAMPLE, entries: [SAMPLE.entries[0], SAMPLE.entries[0]] })
+    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'entry', 'brief', 'entry', 'sources'])
+    assert.isTrue(parseCanvas(canvas).ok)
+    assert.equal(textOf(frame(canvas, 4, 'entry.section_number')!), '02')
+  })
+
+  test('appendix numbers equal the superscripts across brief and continuation', ({ assert }) => {
+    const canvas = sample()
+    const body = canvas.sheets.slice(0, -1)
+    const numbers = citationNumbers(body)
+    const onContinuation = citationNumbers([continuation()])
+    assert.isAbove(onContinuation.size, 0)
+    // A document cited only on the continuation page is still numbered and listed.
+    const printed = canvas.sheets
+      .at(-1)!
+      .frames.filter((f) => f.id.endsWith('-number'))
+      .map((f) => Number(textOf(f)))
+    assert.deepEqual(
+      printed,
+      [...new Set(numbers.values())].sort((a, b) => a - b)
+    )
+    for (const id of onContinuation.keys()) assert.isTrue(numbers.has(id))
+    // The superscripts the continuation prints use the document-wide numbers.
+    const reps = representatives(SAMPLE.entries, SAMPLE.sources)
+    const continuationDocs = new Set(
+      SAMPLE_CONTINUATION.rows.flatMap((r) => r.chunks.map((c) => SAMPLE.sources.get(c)!.fileName))
+    )
+    for (const doc of continuationDocs) assert.isTrue(numbers.has(reps.get(doc)!))
   })
 })

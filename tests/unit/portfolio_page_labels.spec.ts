@@ -7,20 +7,16 @@ const labels = (designs: string[]) => {
 }
 
 test.group('portfolio page strip labels', () => {
-  test('cover, entries, their detail pages and the one sources appendix', ({ assert }) => {
-    assert.deepEqual(
-      labels(['cover', 'brief', 'detail', 'detail', 'brief', 'brief', 'detail', 'sources']),
-      [
-        'Cover',
-        'Entry 1',
-        'Entry 1 · detail',
-        'Entry 1 · detail 2',
-        'Entry 2',
-        'Entry 3',
-        'Entry 3 · detail',
-        'Sources',
-      ]
-    )
+  test('cover, entries, their continuation pages and the one sources appendix', ({ assert }) => {
+    assert.deepEqual(labels(['cover', 'brief', 'entry', 'brief', 'brief', 'entry', 'sources']), [
+      'Cover',
+      'Entry 1',
+      'Entry 1 · continued',
+      'Entry 2',
+      'Entry 3',
+      'Entry 3 · continued',
+      'Sources',
+    ])
   })
 
   test('a continued appendix numbers its later pages', ({ assert }) => {
@@ -42,6 +38,15 @@ test.group('portfolio page strip labels', () => {
       'Sources',
       'Entry 2',
       'Sources (2)',
+    ])
+  })
+
+  test('a v1 detail page is labelled as a detail of its entry', ({ assert }) => {
+    assert.deepEqual(labels(['cover', 'brief', 'detail', 'sources']), [
+      'Cover',
+      'Entry 1',
+      'Entry 1 · detail',
+      'Sources',
     ])
   })
 })

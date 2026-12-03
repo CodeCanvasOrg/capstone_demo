@@ -132,7 +132,7 @@ http
           questions: [`Synthetic question ${n}a?`, `Synthetic question ${n}b?`],
           keyTerms: [],
           wantsImages: false,
-          detailPages: 0,
+          continuation: false,
         })
         generated = {
           title: 'Synthetic portfolio for transport verification',
@@ -178,8 +178,8 @@ http
           reviewer_notes: ['Synthetic output: not a quality assertion.'],
         }
       }
-      // The synthetic planner asks for no detail pages; a detail call reports that the evidence is not there.
-      if (name === 'write_case_study_detail') generated = { skip: true }
+      // The synthetic planner asks for no continuation page; a continuation call reports that the evidence is not there.
+      if (name === 'write_case_study_continuation') generated = { skip: true }
       if (name === 'write_portfolio_cover')
         generated = {
           eyebrow: 'Synthetic portfolio',

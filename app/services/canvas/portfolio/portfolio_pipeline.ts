@@ -14,7 +14,7 @@ import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { parseCanvas } from '../../../../shared/canvas/model.ts'
 import {
   composePortfolio,
-  detailChunks,
+  continuationChunks,
   entryChunks,
   briefChunks,
   pagePlan,
@@ -26,7 +26,7 @@ import {
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
   type CoverPage,
-  type DetailPage,
+  type ContinuationPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
 import { getBrandKit } from '../../../../shared/layout/brand.ts'
@@ -59,8 +59,8 @@ export type StoredPlan = {
     questions: string[]
     keyTerms: string[]
     wantsImage: boolean
-    /** How many detail pages the entry was planned with, so a rewrite keeps them. */
-    detailPages?: number
+    /** Whether a continuation page was planned for the entry, so a rewrite keeps it. */
+    continuation?: boolean
   }[]
   /** Where every cited chunk is, so the sources pages can be composed again without the sources. */
   sources?: Record<string, SourceInfo>
@@ -73,7 +73,7 @@ const pageOf = (design: string, e: PlanEntry) => ({
   questions: e.questions,
   keyTerms: e.keyTerms,
   wantsImage: e.wantsImages,
-  detailPages: e.detailPages ?? 0,
+  continuation: e.continuation ?? false,
 })
 
 /** What to look for in the sources for each entry: its subject first, then one query per question. */
@@ -255,6 +255,10 @@ export default class PortfolioPipeline {
     // Pictures come after the briefs: they are scored against what each brief says, and an entry
     // with no usable source picture gets a labelled AI illustration when that is switched on.
     await stage('images')
+    const spare = new Map<number, PictureChoice[]>()
+    const withContinuation = new Set(
+      entries.flatMap((_, i) => (written.get(i)!.page.continuation ? [i] : []))
+    )
     const choices = options.images
       ? await pictures.select({
           context: input.context,
@@ -262,6 +266,7 @@ export default class PortfolioPipeline {
           entries,
           evidence: imageEvidence,
           briefs: new Map(entries.map((_, i) => [i, written.get(i)!.page])),
+          continuation: { entries: withContinuation, into: spare },
           guard,
         })
       : new Map<number, PictureChoice[]>()
@@ -286,6 +291,15 @@ export default class PortfolioPipeline {
           guard,
         })
       : new Map<number, (PortfolioImage & { dpi: number })[]>()
+    // Real pictures only: the continuation figure never shows a generated one.
+    const placedSpare = spare.size
+      ? await pictures.place({
+          context: input.context,
+          documentId: input.documentId,
+          choices: spare,
+          guard,
+        })
+      : new Map<number, (PortfolioImage & { dpi: number })[]>()
 
     await stage('composing')
     const sources = new Map<string, SourceInfo>()
@@ -293,6 +307,7 @@ export default class PortfolioPipeline {
     const inputs: EntryInput[] = entries.map((_, i) => ({
       page: written.get(i)!.page,
       images: placed.get(i) ?? [],
+      continuationImages: (placedSpare.get(i) ?? []).filter((p) => !p.generated).slice(0, 4),
     }))
     const cited = new Set(inputs.flatMap((e) => entryChunks(e.page)))
     const sourceCount = new Set([...cited].map((id) => sources.get(id)?.fileName).filter(Boolean))
@@ -334,6 +349,7 @@ export default class PortfolioPipeline {
       canvas.sheets.length,
       choices,
       placed,
+      placedSpare,
       evidence,
       cover.cover
     )
@@ -371,7 +387,7 @@ export default class PortfolioPipeline {
     }
   }
 
-  /** The stored row of every sheet, in sheet order: the cover, each entry's brief and details, then the sources appendix. */
+  /** The stored row of every sheet, in sheet order: the cover, each entry's brief and continuation page, then the sources appendix. */
   private records(
     entries: PlanEntry[],
     inputs: EntryInput[],
@@ -381,6 +397,7 @@ export default class PortfolioPipeline {
     sheetCount: number,
     choices: Map<number, PictureChoice[]>,
     placed: Map<number, (PortfolioImage & { dpi: number })[]>,
+    placedSpare: Map<number, (PortfolioImage & { dpi: number })[]>,
     evidence: Map<number, { chunks: SourceChunk[] }>,
     cover: CoverPage
   ) {
@@ -418,22 +435,23 @@ export default class PortfolioPipeline {
         notes: [...new Set([...rows.get(i)!.notes!, ...page.reviewer_notes])],
       })
       void choices
-      page.details.slice(0, plan.entries[i].details).forEach((detail: DetailPage, d) =>
+      if (plan.entries[i].continuation && page.continuation) {
+        const continuation: ContinuationPage = page.continuation
         records.push({
-          design: 'detail',
+          design: 'entry',
           status: 'fitted',
-          purpose: `${d ? 'Second detail' : 'Detail'} page of entry ${i + 1}: ${detail.heading}.`,
+          purpose: `Continuation page of entry ${i + 1}: ${continuation.title}.`,
           queries: [],
           chunkIds: [],
-          citedChunkIds: detailChunks(detail),
-          imageIds: [],
-          content: detail,
+          citedChunkIds: continuationChunks(continuation),
+          imageIds: (placedSpare.get(i) ?? []).map((p) => p.imageId),
+          content: continuation,
           wordCount: null,
           fillRatio: null,
           attempts: w.attempts,
-          notes: detail.reviewer_notes,
+          notes: continuation.reviewer_notes,
         })
-      )
+      }
     })
     // One appendix at the end, as many sheets as the citations need.
     const cited = [...new Set(inputs.flatMap((e) => entryChunks(e.page)))]

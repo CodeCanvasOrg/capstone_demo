@@ -5,16 +5,15 @@ import CanvasTemplate from '#models/canvas_template'
 import PortfolioRenderService, {
   sampleCanvas,
 } from '#services/canvas/portfolio/portfolio_render_service'
-import { coverSlotBudgets } from '../../../shared/canvas/portfolio/content.ts'
+import { coverSlotBudgets, entrySlotBudgets } from '../../../shared/canvas/portfolio/content.ts'
 import { briefSlotBudgets } from '../../../shared/canvas/portfolio/compose_brief.ts'
-import { detailSlotBudgets } from '../../../shared/canvas/portfolio/compose_detail.ts'
 import { APPENDIX } from '../../../shared/canvas/portfolio/compose.ts'
 import { TEMPLATE_ID, TEMPLATE_VERSION } from '../../../shared/canvas/portfolio/tokens.ts'
 import { hashOf } from '../../../shared/layout/hash.ts'
 import { CANVAS_SCHEMA_VERSION, type CanvasDocument } from '../../../shared/canvas/model.ts'
 
 /** The page designs of the portfolio template, in the order of its sample document. */
-export const PORTFOLIO_DESIGNS = ['cover', 'brief', 'detail', 'sources'] as const
+export const PORTFOLIO_DESIGNS = ['cover', 'brief', 'entry', 'sources'] as const
 export type PortfolioDesign = (typeof PORTFOLIO_DESIGNS)[number]
 
 export type SeedResult = {
@@ -30,7 +29,7 @@ const NAMES = {
   portfolio: 'Navy and gold portfolio',
   cover: 'Portfolio cover',
   brief: 'Portfolio brief',
-  detail: 'Portfolio detail',
+  entry: 'Portfolio entry (continued)',
   sources: 'Portfolio sources',
 } as const
 
@@ -46,7 +45,7 @@ export function templateProjects(): Record<'portfolio' | PortfolioDesign, Canvas
     portfolio: sample,
     cover: page(0),
     brief: page(1),
-    detail: page(2),
+    entry: page(2),
     sources: page(3),
   }
 }
@@ -61,8 +60,8 @@ function slotsOf(design: 'portfolio' | PortfolioDesign) {
     ...(design === 'brief' || design === 'portfolio'
       ? { brief: { images: { max: 1 }, budgets: briefSlotBudgets() } }
       : {}),
-    ...(design === 'detail' || design === 'portfolio'
-      ? { detail: { perEntry: { max: 2 }, budgets: detailSlotBudgets() } }
+    ...(design === 'entry' || design === 'portfolio'
+      ? { entry: { perEntry: { max: 1 }, budgets: entrySlotBudgets(6) } }
       : {}),
     ...(design === 'sources' || design === 'portfolio'
       ? {
@@ -76,7 +75,7 @@ function slotsOf(design: 'portfolio' | PortfolioDesign) {
 }
 
 /**
- * Seeds the portfolio template: one `document` row (the sample: cover, brief, detail and sources) and
+ * Seeds the portfolio template: one `document` row (the sample: cover, brief, entry continuation and sources) and
  * one `sheet` row per page design. A row whose layout hash is unchanged is left alone; a changed
  * layout bumps its version. The academic system templates are retired.
  */
