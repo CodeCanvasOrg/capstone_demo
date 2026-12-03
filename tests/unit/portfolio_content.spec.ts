@@ -104,6 +104,31 @@ test.group('portfolio quality', () => {
     assert.deepEqual(portfolioProblems(report.pages[2]), [])
     assert.deepEqual(portfolioProblems(report.pages[3]), [])
   })
+
+  test('a wide continuation with no pictures is measured at the full width, so it fills less than the same page with one picture', ({
+    assert,
+  }) => {
+    const entry = SAMPLE.entries[0]
+    const wide = composePortfolio({
+      ...SAMPLE,
+      entries: [{ ...entry, sampleFigure: false, continuationImages: [] }],
+    })
+    const narrow = composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...entry,
+          sampleFigure: false,
+          continuationImages: [{ imageId: 'sample-picture', alt: 'A picture' }],
+        },
+      ],
+    })
+    assert.equal(portfolioKind(wide.sheets[2]), 'entry')
+    const wideFill = portfolioReport(wide).pages[2].fill ?? 0
+    const narrowFill = portfolioReport(narrow).pages[2].fill ?? 0
+    assert.isAbove(wideFill, 0)
+    assert.isBelow(wideFill, narrowFill)
+  })
 })
 
 test.group('portfolio content: brief and continuation contract', () => {

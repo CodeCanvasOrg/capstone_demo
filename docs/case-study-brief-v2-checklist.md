@@ -70,7 +70,7 @@ Each item names the functions it edits. Where two items touch one file they edit
   - Fix: Use `decideContinuation(brief.page, fitted.page).page` for both modes; delete the comment about shortening and say instead "A page that is no longer full is dropped, its notes moved to the brief."
   - Verify: unit tests, typecheck and lint only: `npm run typecheck && npm run lint && node ace test unit --files tests/unit/portfolio_brief_quality.spec.ts`
 
-- [ ] **E8 — Continuation fill in the page strip never sees the wide layout** (severity: low)
+- [x] **E8 — Continuation fill in the page strip never sees the wide layout** (severity: low)
   - Files: `shared/canvas/portfolio/quality.ts:38-55` (`entrySheetFill` only), `tests/unit/portfolio_content.spec.ts` (or wherever `entrySheetFill` is tested; `tests/unit/canvas_density.spec.ts` uses `portfolioReport`)
   - Problem: `wide = bodies.some((f) => f.geo.w > 2000)`, but geo is in canvas units (`PT = 254/72`): a full-width body is `pt(493.5)` ≈ 1741, so `wide` is always false and a wide page is measured at `ENTRY.rowsW`, overstating its fill (pre-existing in 08ff780, restored here; most continuation pages are wide).
   - Fix: `const wide = bodies.some((f) => f.geo.w > pt(ENTRY.rowsW) + 2)`; `const width = wide ? CONTENT_W : ENTRY.rowsW` (import `pt`). Unit test: a composed continuation with no images reports a lower fill than the same page with one picture.

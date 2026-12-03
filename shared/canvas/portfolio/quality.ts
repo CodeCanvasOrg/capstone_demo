@@ -3,7 +3,7 @@ import { fitOf } from '../fit.ts'
 import { walkNodes, type CanvasDocument, type Sheet, type TextFrame } from '../model.ts'
 import { lineCount } from './measure.ts'
 import type { BriefPage, EntryPage } from './content.ts'
-import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
+import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, pt, rowLines } from './tokens.ts'
 
 /**
  * Quality of a portfolio canvas, read from its sheets alone (no stored page content), so the
@@ -41,8 +41,9 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number } {
   )
   if (!bodies.length) return { fill: 0, rows: 0 }
   const budgets = rowLines(bodies.length)
-  const wide = bodies.some((f) => f.geo.w > 2000)
-  const width = wide ? 493.5 : ENTRY.rowsW
+  // Geometry is in canvas units, so the narrow column is pt(ENTRY.rowsW) wide, not ENTRY.rowsW.
+  const wide = bodies.some((f) => f.geo.w > pt(ENTRY.rowsW) + 2)
+  const width = wide ? CONTENT_W : ENTRY.rowsW
   const used = bodies.reduce(
     (n, f, i) => n + Math.min(lineCount(textOf(f), width, 'rowBody'), budgets[i]),
     0
