@@ -367,6 +367,13 @@ export const BRIEF = {
   limit: 762,
 } as const
 
+/** The picture area inside the brief's hero card, in points (a generated picture also gives up the label strip). */
+export const HERO_FRAME_PT = {
+  w: BRIEF.card.w - BRIEF.card.pad * 2,
+  h: BRIEF.card.h - BRIEF.card.pad * 2,
+  labelStrip: BRIEF.card.labelStrip,
+} as const
+
 /** Text roles of the brief page. Kept beside the geometry so the shared TYPE table stays as is. */
 export const BRIEF_TYPE = {
   headline: { size: 31, line: 33, weight: 700, tracking: -0.95, color: 'white', display: true },

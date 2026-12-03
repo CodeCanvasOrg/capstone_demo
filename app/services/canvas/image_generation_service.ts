@@ -49,7 +49,7 @@ export type ImageProvider = (input: {
 
 let override: ImageProvider | null = null
 
-/** What an illustration shows: the brief's fields, or the older { title, intro, category } shape. */
+/** What an illustration shows: the brief's fields (a whole `BriefPage` can be passed). */
 export type IllustrationSubject = {
   headline: string
   category?: string
@@ -58,19 +58,14 @@ export type IllustrationSubject = {
   solution?: string | { text: string }
   steps?: { title: string }[]
 }
-/** The legacy entry shape callers on older branches still pass. */
-export type LegacyIllustrationSubject = { title: string; intro?: string; category?: string }
-
-/** Accepts the new subject or the legacy shape (title becomes headline, intro the solution). */
+/** The subject with the solution as plain text. */
 export function toIllustrationSubject(
-  input: IllustrationSubject | LegacyIllustrationSubject
+  input: IllustrationSubject
 ): IllustrationSubject & { solution?: string } {
-  if ('headline' in input)
-    return {
-      ...input,
-      solution: typeof input.solution === 'string' ? input.solution : input.solution?.text,
-    }
-  return { headline: input.title, category: input.category, solution: input.intro }
+  return {
+    ...input,
+    solution: typeof input.solution === 'string' ? input.solution : input.solution?.text,
+  }
 }
 
 export class ImageGenerationFailure extends Error {
@@ -114,7 +109,7 @@ export default class ImageGenerationService {
    * and step titles), a flat editorial vector style in the Navy/Gold palette, landscape 4:3, and
    * the strict rules: no readable text, logos, real data, charts, maps or screenshots.
    */
-  static illustrationPrompt(input: IllustrationSubject | LegacyIllustrationSubject) {
+  static illustrationPrompt(input: IllustrationSubject) {
     const subject = toIllustrationSubject(input)
     const clean = (text: string | undefined, max: number) =>
       (text ?? '').replace(/\s+/g, ' ').trim().slice(0, max)

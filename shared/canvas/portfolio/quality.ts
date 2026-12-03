@@ -3,7 +3,7 @@ import { fitOf } from '../fit.ts'
 import { walkNodes, type CanvasDocument, type Sheet, type TextFrame } from '../model.ts'
 import { lineCount } from './measure.ts'
 import type { BriefPage, DetailPage, EntryPage } from './content.ts'
-import { ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
+import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
 
 /**
  * Quality of a portfolio canvas, read from its sheets alone (no stored page content), so the
@@ -13,12 +13,15 @@ import { ENTRY, TEMPLATE_ID, rowLines } from './tokens.ts'
 export const isPortfolio = (canvas: Pick<CanvasDocument, 'template'>) =>
   canvas.template?.id === TEMPLATE_ID
 
-export type PortfolioKind = 'cover' | 'entry' | 'sources'
+/** `entry` is the older row-based page, kept so canvases saved with it still report. */
+export type PortfolioKind = 'cover' | 'brief' | 'detail' | 'entry' | 'sources'
 
 /** What a sheet is, from the slots its frames carry (frame ids end in the slot's name). */
 export function portfolioKind(sheet: Sheet): PortfolioKind | null {
   const has = (part: string) => sheet.frames.some((f) => f.id.includes(part))
   if (has('-cover-title')) return 'cover'
+  if (has('-brief-headline')) return 'brief'
+  if (has('-detail-heading')) return 'detail'
   if (has('-entry-title')) return 'entry'
   if (has('-sources-title')) return 'sources'
   return null
@@ -51,6 +54,20 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number } {
   }
 }
 
+/** Lines the brief's challenge and solution use over the lines budgeted for them (5 each). */
+export function briefSheetFill(sheet: Sheet): { fill: number } {
+  const width = (CONTENT_W - BRIEF.cols.gap) / 2
+  const bodies = sheet.frames.filter(
+    (f): f is TextFrame => f.kind === 'text' && /-brief-(challenge|solution)$/.test(f.id)
+  )
+  if (!bodies.length) return { fill: 0 }
+  const used = bodies.reduce(
+    (n, f) => n + Math.min(lineCount(textOf(f), width, BRIEF_TYPE.body), BRIEF.cols.bodyLines),
+    0
+  )
+  return { fill: Number((used / (bodies.length * BRIEF.cols.bodyLines)).toFixed(3)) }
+}
+
 export type PortfolioPage = PageMetrics & { portfolio: PortfolioKind | null; rows: number }
 
 /** The density report with every entry sheet marked as a content page and given its fill. */
@@ -61,11 +78,15 @@ export function portfolioReport(
   const report = densityReport(canvas, options)
   const pages = report.pages.map((m, i): PortfolioPage => {
     const kind = portfolioKind(canvas.sheets[i])
+    if (kind === 'brief') {
+      const { fill } = briefSheetFill(canvas.sheets[i])
+      return { ...m, kind: 'content', fill, fit: fitOf(fill), portfolio: kind, rows: 0 }
+    }
     if (kind !== 'entry') return { ...m, portfolio: kind, rows: 0 }
     const { fill, rows } = entrySheetFill(canvas.sheets[i])
     return { ...m, kind: 'content', fill, fit: fitOf(fill), portfolio: kind, rows }
   })
-  const entries = pages.filter((p) => p.portfolio === 'entry')
+  const entries = pages.filter((p) => p.portfolio === 'entry' || p.portfolio === 'brief')
   return {
     ...report,
     pages,
@@ -84,15 +105,28 @@ export const PORTFOLIO_THRESHOLDS: PortfolioThresholds = {
 
 export type PortfolioProblem = { page: number; id: string; code: string; message: string }
 
-/** What an entry page falls short of; the cover and the sources pages have nothing to measure. */
+/** What an entry page falls short of; a brief is held to its fill and citations; the cover, the detail pages and the sources pages have nothing to measure. */
 export function portfolioProblems(
   page: PortfolioPage,
   thresholds: PortfolioThresholds = PORTFOLIO_THRESHOLDS
 ): PortfolioProblem[] {
-  if (page.portfolio !== 'entry') return []
+  if (page.portfolio !== 'entry' && page.portfolio !== 'brief') return []
   const found: PortfolioProblem[] = []
   const add = (code: string, message: string) =>
     found.push({ page: page.index + 1, id: page.id, code, message })
+  // A brief has fixed bands rather than rows: its fill is that of its challenge and solution, held
+  // to half the entry floor because two short paragraphs are the design.
+  if (page.portfolio === 'brief') {
+    const floor = thresholds.minFill / 2
+    if (page.fill !== null && page.fill < floor)
+      add(
+        'fill',
+        `${Math.round(page.fill * 100)}% of its challenge and solution space used, under ${Math.round(floor * 100)}%`
+      )
+    if (page.citations < thresholds.minCitations)
+      add('citations', `${page.citations} citations, under ${thresholds.minCitations}`)
+    return found
+  }
   if (page.rows < thresholds.minRows) add('rows', `${page.rows} rows, under ${thresholds.minRows}`)
   if (page.fill !== null && page.fill < thresholds.minFill)
     add(

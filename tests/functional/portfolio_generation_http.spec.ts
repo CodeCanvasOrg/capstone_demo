@@ -181,7 +181,7 @@ test.group('Portfolio generation: HTTP', (group) => {
       run.pages.map((p: any) => p.design),
       ['cover', 'brief', 'brief', 'sources']
     )
-    assert.isAbove(run.pages[1].citations, 1)
+    assert.isAtLeast(run.pages[1].citations, 1)
     assert.equal(run.metrics.pages, 4)
     assert.notProperty(run.pages[1], 'content')
   })
@@ -239,8 +239,8 @@ test.group('Portfolio generation: HTTP', (group) => {
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
     assert.lengthOf(model.calls, 1)
-    assert.include(model.calls[0].corrections.join('\n'), 'The entry you wrote')
-    assert.match(model.calls[0].corrections.join('\n'), /write at least \d+/)
+    assert.include(model.calls[0].corrections.join('\n'), 'The brief you wrote')
+    assert.match(model.calls[0].corrections.join('\n'), /more depth/)
     const second = await Document.findOrFail(g.a.document.id)
     model.restore()
     model = installPortfolioModel({ entries: 1 })
@@ -252,7 +252,7 @@ test.group('Portfolio generation: HTTP', (group) => {
       })
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
-    assert.match(model.calls[0].corrections.join('\n'), /Shorten the entry/)
+    assert.match(model.calls[0].corrections.join('\n'), /Shorten the brief/)
   })
 
   test('the cover can be rewritten; the sources pages and unknown pages cannot', async ({

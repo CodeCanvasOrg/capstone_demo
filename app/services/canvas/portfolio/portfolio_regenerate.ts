@@ -300,6 +300,8 @@ export default class PortfolioRegenerate {
     records.forEach((record, i) => {
       record.index = i
       record.wordCount = report.pages[i]?.words ?? null
+      // A brief's fill is read from its composed sheet, as the pipeline does.
+      if (record.design === 'brief') record.fillRatio = report.pages[i]?.fill ?? null
     })
     await recorder?.pages(records as PageRecord[])
     await recorder?.plan(

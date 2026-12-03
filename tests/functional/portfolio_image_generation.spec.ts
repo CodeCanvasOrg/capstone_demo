@@ -249,7 +249,7 @@ test.group('Portfolio generation: AI illustrations', (group) => {
         ],
       ],
     ])
-    const pages = [{ title: 'One' }, { title: 'Two', intro: 'Intro', category: 'Cat' }]
+    const pages = [{ headline: 'One' }, { headline: 'Two', category: 'Cat', solution: 'Intro' }]
     const base = {
       context: g.a.context,
       documentId: g.a.document.id,

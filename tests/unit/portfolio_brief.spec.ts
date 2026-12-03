@@ -172,4 +172,25 @@ test.group('portfolio brief budgets', () => {
     assert.deepEqual(fitted.cut, [])
     assert.deepEqual(fitted.page, SAMPLE_BRIEF.page)
   })
+
+  test('caveat footnotes use symbols tied to the non-measured result tags, never numbers', ({
+    assert,
+  }) => {
+    const text = (f: Frame | undefined) =>
+      JSON.stringify((f as { doc?: unknown } | undefined)?.doc ?? '')
+    const input = withPage((p) => {
+      p.results[0].evidence = 'measured'
+      p.results[1].evidence = 'estimated'
+      p.results[2].evidence = 'client_reported'
+      p.footnotes = [{ text: 'How the estimate was made.' }, { text: 'Said by the client.' }]
+    })
+    const sheet = compose(input)
+    assert.notInclude(text(find(sheet, 'brief.results.1.tag')), '*')
+    assert.match(text(find(sheet, 'brief.results.2.tag')), /Estimated\*/i)
+    assert.match(text(find(sheet, 'brief.results.3.tag')), /Client-reported\u2020/i)
+    const notes = text(find(sheet, 'brief.footnotes'))
+    assert.include(notes, '"*"')
+    assert.include(notes, '"\u2020"')
+    assert.notMatch(notes, /"text":"[12]"/)
+  })
 })

@@ -189,6 +189,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
 
   // ---- stat band
   const results = page.results.slice(0, 3)
+  const tagMarks = resultMarks(page)
   if (results.length) {
     const band = BRIEF.band
     b.rect('brief.band', 0, y, PAGE.w, band.height, { fill: tone('gold') })
@@ -216,7 +217,7 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
         [paragraph(r.label)],
         briefStyle('label')
       )
-      const tag = TAG_LABEL[r.evidence] ?? String(r.evidence)
+      const tag = (TAG_LABEL[r.evidence] ?? String(r.evidence)) + (tagMarks.get(i) ?? '')
       const pillW = Math.ceil(textWidth(tag, BRIEF_TYPE.tag)) + band.pill.pad * 2
       b.text(
         `${slot}.tag`,
@@ -448,19 +449,55 @@ function draw(entry: BriefInput, ctx: SheetContext, drop: Drops) {
 
 const printedNotes = (page: BriefPage) => page.footnotes.filter((f) => f.text.trim())
 
-/** The footnotes as one paragraph: a bold number, then the text, in order. */
+/**
+ * Caveat footnotes use symbols (*, \u2020, \u2021), never numbers, because the superscript numbers on
+ * a brief are document-wide source citations. The footnotes are an ordered list: each result whose
+ * evidence tag is not `measured` takes the next footnote, and its symbol is printed after the tag.
+ * Footnotes left over (more footnotes than such results) print as plain caveats without a symbol.
+ */
+export const FOOTNOTE_MARKS = ['*', '\u2020', '\u2021'] as const
+
+/** The marker of each footnote (by position), or '' for one no result points at. */
+function footnoteMarks(page: BriefPage): string[] {
+  const notes = printedNotes(page)
+  const tagged = page.results.slice(0, 3).filter((r) => r.evidence !== 'measured').length
+  return notes.map((_, i) => (i < tagged ? FOOTNOTE_MARKS[i] : ''))
+}
+
+/** Marker for the tag of result `i`, by its place among the results that carry a caveat. */
+function resultMarks(page: BriefPage): Map<number, string> {
+  const noteMarks = footnoteMarks(page)
+  const out = new Map<number, string>()
+  let next = 0
+  page.results.slice(0, 3).forEach((r, i) => {
+    if (r.evidence === 'measured') return
+    if (noteMarks[next]) out.set(i, noteMarks[next])
+    next++
+  })
+  return out
+}
+
+/** The footnotes as one paragraph: a bold symbol, then the text, in order. */
 function footnoteNodes(page: BriefPage): Node[] {
   const notes = printedNotes(page)
+  const noteMarks = footnoteMarks(page)
   return notes.flatMap((f, i): Node[] => [
-    { type: 'text', text: `${i + 1}`, marks: [{ type: 'bold' }] },
-    { type: 'text', text: ` ${f.text.trim()}${i < notes.length - 1 ? '  ' : ''}` },
+    ...(noteMarks[i]
+      ? [{ type: 'text', text: noteMarks[i], marks: [{ type: 'bold' }] } as Node]
+      : []),
+    {
+      type: 'text',
+      text: `${noteMarks[i] ? ' ' : ''}${f.text.trim()}${i < notes.length - 1 ? '  ' : ''}`,
+    },
   ])
 }
 
-const footnoteText = (page: BriefPage) =>
-  printedNotes(page)
-    .map((f, i) => `${i + 1} ${f.text.trim()}`)
+const footnoteText = (page: BriefPage) => {
+  const noteMarks = footnoteMarks(page)
+  return printedNotes(page)
+    .map((f, i) => `${noteMarks[i] ? `${noteMarks[i]} ` : ''}${f.text.trim()}`)
     .join('  ')
+}
 
 export function composeBrief(entry: BriefInput, ctx: SheetContext): Sheet {
   // Over-tall content gives way in a fixed order: roadmap, capability cards, step bodies.

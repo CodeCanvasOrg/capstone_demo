@@ -76,7 +76,7 @@ test.group('canvas:density, canvas:plan and canvas:generate', (group) => {
     assert.lengthOf(kinds, 4)
     assert.equal(kinds[0], 'cover')
     assert.equal(kinds[3], 'sources')
-    assert.equal((await exec(CanvasDensity, [ws, '--min-fill=1.2'])).exitCode, 1)
+    assert.equal((await exec(CanvasDensity, [ws, '--min-fill=1.5'])).exitCode, 1)
   })
 
   test('a workspace with no canvas documents passes and reports nothing', async ({ assert }) => {

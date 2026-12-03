@@ -1,6 +1,6 @@
 # Case study: one-page brief, optional detail pages, sources at the end
 
-Status: in progress, 3 Dec 2026. Integration branch: `feature/case-study-brief` (from `dev`).
+Status: phase 3 integrated, 3 Dec 2026. Integration branch: `feature/case-study-brief` (from `dev`).
 Design reference: `Portfolio-Generator-Feedback.pdf` (design review), pages labelled **6/11** (the
 "brief" mockup) and **7/11** (the "detail" page). Screens are described below so nobody needs the PDF.
 
@@ -40,6 +40,13 @@ A4, top to bottom, all colours from `tokens.ts` (navy `#14213d`, gold `#f2a900`,
 | CTA bar | navy rounded bar: white question (1 line) + gold pill button text. Dropped when empty | `brief.cta.text`, `brief.cta.button` |
 | Footnotes | hairline, then 7 pt muted footnote text (numbered, 2 lines max) | `brief.footnotes` |
 | Footer | the existing footer (running title, page n / N) | as today |
+
+Footnote markers: the superscript numbers on a brief are document-wide source citations, so the
+caveat footnotes never use numbers. `footnotes` is an ordered list; each result whose evidence tag is
+not `measured` takes the next footnote, in result order, and prints the symbol `*`, `†`, `‡` after its
+tag (`ESTIMATED*`); the footnote line starts with the same symbol in bold. A footnote beyond the
+number of such results prints as a plain caveat without a symbol. The writer prompt asks for the
+footnotes in that order.
 
 Rules: empty bands are dropped and the rest moves up (never a hole); the page is always exactly one
 sheet; text over budget is trimmed by the existing condense loop, never spilled. Superscripts use

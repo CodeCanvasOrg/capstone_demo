@@ -195,17 +195,6 @@ export default class PortfolioPipeline {
       found.map((f) => [Number(f.key), f.images])
     )
 
-    await stage('images')
-    const choices = options.images
-      ? await pictures.select({
-          context: input.context,
-          documentId: input.documentId,
-          entries,
-          evidence: imageEvidence,
-          guard,
-        })
-      : new Map<number, PictureChoice[]>()
-
     await stage('writing')
     const brand = await brandName(input.context, input.documentId)
     const ctx: WriteContext = {
@@ -260,7 +249,19 @@ export default class PortfolioPipeline {
     tokens += cover.tokens
     await guard()
 
-    // Entries with no usable source picture get a labelled AI illustration when that is switched on.
+    // Pictures come after the briefs: they are scored against what each brief says, and an entry
+    // with no usable source picture gets a labelled AI illustration when that is switched on.
+    await stage('images')
+    const choices = options.images
+      ? await pictures.select({
+          context: input.context,
+          documentId: input.documentId,
+          entries,
+          evidence: imageEvidence,
+          briefs: new Map(entries.map((_, i) => [i, written.get(i)!.page])),
+          guard,
+        })
+      : new Map<number, PictureChoice[]>()
     if (options.images) {
       const illustrated = await pictures.illustrate({
         context: input.context,

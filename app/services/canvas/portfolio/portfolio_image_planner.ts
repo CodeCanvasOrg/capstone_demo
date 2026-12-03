@@ -14,14 +14,12 @@ import {
 } from '../../../../shared/canvas/image_rules.ts'
 import ImageGenerationService, {
   type IllustrationSubject,
-  type LegacyIllustrationSubject,
   ILLUSTRATION_LABEL,
   ImageGenerationFailure,
-  toIllustrationSubject,
 } from '#services/canvas/image_generation_service'
 import type { PortfolioImage } from '../../../../shared/canvas/portfolio/compose.ts'
 import type { PlanEntry } from '../../../../shared/canvas/portfolio/content.ts'
-import { figureCells } from '../../../../shared/canvas/portfolio/tokens.ts'
+import { ENTRY_FIGURE, HERO_FRAME_PT } from '../../../../shared/canvas/portfolio/tokens.ts'
 
 /** Pictures an entry's figure holds: the brief has one hero picture, detail pages get none. */
 export const MAX_PICTURES = 1
@@ -68,22 +66,16 @@ export const uploadScore = (subject: string, text: string) =>
 /** Entries illustrated at once: each call takes up to a minute, and each costs a few cents. */
 const GENERATION_CONCURRENCY = 3
 
-/**
- * TODO(assembly merge): the pipeline still passes the legacy { title, intro, category } pages;
- * once it passes `EntryPage`s (BriefPage fields) drop the legacy member and the adapter.
- */
-export type IllustrateInput = IllustrationSubject | LegacyIllustrationSubject
-
 /** The words the brief gives a picture to be about: illustration, headline, solution, step titles. */
 export function briefSubjectText(input: IllustrationSubject) {
-  const subject = toIllustrationSubject(input)
+  const subject = input
   return [
     subject.illustration?.subject,
     subject.illustration?.scene,
     ...(subject.illustration?.objects ?? []),
     subject.headline,
     subject.category,
-    subject.solution,
+    typeof subject.solution === 'string' ? subject.solution : subject.solution?.text,
     ...(subject.steps ?? []).map((s) => s.title),
   ]
     .filter(Boolean)
@@ -226,7 +218,7 @@ export default class PortfolioImagePlanner {
   async illustrate(input: {
     context: WorkspaceAccessContext
     documentId: string
-    pages: readonly IllustrateInput[]
+    pages: readonly IllustrationSubject[]
     choices: Map<number, PictureChoice[]>
     guard: () => Promise<void>
     service?: ImageGenerationService
@@ -237,8 +229,7 @@ export default class PortfolioImagePlanner {
     const missing = input.pages.map((_, i) => i).filter((i) => !input.choices.has(i))
     const make = async (i: number) => {
       await input.guard()
-      // TODO(assembly merge): narrow adapter for the legacy caller.
-      const page = toIllustrationSubject(input.pages[i])
+      const page = input.pages[i]
       try {
         const image = await service.generateAndStore(input.context, input.documentId, {
           prompt: ImageGenerationService.illustrationPrompt(page),
@@ -302,15 +293,21 @@ export default class PortfolioImagePlanner {
         choice.imageId = image.id
         resolved.push({ image, choice, text })
       }
-      const cells = figureCells(resolved.length)
       const pictures: (PortfolioImage & { dpi: number })[] = []
-      for (const [i, { image, choice, text }] of resolved.entries()) {
-        const cell = cells[i] ?? cells[0]
+      for (const { image, choice, text } of resolved) {
+        // Only the brief's hero card holds a picture; a generated one also gives up the label strip.
+        const frame = {
+          w: HERO_FRAME_PT.w,
+          h: HERO_FRAME_PT.h - (image.origin === 'generated' ? HERO_FRAME_PT.labelStrip : 0),
+        }
         pictures.push({
           imageId: image.id,
           alt: image.altText ?? image.caption ?? sentence(text, 250),
           ...(image.origin === 'generated' ? { generated: true as const } : {}),
-          dpi: printDpi(choice, { w: cell.w * 3.5278, h: cell.h * 3.5278 }),
+          dpi: printDpi(choice, {
+            w: frame.w * ENTRY_FIGURE.mmPerPt * 10,
+            h: frame.h * ENTRY_FIGURE.mmPerPt * 10,
+          }),
         })
       }
       if (pictures.length) placed.set(index, pictures)

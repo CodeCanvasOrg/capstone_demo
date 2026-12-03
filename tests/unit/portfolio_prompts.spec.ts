@@ -31,6 +31,9 @@ test.group('portfolio prompts', () => {
     assert.include(prompt, 'No contact details')
     assert.include(prompt, 'no brand names, no real people, no readable text')
     assert.include(prompt, 'Length per slot')
+    // The slot budgets come from the real layouts, so the section is never empty.
+    assert.match(prompt, /headline[^\n]*\d+ (?:lines|characters)/)
+    assert.include(prompt, 'first footnote explains the first such result')
   })
 
   test('the detail prompt tells the model what the brief covers and allows a skip', ({

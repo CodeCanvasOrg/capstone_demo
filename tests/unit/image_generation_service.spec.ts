@@ -104,18 +104,6 @@ test.group('ImageGenerationService', (group) => {
     }
   })
 
-  test('the old { title, intro, category } shape is still accepted', ({ assert }) => {
-    const prompt = ImageGenerationService.illustrationPrompt({
-      title: 'Cooling districts',
-      intro: 'Trees and permeable paving lower summer heat.',
-      category: 'Urban heat',
-    })
-    assert.include(prompt, 'Cooling districts')
-    assert.include(prompt, 'Urban heat')
-    assert.include(prompt, 'Trees and permeable paving')
-    assert.match(prompt, /no readable text/)
-  })
-
   test('the picture is fitted to the print size and the model, prompt and cost are recorded', async ({
     assert,
   }) => {
@@ -228,9 +216,9 @@ test.group('portfolio template: AI illustration label', () => {
 
   test('a generated picture prints its label, a real one does not', ({ assert }) => {
     const labelled = composePortfolio({ ...SAMPLE, entries: [entry(true)] })
-    assert.equal(textOf(labelled, 'figure-label'), ILLUSTRATION_LABEL)
+    assert.equal(textOf(labelled, 'brief.figure-label'), ILLUSTRATION_LABEL)
     const plain = composePortfolio({ ...SAMPLE, entries: [entry(false)] })
-    assert.isNull(textOf(plain, 'figure-label'))
+    assert.isNull(textOf(plain, 'brief.figure-label'))
   })
 })
 

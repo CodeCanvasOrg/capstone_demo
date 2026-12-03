@@ -238,7 +238,7 @@ test.group('Portfolio generation', (group) => {
     assert.equal(model.calls.filter((c) => c.kind === 'plan').length, 2)
   })
 
-  test('a row over its space is condensed once', async ({ assert }) => {
+  test('a field over its space is condensed once', async ({ assert }) => {
     model = installPortfolioModel({ entries: 1, overflow: true })
     const g = await portfolioGeneratable()
     await request(g)
@@ -247,7 +247,7 @@ test.group('Portfolio generation', (group) => {
     assert.lengthOf(entryCalls, 2)
     assert.match(
       entryCalls[1].corrections.join(' '),
-      /rows\[0\]\.body takes \d+ lines \(limit \d\)/
+      /challenge\.text takes \d+ lines \(limit \d\)/
     )
     const [entry] = (
       await CanvasGenerationPage.query().where('runId', row.id).where('designId', 'brief')

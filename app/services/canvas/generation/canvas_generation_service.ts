@@ -3,7 +3,11 @@ import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import CanvasGenerationPage from '#models/canvas_generation_page'
 import DocumentImage from '#models/document_image'
 import { FIGURE_PLACEHOLDER, PLACEHOLDER } from '../../../../shared/brochure/content.ts'
-import { figureCells, ENTRY_FIGURE } from '../../../../shared/canvas/portfolio/tokens.ts'
+import {
+  figureCells,
+  ENTRY_FIGURE,
+  HERO_FRAME_PT,
+} from '../../../../shared/canvas/portfolio/tokens.ts'
 import { printDpi } from '../../../../shared/canvas/image_rules.ts'
 import CanvasGenerationRun, { ACTIVE_RUN_STATUSES } from '#models/canvas_generation_run'
 import type WorkspaceTask from '#models/workspace_task'
@@ -223,8 +227,7 @@ export default class CanvasGenerationService {
           .map((id) => images.get(id))
           .filter((image): image is DocumentImage => !!image?.width && !!image.height)
         // The brief's picture is one card (about 190 x 150 pt); older entries had a grid of cells.
-        const cells =
-          page.designId === 'brief' ? [{ w: 190, h: 150 }] : figureCells(pictures.length)
+        const cells = page.designId === 'brief' ? [HERO_FRAME_PT] : figureCells(pictures.length)
         return {
           index: page.pageIndex,
           design: page.designId,
