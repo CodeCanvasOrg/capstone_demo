@@ -1,6 +1,9 @@
 import { test } from '@japa/runner'
 import type CanvasGenerationPage from '#models/canvas_generation_page'
-import { entryToRegenerate } from '../../app/services/canvas/portfolio/portfolio_regenerate.ts'
+import {
+  entryToRegenerate,
+  olderLayout,
+} from '../../app/services/canvas/portfolio/portfolio_regenerate.ts'
 import type { StoredPlan } from '../../app/services/canvas/portfolio/portfolio_pipeline.ts'
 import type { ContinuationPage, EntryPage } from '../../shared/canvas/portfolio/content.ts'
 
@@ -102,5 +105,22 @@ test.group('entryToRegenerate', () => {
     assert.isTrue(entryToRegenerate(stored, bare, contents, 1).entry.continuation)
     const none = [{ ...contents[0], continuation: undefined }, contents[1]] as EntryPage[]
     assert.isFalse(entryToRegenerate(stored, bare, none, 1).entry.continuation)
+  })
+})
+
+test.group('olderLayout', () => {
+  const rows = (...designIds: string[]) => designIds.map((designId) => ({ designId }))
+
+  test('the current layout is not older', ({ assert }) => {
+    assert.isFalse(olderLayout(rows('cover', 'brief', 'entry', 'sources')))
+    assert.isFalse(olderLayout(rows('cover', 'brief', 'sources')))
+  })
+
+  test('an entry row without a brief before it is an older layout', ({ assert }) => {
+    assert.isTrue(olderLayout(rows('cover', 'entry', 'sources')))
+  })
+
+  test('a detail row is an older layout', ({ assert }) => {
+    assert.isTrue(olderLayout(rows('cover', 'brief', 'detail', 'sources')))
   })
 })

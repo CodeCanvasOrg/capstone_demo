@@ -36,6 +36,17 @@ import { brandName, coverMeta, oneLine, sourceInfo, type StoredPlan } from './po
 const unusable = (message: string) =>
   Object.assign(new Error(message), { status: 422, unusableOutput: true })
 
+/**
+ * True for a canvas written before the current layout: a `detail` row (v1), or an `entry` row that is not
+ * directly after its `brief` row (pre-v1, which has only entry rows).
+ */
+export function olderLayout(rows: readonly { designId: string }[]): boolean {
+  return rows.some(
+    (row, i) =>
+      row.designId === 'detail' || (row.designId === 'entry' && rows[i - 1]?.designId !== 'brief')
+  )
+}
+
 /** A brief is its own entry's page; a continuation page belongs to the brief before it. */
 const ownerOf = (stored: Pick<CanvasGenerationPage, 'pageIndex' | 'designId'>[], index: number) =>
   Math.max(0, stored.filter((r) => r.designId === 'brief' && r.pageIndex <= index).length - 1)
@@ -96,6 +107,7 @@ export default class PortfolioRegenerate {
     const stored = await CanvasGenerationPage.query()
       .where('runId', previous.id)
       .orderBy('pageIndex')
+    if (olderLayout(stored)) throw unusable('These pages use an older layout. Generate them again.')
     const current = input.baseVersionId
       ? await new CanvasService().forVersion(input.baseVersionId)
       : null
