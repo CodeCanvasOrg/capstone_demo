@@ -299,9 +299,10 @@ export function fitEntry(page: ContinuationPage): { page: ContinuationPage; note
     value: string,
     width: number,
     role: keyof typeof TYPE,
-    max: number
+    max: number,
+    suffix = ''
   ) => {
-    const out = trimToLines(value, width, role, max)
+    const out = trimToLines(value, width, role, max, suffix)
     if (out.cut) notes.push(`${field} was shortened to fit its space.`)
     return out.text
   }
@@ -312,23 +313,23 @@ export function fitEntry(page: ContinuationPage): { page: ContinuationPage; note
   const budgets = rowLines(next.rows.length)
   next.rows = next.rows.map((row, i) => {
     const marks = '0'.repeat(new Set(row.chunks).size * SUP_CHARS_PLACEHOLDER)
-    const strip = (t: string) =>
-      (marks && t.endsWith(marks) ? t.slice(0, -marks.length) : t).trimEnd()
     const label = cut(`Row ${i + 1} label`, row.label, ENTRY.rowsW, 'rowLabel', 1)
-    // The constraint is kept whole when it fits alone; the body gives way first.
+    // The constraint is kept whole when it fits alone with the marks; the body gives way first.
     const limit = budgets[i]
     const constraint = row.constraint
-      ? cut(`Row ${i + 1} constraint`, row.constraint, ENTRY.rowsW, 'rowBody', limit)
+      ? cut(`Row ${i + 1} constraint`, row.constraint, ENTRY.rowsW, 'rowBody', limit, marks)
       : undefined
     let body = row.body
     if (rowBodyLines({ ...row, label, constraint, body }) > limit) {
+      // The marks' room is measured with every cut, so they never wrap past the last line.
       const joined = trimToLines(
-        [constraint, body].filter(Boolean).join(' ') + marks,
+        [constraint, body].filter(Boolean).join(' '),
         ENTRY.rowsW,
         'rowBody',
-        limit
+        limit,
+        marks
       )
-      body = constraint ? strip(joined.text.slice(constraint.length).trim()) : strip(joined.text)
+      body = constraint ? joined.text.slice(constraint.length).trim() : joined.text
       notes.push(`Row ${i + 1} was shortened to fit its space.`)
     }
     return { ...row, label, constraint, body }

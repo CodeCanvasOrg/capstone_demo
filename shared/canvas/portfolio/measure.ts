@@ -120,19 +120,23 @@ export function balanceLines(
 
 /**
  * `text` cut to fit `maxLines` lines of `width`: at the last sentence that fits, else the last
- * word, never mid-word. Returns the text and whether anything was cut.
+ * word, never mid-word. Returns the text and whether anything was cut. `suffix` (room kept for
+ * footnote marks) is measured after every candidate but never part of the returned text, so a cut
+ * cannot drop the room the marks need.
  */
 export function trimToLines(
   text: string,
   width: number,
   spec: TypeSpec | TypeRole,
-  maxLines: number
+  maxLines: number,
+  suffix = ''
 ): { text: string; cut: boolean } {
-  if (lineCount(text, width, spec) <= maxLines) return { text, cut: false }
+  const fits = (candidate: string) => lineCount(candidate + suffix, width, spec) <= maxLines
+  if (fits(text)) return { text, cut: false }
   const sentences = text.split(/(?<=[.!?])\s+/)
   for (let k = sentences.length - 1; k >= 1; k--) {
     const candidate = sentences.slice(0, k).join(' ')
-    if (lineCount(candidate, width, spec) <= maxLines) return { text: candidate, cut: true }
+    if (fits(candidate)) return { text: candidate, cut: true }
   }
   const words = text.split(/\s+/)
   for (let k = words.length - 1; k >= 1; k--) {
@@ -140,7 +144,7 @@ export function trimToLines(
       .slice(0, k)
       .join(' ')
       .replace(/[\s,;:–—-]+$/, '')}.`
-    if (lineCount(candidate, width, spec) <= maxLines) return { text: candidate, cut: true }
+    if (fits(candidate)) return { text: candidate, cut: true }
   }
   return { text: words[0] ?? '', cut: true }
 }

@@ -865,10 +865,10 @@ export function fitBrief(page: BriefPage, hasImage: boolean): { page: BriefPage;
     max: number,
     reserve = ''
   ) => {
-    const out = trimToLines(value + reserve, width, BRIEF_TYPE[role], max)
+    const out = trimToLines(value, width, BRIEF_TYPE[role], max, reserve)
     if (!out.cut) return value
     cut.push(`${label} was shortened to fit its space.`)
-    return reserve && out.text.endsWith(reserve) ? out.text.slice(0, -reserve.length) : out.text
+    return out.text
   }
   // Trimmed as the eyebrow is drawn; a trailing period the cut adds is not part of the category.
   const eyebrow = trimToLines(`Case study · ${next.category}`, headlineW(hasImage), 'eyebrow', 1)

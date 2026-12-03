@@ -192,6 +192,22 @@ test.group('portfolio brief budgets', () => {
     assert.isAbove(briefOverBudget(page, true).length, 0)
   })
 
+  test('fitBrief keeps room for two marks when it cuts mid-sentence', ({ assert }) => {
+    // No sentence ends inside the text, so every cut is at a word and must still leave the marks' room.
+    const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '
+    const page = withPage((p) => {
+      for (const s of p.steps) {
+        s.body = words.repeat(4)
+        s.chunks = ['sample-r01', 'sample-t01']
+      }
+      for (const c of p.capabilities) {
+        c.body = words.repeat(4)
+        c.chunks = ['sample-r01', 'sample-t01']
+      }
+    }).page
+    assert.deepEqual(briefOverBudget(fitBrief(page, true).page, true), [])
+  })
+
   test('fitBrief leaves a page that fits unchanged', ({ assert }) => {
     const fitted = fitBrief(SAMPLE_BRIEF.page, true)
     assert.deepEqual(fitted.cut, [])

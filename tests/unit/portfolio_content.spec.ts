@@ -298,6 +298,22 @@ test.group('portfolio content: continuation page', () => {
     assert.isTrue(fitted.page.rows[0].body.startsWith('Each reviewer cleared 400.'))
   })
 
+  test('fitEntry keeps room for the marks when it cuts mid-sentence or cuts a constraint', ({
+    assert,
+  }) => {
+    const words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor '
+    const rows = Array.from({ length: 8 }, (_, i) => ({
+      label: `Row ${i + 1}`,
+      body: words.repeat(12),
+      constraint: i % 2 ? words.repeat(3) : undefined,
+      chunks: [`d${i}-c0`, `d${i + 1}-c1`],
+    }))
+    const fitted = fitEntry({ ...page(), rows }).page
+    assert.lengthOf(fitted.rows, 8)
+    for (const [i, budget] of rowLines(8).entries())
+      assert.isAtMost(rowBodyLines(fitted.rows[i]), budget, `row ${i + 1}`)
+  })
+
   test('cited chunks are in reading order without repeats', ({ assert }) => {
     assert.deepEqual(citedChunks(page()), [
       'sample-r01',
