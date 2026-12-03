@@ -17,10 +17,8 @@ import {
 } from '../../shared/canvas/portfolio/quality.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE, SAMPLE_BRIEF, SAMPLE_DETAIL } from '../../shared/canvas/portfolio/sample.ts'
-import { ENTRY } from '../../shared/canvas/portfolio/tokens.ts'
 import {
   ENTRIES_BY_DEPTH,
-  ROWS_BY_DEPTH,
   entryCount,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
 
@@ -41,13 +39,9 @@ test.group('portfolio content: schemas', () => {
     assert.isFalse(portfolioPlanSchema.safeParse({ ...plan, entries: [] }).success)
   })
 
-  test('the number of entries and rows follow the depth', ({ assert }) => {
+  test('the number of entries follows the depth', ({ assert }) => {
     assert.deepEqual(entryCount('standard', 'auto'), ENTRIES_BY_DEPTH.standard)
     assert.deepEqual(entryCount('concise', 3), { min: 3, max: 3 })
-    assert.deepEqual(ROWS_BY_DEPTH.detailed, { min: 8, max: 8 })
-    assert.isTrue(
-      Object.values(ROWS_BY_DEPTH).every((r) => r.min >= ENTRY.minRows && r.max <= ENTRY.maxRows)
-    )
   })
 })
 

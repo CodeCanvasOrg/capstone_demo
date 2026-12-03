@@ -412,7 +412,7 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     extra: SourceChunk[] = []
   ): Promise<Written> {
-    // TODO: `extra` (the next best evidence) only serves "Add depth" (adjust) now that the page has no rows.
+    // `extra` is used by `adjust` only; kept for the regenerate call signature.
     void extra
     const first = await this.produceBrief(ctx, plan, index, chunks, earlier)
     const brief = await this.fitBriefPage(ctx, plan, index, chunks, earlier, first)

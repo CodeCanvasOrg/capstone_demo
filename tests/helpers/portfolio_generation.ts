@@ -179,7 +179,6 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
       reviewer_notes: [],
     } as BriefPage
   }
-  // TODO(assembly-sources): the functional tests still assert the old row-based entry; update them with the pipeline.
   proto.writeCaseStudyDetail = async () => null
   proto.writePortfolioCover = async (input) => {
     calls.push({ kind: 'cover', corrections: input.corrections ?? [], model: input.model })
