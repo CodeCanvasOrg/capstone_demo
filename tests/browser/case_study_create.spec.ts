@@ -108,9 +108,9 @@ test.group('New case study: the portfolio layout', (group) => {
     await working
     await page.getByRole('button', { name: 'Show pages' }).first().click()
     await page.waitForLoadState('load')
-    await page.frameLocator('iframe.gjs-frame').locator('.cv-sheet').nth(4).waitFor()
+    await page.frameLocator('iframe.gjs-frame').locator('.cv-sheet').nth(3).waitFor()
     const strip = page.getByRole('navigation', { name: 'Pages' })
-    for (const label of ['Cover', 'Entry 1', 'Sources 1', 'Entry 2', 'Sources 2'])
+    for (const label of ['Cover', 'Entry 1', 'Entry 2', 'Sources'])
       assert.include(await strip.innerText(), label)
     assert.deepEqual(errors, [])
   }).timeout(60_000)
