@@ -82,7 +82,7 @@ Each item names the functions it edits. Where two items touch one file they edit
   - Fix: In `pageLabel` add `if (design === 'detail') return \`Entry ${count('brief') + standalone(before)} · detail\``and mention it in the doc comment ("a v1 detail page"). Contract enum:`[cover, brief, entry, detail, sources, ai_page]`with a comment`# detail: runs saved before v2`. Unit test: `[cover, brief, detail, sources]`labels index 2`Entry 1 · detail`.
   - Verify: unit tests, typecheck and lint only: `npm run typecheck && npm run lint && node ace test unit --files tests/unit/portfolio_page_labels.spec.ts && npx prettier --check postman/contracts/canvas-generation.yaml`
 
-- [ ] **E10 — `docs/case-study-portfolio.md` still describes detail pages** (severity: low)
+- [x] **E10 — `docs/case-study-portfolio.md` still describes detail pages** (severity: low)
   - Files: `docs/case-study-portfolio.md:44-49`
   - Problem: "0 to 2 `detail` pages", "`writeCaseStudyDetail` per planned detail page", "Detail pages get no pictures".
   - Fix: Rewrite the paragraph: `cover`, then per entry a `brief` page (one full page) and at most one `entry` continuation page in the classic row layout (all text black) when the sources hold enough and its rows fill the page, then one `sources` appendix (`docs/case-study-brief-v2-plan.md`). Pipeline: plan, retrieve, write each entry (`writeCaseStudyBrief`, an expand call when the brief is short, then `writeCaseStudyContinuation` when planned), write the cover, choose pictures (the brief's one picture first, then unused real pictures for continuation pages), illustrate briefs with none, compose. Then `npx prettier --write docs/case-study-portfolio.md`.
