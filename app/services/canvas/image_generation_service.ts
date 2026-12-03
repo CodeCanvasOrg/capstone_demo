@@ -6,20 +6,22 @@ import type { GenerationRecord } from '#models/document_image'
 import DocumentImageService from '#services/documents/document_image_service'
 import OpenRouterService from '#services/open_router_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
-import { COLORS, ILLUSTRATION_LABEL } from '../../../shared/canvas/portfolio/tokens.ts'
+import {
+  COLORS,
+  HERO_FRAME_PT,
+  ILLUSTRATION_LABEL,
+} from '../../../shared/canvas/portfolio/tokens.ts'
 
 /** Model used when `CANVAS_IMAGE_MODEL` is not set (docs/image-generation-research.md). */
 export const DEFAULT_IMAGE_MODEL = 'google/gemini-3.1-flash-image'
 export { ILLUSTRATION_LABEL }
 
-/** The brief's hero card in points: the landscape frame a generated picture is fitted to. */
-export const HERO_FRAME_PT = { w: 190, h: 150 }
-/** The aspect ratio asked of the model for the hero card (4:3, the closest it offers to 190 x 150). */
-export const GENERATION_ASPECT = '4:3'
-/** Pixels of the hero card at 300 dpi (792 x 625): what a generated picture is fitted to. */
+/** The aspect ratio asked of the model: the hero card's picture area is about 3:2 (174 x 114 pt). */
+export const GENERATION_ASPECT = '3:2'
+/** Pixels of the hero card's picture area at 300 dpi, without the label strip: what a generated picture is fitted to. */
 export const PRINT_SIZE = {
   width: Math.round((HERO_FRAME_PT.w / 72) * 300),
-  height: Math.round((HERO_FRAME_PT.h / 72) * 300),
+  height: Math.round(((HERO_FRAME_PT.h - HERO_FRAME_PT.labelStrip) / 72) * 300),
 }
 /** Shortest edge a model's picture may have: under this it would print soft after fitting. */
 const MIN_SOURCE_EDGE = 640
