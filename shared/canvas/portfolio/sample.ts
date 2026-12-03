@@ -171,7 +171,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
     },
     {
       label: 'Research',
-      body: 'Staff interviews and a review of anonymised declarations identified repeated retyping and missing fields.',
+      body: 'Staff interviews and a review of anonymised declarations identified repeated retyping, missing fields and late corrections as the main sources of delay.',
       chunks: ['sample-r06'],
     },
     {
@@ -182,7 +182,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
     },
     {
       label: 'Evaluation',
-      body: 'Four of five participants completed the prototype task without assistance in a moderated session.',
+      body: 'Four of five participants completed the prototype task without assistance in a moderated session, and every participant checked the extracted fields first.',
       chunks: ['sample-t01'],
     },
     {
@@ -192,7 +192,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
     },
     {
       label: 'Next steps',
-      body: 'Validate accessibility with service users, then measure repeat contact during a limited pilot.',
+      body: 'Validate accessibility with service users, then measure repeat contact and correction time during a limited pilot with one brokerage team.',
       chunks: ['sample-a01', 'sample-a04'],
     },
   ],
