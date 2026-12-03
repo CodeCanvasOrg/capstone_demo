@@ -24,9 +24,9 @@ export const PORTFOLIO_PAGES = [
     blurb: 'One page per project: results, challenge, solution, how it works.',
   },
   {
-    id: 'detail',
-    label: 'Detail',
-    blurb: 'Optional deeper page with a table, cards and a note.',
+    id: 'entry',
+    label: 'Entry',
+    blurb: 'Optional second page in the classic layout for entries with more evidence.',
   },
   { id: 'sources', label: 'Sources', blurb: 'Every cited document, once, at the end.' },
 ] as const
@@ -130,8 +130,8 @@ export function TemplateGallery({ templates }: { templates: TemplateInfo[] | nul
         <div>
           <h3 className="text-sm font-semibold">{whole?.name ?? 'Navy and gold portfolio'}</h3>
           <p className="text-xs text-muted-foreground">
-            One template for every portfolio. A cover, then a brief page (and optional detail pages)
-            for each project, and one sources page at the end
+            One template for every portfolio. A cover, then a brief page (and an optional second
+            page) for each project, and one sources page at the end
             {whole ? `. Version ${whole.version}.` : '.'}
           </p>
         </div>

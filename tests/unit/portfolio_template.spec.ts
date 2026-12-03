@@ -34,6 +34,8 @@ import {
 import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
   ENTRY,
+  FOOTER,
+  PAGE,
   PT,
   ROW_HEIGHTS_8,
   ROW_LINES_8,
@@ -377,7 +379,7 @@ test.group('portfolio template: composer', () => {
       ).length,
       4
     )
-    // The header is the detail page's: badge, caps eyebrow, heading, lead.
+    // The header: badge, caps eyebrow, heading, lead.
     assert.equal(at('sources.section_number'), 'S')
     assert.equal(at('sources.section_label'), 'SOURCES')
     assert.equal(at('sources.title'), 'Sources and evidence')
@@ -450,5 +452,143 @@ test.group('portfolio template: composer', () => {
     })
     assert.equal(locatorOf([infos[0]]).locator, 'Page 4 · chunks 4')
     assert.equal(locatorOf([{ fileName: 'b.txt', chunkIndex: 0 }]).locator, 'Chunks 1')
+  })
+})
+
+test.group('portfolio template: continuation page', () => {
+  const continuation = () => sample().sheets[2]
+  const imagesOf = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ imageId: `img-${i + 1}`, alt: `Picture ${i + 1}` }))
+  /** The sample entry with a continuation page and these pictures (the first is the brief's). */
+  const withImages = (n: number): EntryInput => ({
+    ...SAMPLE.entries[0],
+    sampleFigure: false,
+    images: imagesOf(n),
+  })
+
+  test('every text frame is black; only the number on the navy pill is white', ({ assert }) => {
+    for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(3)] })]) {
+      const sheet = canvas.sheets[2]
+      const texts = sheet.frames.filter((f) => f.kind === 'text')
+      assert.isAbove(texts.length, 10)
+      for (const f of texts) {
+        const st = f.style as { color?: string; strongColor?: string; citeColor?: string }
+        if (f.id.endsWith('-entry-sectionnumber')) {
+          assert.equal(st.color, 'white')
+          assert.equal((f.style as { fill?: string }).fill, 'primary')
+        } else {
+          assert.equal(st.color, '#000000', f.id)
+          if (st.strongColor) assert.equal(st.strongColor, '#000000', f.id)
+          if (st.citeColor) assert.equal(st.citeColor, '#000000', f.id)
+        }
+      }
+    }
+  })
+
+  test('the constraint is bold and the rows keep their old slot ids', ({ assert }) => {
+    const canvas = sample()
+    const body = frame(canvas, 2, 'entry.rows.3.body')!
+    assert.equal(body.kind, 'text')
+    const doc = (body as unknown as { doc: { content: { text?: string; marks?: unknown }[] }[] })
+      .doc
+    const first = doc[0].content[0]
+    assert.deepEqual(first.marks, [{ type: 'bold' }])
+    assert.equal(first.text, SAMPLE_CONTINUATION.rows[2].constraint)
+    for (const slot of ['entry.title', 'entry.section_label', 'entry.intro', 'entry.rows.1.label'])
+      assert.exists(frame(canvas, 2, slot), slot)
+    assert.equal(textOf(frame(canvas, 2, 'entry.section_number')!), '01')
+    assert.equal(textOf(frame(canvas, 2, 'entry.section_label')!), SAMPLE_CONTINUATION.category)
+  })
+
+  test('frames sit inside the page and nothing but the footer is over the footer', ({ assert }) => {
+    for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(4)] })]) {
+      for (const f of canvas.sheets[2].frames) {
+        if (f.kind === 'art') continue
+        assert.isAtLeast(f.geo.x, 0, f.id)
+        assert.isAtLeast(f.geo.y, 0, f.id)
+        assert.isAtMost(f.geo.x + f.geo.w, pt(PAGE.w) + 1, f.id)
+        assert.isAtMost(f.geo.y + f.geo.h, pt(PAGE.h) + 1, f.id)
+        if (!/-entry-(doctitle|pagecounter)$/.test(f.id))
+          assert.isAtMost(f.geo.y + f.geo.h, pt(FOOTER.y) + 1, `${f.id} reaches the footer`)
+      }
+    }
+  })
+
+  test('without pictures the rows use the whole width; with pictures a figure frame and cells', ({
+    assert,
+  }) => {
+    const wide = composePortfolio({ ...SAMPLE, entries: [withImages(0)] })
+    const rowW = (c: CanvasDocument) => frame(c, 2, 'entry.rows.1.body')!.geo.w
+    assert.notExists(frame(wide, 2, 'figure'))
+    assert.approximately(rowW(wide) / PT, 493.5, 0.6)
+    // One picture is the brief's own: the continuation has none left, so it is wide too.
+    assert.notExists(frame(composePortfolio({ ...SAMPLE, entries: [withImages(1)] }), 2, 'figure'))
+    for (const n of [1, 2, 3, 4]) {
+      const canvas = composePortfolio({ ...SAMPLE, entries: [withImages(n + 1)] })
+      assert.exists(frame(canvas, 2, 'figure'))
+      assert.lengthOf(
+        canvas.sheets[2].frames.filter((f) => f.kind === 'image'),
+        n
+      )
+      assert.approximately(rowW(canvas) / PT, ENTRY.rowsW, 0.6)
+    }
+  })
+
+  test('the continuation figure takes real pictures only, never the brief’s and never an illustration', ({
+    assert,
+  }) => {
+    const entry: EntryInput = {
+      ...SAMPLE.entries[0],
+      sampleFigure: false,
+      images: [
+        { imageId: 'brief-pic', alt: 'On the brief' },
+        { imageId: 'ai', alt: 'Generated', generated: true },
+        { imageId: 'real', alt: 'Real' },
+      ],
+    }
+    const canvas = composePortfolio({ ...SAMPLE, entries: [entry] })
+    const ids = canvas.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : []))
+    assert.deepEqual(ids, ['real'])
+    const explicit = composePortfolio({
+      ...SAMPLE,
+      entries: [{ ...entry, continuationImages: [{ imageId: 'x', alt: 'X' }] }],
+    })
+    assert.deepEqual(
+      explicit.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : [])),
+      ['x']
+    )
+  })
+
+  test('a document with continuations goes cover, brief, continuation, sources and parses', ({
+    assert,
+  }) => {
+    const canvas = composePortfolio({ ...SAMPLE, entries: [SAMPLE.entries[0], SAMPLE.entries[0]] })
+    assert.deepEqual(kinds(canvas), ['cover', 'brief', 'entry', 'brief', 'entry', 'sources'])
+    assert.isTrue(parseCanvas(canvas).ok)
+    assert.equal(textOf(frame(canvas, 4, 'entry.section_number')!), '02')
+  })
+
+  test('appendix numbers equal the superscripts across brief and continuation', ({ assert }) => {
+    const canvas = sample()
+    const body = canvas.sheets.slice(0, -1)
+    const numbers = citationNumbers(body)
+    const onContinuation = citationNumbers([continuation()])
+    assert.isAbove(onContinuation.size, 0)
+    // A document cited only on the continuation page is still numbered and listed.
+    const printed = canvas.sheets
+      .at(-1)!
+      .frames.filter((f) => f.id.endsWith('-number'))
+      .map((f) => Number(textOf(f)))
+    assert.deepEqual(
+      printed,
+      [...new Set(numbers.values())].sort((a, b) => a - b)
+    )
+    for (const id of onContinuation.keys()) assert.isTrue(numbers.has(id))
+    // The superscripts the continuation prints use the document-wide numbers.
+    const reps = representatives(SAMPLE.entries, SAMPLE.sources)
+    const continuationDocs = new Set(
+      SAMPLE_CONTINUATION.rows.flatMap((r) => r.chunks.map((c) => SAMPLE.sources.get(c)!.fileName))
+    )
+    for (const doc of continuationDocs) assert.isTrue(numbers.has(reps.get(doc)!))
   })
 })

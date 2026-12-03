@@ -13,15 +13,14 @@ import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, rowLines } from './to
 export const isPortfolio = (canvas: Pick<CanvasDocument, 'template'>) =>
   canvas.template?.id === TEMPLATE_ID
 
-/** `entry` is the older row-based page, kept so canvases saved with it still report. */
-export type PortfolioKind = 'cover' | 'brief' | 'detail' | 'entry' | 'sources'
+/** `entry` is the classic row page: the continuation after a brief, or a whole entry of an older canvas. */
+export type PortfolioKind = 'cover' | 'brief' | 'entry' | 'sources'
 
 /** What a sheet is, from the slots its frames carry (frame ids end in the slot's name). */
 export function portfolioKind(sheet: Sheet): PortfolioKind | null {
   const has = (part: string) => sheet.frames.some((f) => f.id.includes(part))
   if (has('-cover-title')) return 'cover'
   if (has('-brief-headline')) return 'brief'
-  if (has('-detail-heading')) return 'detail'
   if (has('-entry-title')) return 'entry'
   if (has('-sources-title')) return 'sources'
   return null
@@ -98,7 +97,7 @@ export function portfolioReport(
 
 export type PortfolioThresholds = { minFill: number; minCitations: number; minRows: number }
 export const PORTFOLIO_THRESHOLDS: PortfolioThresholds = {
-  minFill: 0.7,
+  minFill: 0.75,
   minCitations: 2,
   minRows: ENTRY.minRows,
 }

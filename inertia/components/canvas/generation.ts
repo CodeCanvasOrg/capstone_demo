@@ -79,7 +79,9 @@ export function stepLabel(run: Run, key: (typeof STEPS)[number]['key']) {
   const step = STEPS.find((s) => s.key === key)!
   if (run.templateSet === 'ai_design') return AI_STEP_LABELS[key]
   if (key !== 'writing') return step.label
-  const entries = run.pages.filter((p) => p.design === 'brief' || p.design === 'entry')
+  const briefs = run.pages.filter((p) => p.design === 'brief')
+  // A canvas from the older layout has entry pages and no briefs; a continuation is not another entry.
+  const entries = briefs.length ? briefs : run.pages.filter((p) => p.design === 'entry')
   const done = entries.filter((p) => p.status !== 'pending').length
   return entries.length && run.status === 'writing'
     ? `Writing entry ${Math.min(done + 1, entries.length)} of ${entries.length}`
@@ -99,7 +101,7 @@ export const stepIndex = (run: Run) =>
 export type Quality = { level: 'ok' | 'warn' | 'bad'; reasons: string[] }
 
 /**
- * Amber when a page is under its fill floor (70% of its space for an entry; 35% for a brief,
+ * Amber when a page is under its fill floor (75% of its space for an entry page; 35% for a brief,
  * whose fill counts only the challenge and solution, matching the backend's `minFill / 2`),
  * cites fewer than two sources or has a picture under 200 dpi; red when it has placeholders to
  * fill in. The cover and the sources pages (which the application writes) have no quality to show.
@@ -116,7 +118,7 @@ export function quality(page: RunPage): Quality | null {
     if (level === 'ok') level = 'warn'
     reasons.push(reason)
   }
-  const floor = page.design === 'brief' ? 0.35 : 0.7
+  const floor = page.design === 'brief' ? 0.35 : 0.75
   if (page.fill !== null && page.fill < floor) warn(`${Math.round(page.fill * 100)}% full`)
   if (page.citations < 2) warn(page.citations ? 'One citation' : 'No citations')
   if (page.dpi !== null && page.dpi < 200)

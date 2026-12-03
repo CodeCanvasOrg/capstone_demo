@@ -151,9 +151,7 @@ export default class CanvasGenerationService {
       throw conflict('The pages were rearranged after they were generated. Generate them again.')
     const row = rows.find((r) => r.pageIndex === index)
     if (!row) throw missingResource()
-    if (row.designId === 'entry' || rows.some((r) => r.designId === 'entry'))
-      throw conflict('These pages use an older layout. Generate them again.')
-    if (!['cover', 'brief', 'detail'].includes(row.designId))
+    if (!['cover', 'brief', 'entry'].includes(row.designId))
       throw conflict('The application writes this page; there is nothing to regenerate.')
     return { doc, run, canvas, rows, row }
   }

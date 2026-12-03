@@ -72,7 +72,7 @@ test.group('canvas:density, canvas:plan and canvas:generate', (group) => {
     assert.notEqual(one.exitCode, 1)
     const json = JSON.parse(one.logger.getLogs().at(-1)!.message)
     const kinds = json.documents[0].report.pages.map((p: { portfolio: string }) => p.portfolio)
-    // quality.ts names the brief and detail pages; the assembly guarantees the ends.
+    // quality.ts names the brief and entry pages; the assembly guarantees the ends.
     assert.lengthOf(kinds, 4)
     assert.equal(kinds[0], 'cover')
     assert.equal(kinds[3], 'sources')
@@ -170,7 +170,7 @@ test.group('portfolio:template:seed', (group) => {
     const rows = await system()
     assert.sameMembers(
       rows.map((r) => r.designId!),
-      ['portfolio', 'cover', 'brief', 'detail', 'sources']
+      ['portfolio', 'cover', 'brief', 'entry', 'sources']
     )
     for (const row of rows) {
       assert.equal(row.templateKey, 'portfolio')
@@ -181,7 +181,7 @@ test.group('portfolio:template:seed', (group) => {
     }
     assert.equal(rows.find((r) => r.designId === 'portfolio')!.kind, 'document')
     assert.lengthOf(rows.find((r) => r.designId === 'portfolio')!.project.sheets, 4)
-    for (const design of ['cover', 'brief', 'detail', 'sources'])
+    for (const design of ['cover', 'brief', 'entry', 'sources'])
       assert.lengthOf(rows.find((r) => r.designId === design)!.project.sheets, 1)
     const again = await exec(PortfolioTemplateSeed, ['--no-previews'])
     assert.notEqual(again.exitCode, 1)

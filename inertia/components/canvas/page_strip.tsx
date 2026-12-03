@@ -159,7 +159,7 @@ export function PageStrip({
                 ))}
                 {generated?.[index] &&
                   onAction &&
-                  ['cover', 'brief', 'detail'].includes(generated[index].design) && (
+                  ['cover', 'brief', 'entry'].includes(generated[index].design) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button

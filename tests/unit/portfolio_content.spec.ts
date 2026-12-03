@@ -75,11 +75,7 @@ test.group('portfolio quality', () => {
     const canvas = composePortfolio(SAMPLE)
     assert.isTrue(isPortfolio(canvas))
     assert.lengthOf(canvas.sheets, 4)
-    // TODO(v2 phase 2: continuation-layout): the continuation sheet is a stub with no kind yet.
-    assert.deepEqual(
-      canvas.sheets.map(portfolioKind).filter((_, i) => i !== 2),
-      ['cover', 'brief', 'sources']
-    )
+    assert.deepEqual(canvas.sheets.map(portfolioKind), ['cover', 'brief', 'entry', 'sources'])
     const report = portfolioReport(canvas)
     assert.lengthOf(report.pages, canvas.sheets.length)
     assert.deepEqual(portfolioProblems(report.pages[0]), [])
