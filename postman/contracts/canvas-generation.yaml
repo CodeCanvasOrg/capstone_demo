@@ -33,7 +33,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/CreateCaseStudyRequest' }
       responses:
-        '302': { description: Created; Location is the canvas page (canvas path) or the case study page }
+        '302':
+          { description: Created; Location is the canvas page (canvas path) or the case study page }
         '422': { description: Canvas options the portfolio does not offer, or an invalid brief }
   /workspaces/{workspaceId}/canvas-templates:
     get:
@@ -41,13 +42,20 @@ paths:
       summary: The page-design thumbnails the New case study form shows (no document needed)
       parameters: [{ $ref: '#/components/parameters/workspaceId' }]
       responses:
-        '200': { description: 'The templates, each with a previewUrl under /workspaces/:id/canvas-templates/:templateId/preview' }
+        '200':
+          {
+            description: 'The templates, each with a previewUrl under /workspaces/:id/canvas-templates/:templateId/preview',
+          }
         '404': { description: CANVAS_EDITOR is not pilot }
   /workspaces/{workspaceId}/documents/{documentId}/canvas/generate:
     post:
       operationId: generateCanvasPages
       summary: Queue the generation of a document's pages
-      parameters: [{ $ref: '#/components/parameters/workspaceId' }, { $ref: '#/components/parameters/documentId' }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/workspaceId' },
+          { $ref: '#/components/parameters/documentId' },
+        ]
       requestBody:
         required: true
         content:
@@ -63,13 +71,18 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/Queued' }
         '404': { description: Flags off, or no such document in this workspace }
-        '409': { description: Stale baseVersionId, a generation already running, or a reused mutationId }
+        '409':
+          { description: Stale baseVersionId, a generation already running, or a reused mutationId }
         '422': { description: Options the dialog does not offer }
   /workspaces/{workspaceId}/documents/{documentId}/canvas/generation:
     get:
       operationId: getCanvasGeneration
       summary: The latest run of the document
-      parameters: [{ $ref: '#/components/parameters/workspaceId' }, { $ref: '#/components/parameters/documentId' }]
+      parameters:
+        [
+          { $ref: '#/components/parameters/workspaceId' },
+          { $ref: '#/components/parameters/documentId' },
+        ]
       responses:
         '200':
           description: The latest run, or null before the first
@@ -111,14 +124,23 @@ paths:
                 properties:
                   data: { $ref: '#/components/schemas/Queued' }
         '404': { description: Flags off, or no such page }
-        '409': { description: No generated pages, pages rearranged since, or a sources page, which the application writes, or pages made by a retired template }
+        '409':
+          {
+            description: No generated pages,
+            pages rearranged since,
+            or a sources page,
+            which the application writes,
+            or pages made by a retired template,
+          }
         '422': { description: Unknown mode }
 components:
   securitySchemes:
     session: { type: apiKey, in: cookie, name: adonis-session }
   parameters:
-    workspaceId: { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
-    documentId: { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
+    workspaceId:
+      { name: workspaceId, in: path, required: true, schema: { type: string, format: uuid } }
+    documentId:
+      { name: documentId, in: path, required: true, schema: { type: string, format: uuid } }
     index: { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }
   schemas:
     CreateCaseStudyRequest:
@@ -128,17 +150,31 @@ components:
         title: { type: string, maxLength: 255 }
         description: { type: string, maxLength: 20000 }
         sourceMode: { type: string, enum: [files, input_only] }
-        files: { type: array, items: { type: object, properties: { id: { type: string, format: uuid } } } }
-        templateId: { type: string, nullable: true, description: '`brochure` for the layouts below; null for a plain text document' }
+        files:
+          {
+            type: array,
+            items: { type: object, properties: { id: { type: string, format: uuid } } },
+          }
+        templateId:
+          {
+            type: string,
+            nullable: true,
+            description: '`brochure` for the layouts below; null for a plain text document',
+          }
         canvas:
           type: object
           description: Stored as the layout's canvas options when canvas generation is on
           properties:
             templateSet: { type: string, enum: [portfolio, ai_design], default: portfolio }
-            entries: { oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 1, maximum: 6 }], default: auto }
+            entries:
+              {
+                oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 1, maximum: 6 }],
+                default: auto,
+              }
             depth: { type: string, enum: [concise, standard, detailed], default: standard }
             images: { type: boolean, default: true }
-        brochure: { type: object, description: 'Used instead of `canvas` when canvas generation is off' }
+        brochure:
+          { type: object, description: 'Used instead of `canvas` when canvas generation is off' }
     Options:
       type: object
       description: |
@@ -148,11 +184,31 @@ components:
         With `ai_design`, `entries` N means a cover and N pages (else `pages`, else the depth decides),
         and page actions on the result answer 409 ("AI-designed pages are generated again as a whole").
       properties:
-        depth: { type: string, enum: [concise, standard, detailed], default: standard, description: 'Rows an entry carries: 4 to 5, 6 to 7, 8' }
-        entries: { oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 1, maximum: 6 }], default: auto }
-        templateSet: { type: string, enum: [portfolio, ai_design, academic_report, research_brief, brochure], default: portfolio }
+        depth:
+          {
+            type: string,
+            enum: [concise, standard, detailed],
+            default: standard,
+            description: 'Rows an entry carries: 4 to 5, 6 to 7, 8',
+          }
+        entries:
+          {
+            oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 1, maximum: 6 }],
+            default: auto,
+          }
+        templateSet:
+          {
+            type: string,
+            enum: [portfolio, ai_design, academic_report, research_brief, brochure],
+            default: portfolio,
+          }
         profile: { type: string, enum: [academic, informative], default: informative }
-        pages: { oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 3, maximum: 16 }], default: auto, description: 'ai_design only: the exact number of designed pages' }
+        pages:
+          {
+            oneOf: [{ type: string, enum: [auto] }, { type: integer, minimum: 3, maximum: 16 }],
+            default: auto,
+            description: 'ai_design only: the exact number of designed pages',
+          }
         images: { type: boolean, default: true }
     GenerateRequest:
       type: object
@@ -171,7 +227,12 @@ components:
       properties:
         id: { type: string, format: uuid }
         taskId: { type: string, format: uuid, nullable: true }
-        status: { type: string, enum: [queued, planning, retrieving, writing, fitting, images, composing, ready, failed] }
+        status:
+          {
+            type: string,
+            enum:
+              [queued, planning, retrieving, writing, fitting, images, composing, ready, failed],
+          }
         profile: { type: string }
         depth: { type: string }
         templateSet: { type: string }
@@ -198,7 +259,7 @@ components:
             type: object
             properties:
               index: { type: integer }
-              design: { type: string, enum: [cover, entry, sources] }
+              design: { type: string, enum: [cover, brief, detail, entry, sources, ai_page] }
               status: { type: string, enum: [pending, written, fitted, failed] }
               purpose: { type: string }
               words: { type: integer, nullable: true }
