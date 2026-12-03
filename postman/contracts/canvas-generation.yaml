@@ -259,7 +259,7 @@ components:
             type: object
             properties:
               index: { type: integer }
-              design: { type: string, enum: [cover, brief, entry, sources, ai_page] }
+              design: { type: string, enum: [cover, brief, entry, detail, sources, ai_page] } # detail: runs saved before v2
               status: { type: string, enum: [pending, written, fitted, failed] }
               purpose: { type: string }
               words: { type: integer, nullable: true }
