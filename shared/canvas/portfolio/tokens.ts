@@ -27,6 +27,8 @@ export const COLORS = {
   goldDark: '#8a6a10',
   paper: '#f6f4ee',
   white: '#ffffff',
+  /** All text of the continuation page, the pill number on navy apart. */
+  black: '#000000',
   muted: '#6b7280',
   /** Soft text on navy. */
   light: '#c9d0e0',
@@ -420,82 +422,43 @@ export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle 
   }
 }
 
-// ---------------------------------------------------------------------- DETAIL
+// -------------------------------------------------------------------- APPENDIX
 
 /**
- * The detail page (design id `detail`, the 7/11 layout). Type roles live here, apart from `TYPE`,
- * so the brief page's additions to that table cannot clash with them; `detailStyle` turns one
- * into a frame style exactly as `style` does, and `measure.ts` accepts the specs directly.
+ * The sources appendix header: badge "S", eyebrow, heading, gold rule and one lead line. These
+ * are the values the removed v1 detail page gave it, kept so the appendix looks the same.
  */
-export const DETAIL_TYPE = {
+export const APPENDIX_TYPE = {
   badge: { size: 9, line: 12, weight: 700, tracking: 0.5, color: 'white' },
   eyebrow: { size: 9, line: 12, weight: 700, tracking: 1.8, color: 'gold', caps: true },
-  heading: {
-    size: 26,
-    line: 31,
-    weight: 700,
-    tracking: -0.8,
-    color: 'navy',
-    display: true,
-  },
+  heading: { size: 26, line: 31, weight: 700, tracking: -0.8, color: 'navy', display: true },
   lead: { size: 12, line: 18, weight: 400, color: 'inkSecondary' },
-  tableHead: { size: 7.5, line: 12, weight: 700, tracking: 1.05, color: 'navy', caps: true },
-  cell: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
-  cellFirst: { size: 9.5, line: 13.5, weight: 700, color: 'navy' },
-  cardsTitle: { size: 15, line: 20, weight: 700, color: 'navy' },
-  cardTitle: { size: 10.5, line: 14, weight: 700, color: 'navy' },
-  cardBody: { size: 9, line: 13, weight: 400, color: 'inkSecondary' },
-  calloutTitle: { size: 8, line: 12, weight: 700, tracking: 1.2, color: 'navy', caps: true },
-  calloutBody: { size: 9.5, line: 13.5, weight: 400, color: 'navy' },
 } as const satisfies Record<string, TypeSpec>
-export type DetailTypeRole = keyof typeof DETAIL_TYPE
+export type AppendixTypeRole = keyof typeof APPENDIX_TYPE
 
-/** A detail role as a canvas frame style. */
-export function detailStyle(role: DetailTypeRole, extra: FrameStyle = {}): FrameStyle {
-  const t: TypeSpec = DETAIL_TYPE[role]
+/** An appendix header role as a canvas frame style. */
+export function appendixStyle(role: AppendixTypeRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = APPENDIX_TYPE[role]
   return {
     size: t.size,
     lineHeight: Math.round((t.line / t.size) * 1000) / 10,
     weight: t.weight,
-    family: t.display ? 'display' : 'brand',
+    family: 'display' in t && t.display ? 'display' : 'brand',
     color: tone(t.color),
-    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
-    ...(t.caps ? { caps: true } : {}),
+    ...('tracking' in t && t.tracking
+      ? { tracking: Math.round((t.tracking / t.size) * 1000) }
+      : {}),
+    ...('caps' in t && t.caps ? { caps: true } : {}),
     ...extra,
   }
 }
 
-export const DETAIL = {
+export const APPENDIX = {
   top: 57,
   badge: { w: 24, h: 17, radius: 4, gap: 9 },
-  heading: { y: 84, lines: 1 },
+  heading: { y: 84 },
   rule: { gap: 8, w: 110, h: 4 },
-  lead: { gap: 17, w: 370, lines: 3 },
-  /** Space kept between the last block and the footer. */
-  bottomGap: 20,
-  /** Space above each block that follows another. */
+  lead: { gap: 17, w: 370 },
+  /** Space above the first group, under the lead. */
   blockGap: 24,
-  table: {
-    maxLines: 4,
-    head: { h: 24, padTop: 8 },
-    ruleH: 1.5,
-    rowPad: 9,
-    padRight: 14,
-    minColW: 80,
-    minRows: 2,
-  },
-  cards: {
-    titleH: 20,
-    titleGap: 12,
-    gap: 12,
-    pad: 12,
-    radius: 5,
-    titleLines: 2,
-    bodyLines: 4,
-    titleBodyGap: 4,
-    perRow: 3,
-  },
-  callout: { pad: 12, edge: 4, titleGap: 3, bodyLines: 3 },
 } as const
-
-export const DETAIL_LEAD_W = DETAIL.lead.w

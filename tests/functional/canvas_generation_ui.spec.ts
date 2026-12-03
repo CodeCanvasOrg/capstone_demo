@@ -38,14 +38,14 @@ test.group('Portfolio template gallery and image text', (group) => {
     const res = await client.get(base).headers(json).loginAs(a.user)
     res.assertStatus(200)
     const portfolio = res.body().data.filter((t: any) => t.category === 'portfolio')
-    // The whole sample first, then cover, brief, detail and sources in reading order.
+    // The whole sample first, then cover, brief, entry and sources in reading order.
     assert.deepEqual(
       portfolio.map((t: any) => [t.kind, t.designId]),
       [
         ['document', 'portfolio'],
         ['sheet', 'cover'],
         ['sheet', 'brief'],
-        ['sheet', 'detail'],
+        ['sheet', 'entry'],
         ['sheet', 'sources'],
       ]
     )
@@ -54,8 +54,8 @@ test.group('Portfolio template gallery and image text', (group) => {
     assert.equal(brief.templateKey, 'portfolio')
     assert.isNull(brief.previewUrl)
     assert.deepInclude(brief.slots.brief.images, { max: 1 })
-    assert.deepInclude(portfolio.find((t: any) => t.designId === 'detail').slots.detail.perEntry, {
-      max: 2,
+    assert.deepInclude(portfolio.find((t: any) => t.designId === 'entry').slots.entry.perEntry, {
+      max: 1,
     })
     assert.notProperty(brief, 'project')
     // No academic page design is offered any more.

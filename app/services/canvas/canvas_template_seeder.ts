@@ -60,7 +60,6 @@ function slotsOf(design: 'portfolio' | PortfolioDesign) {
     ...(design === 'brief' || design === 'portfolio'
       ? { brief: { images: { max: 1 }, budgets: briefSlotBudgets() } }
       : {}),
-    // TODO(v2 phase 2: continuation-layout): budgets follow the ported layout.
     ...(design === 'entry' || design === 'portfolio'
       ? { entry: { perEntry: { max: 1 }, budgets: entrySlotBudgets(6) } }
       : {}),

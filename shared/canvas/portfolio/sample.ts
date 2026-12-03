@@ -162,7 +162,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
   title: 'Automating customs documentation',
   category: 'Trade and customs',
   intro:
-    'What the brief does not show: the context, the research behind the design, how it was\nevaluated, and what comes next. Superscript numbers point to the sources at the end.',
+    'What the brief does not show: the context, the research behind the design, how it was evaluated, and what comes next. Superscript numbers point to the sources at the end.',
   rows: [
     {
       label: 'Context',
@@ -187,7 +187,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
     },
     {
       label: 'Evidence',
-      body: 'Prototype findings; production impact unmeasured.',
+      body: 'Findings come from a moderated prototype study with five participants; production impact has not been measured and no live declarations were processed.',
       chunks: ['sample-t05'],
     },
     {
