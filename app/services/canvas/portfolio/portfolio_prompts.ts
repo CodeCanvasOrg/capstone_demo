@@ -3,7 +3,6 @@ import { lengthRules, lengthTargets } from '../../../../shared/canvas/copy_rules
 import { coverSlotBudgets } from '../../../../shared/canvas/portfolio/content.ts'
 import { briefSlotBudgets } from '../../../../shared/canvas/portfolio/compose_brief.ts'
 import { detailSlotBudgets } from '../../../../shared/canvas/portfolio/compose_detail.ts'
-import { ENTRY } from '../../../../shared/canvas/portfolio/tokens.ts'
 import type { Depth } from '../../../../shared/canvas/options.ts'
 
 /**
@@ -11,13 +10,6 @@ import type { Depth } from '../../../../shared/canvas/options.ts'
  * slot budgets (tokens.json through `content.ts`), so a prompt can never promise more room than
  * the layout has. tests/unit/portfolio_prompts.spec.ts snapshots every prompt.
  */
-
-/** Legacy row counts of the old entry page; the brief has no rows (kept for the old tests). */
-export const ROWS_BY_DEPTH: Record<Depth, { min: number; max: number }> = {
-  concise: { min: 4, max: 5 },
-  standard: { min: 6, max: 7 },
-  detailed: { min: ENTRY.maxRows, max: ENTRY.maxRows },
-}
 
 /** Entries when the author leaves the count to the planner. */
 export const ENTRIES_BY_DEPTH: Record<Depth, { min: number; max: number }> = {

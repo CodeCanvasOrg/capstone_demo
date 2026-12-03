@@ -4,7 +4,6 @@ import { BaseCommand, flags } from '@adonisjs/core/ace'
 import type { CommandOptions } from '@adonisjs/core/types/ace'
 
 type Thresholds = {
-  minRows: number
   minAvgFill: number
   maxAvgFill: number
   minCitations: number

@@ -101,7 +101,7 @@ Several items touch the same file in different functions (noted per item); the h
   - Fix: Add after line 161 in `CANVAS_BASE_CSS`: `.cv-frame sup.ref+sup.ref::before{content:","}` (the canvas renderer and the editor both include `CANVAS_BASE_CSS`).
   - Verify: `npm run typecheck && node ace test unit && node ace test functional --files tests/functional/canvas_generation_ui.spec.ts`
 
-- [ ] **E15 — Phase leftovers: ROWS_BY_DEPTH, unused `minRows` threshold, writer and helper TODOs** (severity: low)
+- [x] **E15 — Phase leftovers: ROWS_BY_DEPTH, unused `minRows` threshold, writer and helper TODOs** (severity: low)
   - Files: `app/services/canvas/portfolio/portfolio_prompts.ts:6`, `:15-20`; `tests/unit/portfolio_content.spec.ts:23`, `:46-50`; `commands/eval_canvas.ts:7`; `app/services/canvas/portfolio/portfolio_writer.ts:408-409` (comment and `void extra` only); `tests/helpers/portfolio_generation.ts:182`
   - Problem: `ROWS_BY_DEPTH` ("kept for the old tests") is only read by a test; `Thresholds.minRows` in eval_canvas is never read; `write()` keeps a `TODO:` and `void extra` for a parameter it ignores; the helper keeps `// TODO(assembly-sources): the functional tests still assert the old row-based entry` although they were updated.
   - Fix: Remove `ROWS_BY_DEPTH` and the now-unused `ENTRY` import from the prompts, and its import and assertion test from `portfolio_content.spec.ts`. Remove `minRows` from the `Thresholds` type in `eval_canvas.ts`. In `write()`, replace the TODO with a one-line doc note on the parameter ("`extra` is used by `adjust` only; kept for the regenerate call signature") and keep `void extra`. Delete the TODO line in the helper.
