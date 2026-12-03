@@ -76,7 +76,7 @@ Each item names the functions it edits. Where two items touch one file they edit
   - Fix: `const wide = bodies.some((f) => f.geo.w > pt(ENTRY.rowsW) + 2)`; `const width = wide ? CONTENT_W : ENTRY.rowsW` (import `pt`). Unit test: a composed continuation with no images reports a lower fill than the same page with one picture.
   - Verify: unit tests, typecheck and lint only: `npm run typecheck && npm run lint && node ace test unit --files tests/unit/portfolio_content.spec.ts && node ace test unit --files tests/unit/canvas_density.spec.ts`
 
-- [ ] **E9 — Older v1 runs: `detail` pages are labelled "detail" and the contract no longer allows them** (severity: low)
+- [x] **E9 — Older v1 runs: `detail` pages are labelled "detail" and the contract no longer allows them** (severity: low)
   - Files: `shared/canvas/page_labels.ts` (`pageLabel` only), `postman/contracts/canvas-generation.yaml:262`, `tests/unit/portfolio_page_labels.spec.ts`
   - Problem: Runs stored before v2 still have `detail` rows; `pageLabel` falls through to the raw design name ("detail") in the strip, and the status response for such a run violates the contract's `design` enum, from which `detail` was removed.
   - Fix: In `pageLabel` add `if (design === 'detail') return \`Entry ${count('brief') + standalone(before)} · detail\``and mention it in the doc comment ("a v1 detail page"). Contract enum:`[cover, brief, entry, detail, sources, ai_page]`with a comment`# detail: runs saved before v2`. Unit test: `[cover, brief, detail, sources]`labels index 2`Entry 1 · detail`.

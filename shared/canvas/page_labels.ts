@@ -5,6 +5,7 @@
  * classic row page after a brief) and `Sources` (`Sources (2)` for a continuation page). A
  * continuation takes the number of the brief before it; the one sources appendix is at the end.
  * An `entry` page with no brief before it (a canvas saved with the older layout) is its own entry.
+ * A v1 `detail` page (runs saved before v2) is labelled as an entry with its own number.
  */
 export function pageLabel(pages: readonly { design: string }[], index: number) {
   const design = pages[index]?.design
@@ -15,6 +16,7 @@ export function pageLabel(pages: readonly { design: string }[], index: number) {
   if (design === 'sources')
     return count('sources') > 1 ? `Sources (${count('sources')})` : 'Sources'
   if (design === 'brief') return `Entry ${count('brief') + standalone(before)}`
+  if (design === 'detail') return `Entry ${count('brief') + standalone(before)} · detail`
   if (design === 'entry') {
     if (pages[index - 1]?.design === 'brief')
       return `Entry ${count('brief') + standalone(before)} · continued`

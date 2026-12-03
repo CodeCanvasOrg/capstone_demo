@@ -40,4 +40,13 @@ test.group('portfolio page strip labels', () => {
       'Sources (2)',
     ])
   })
+
+  test('a v1 detail page is labelled as a detail of its entry', ({ assert }) => {
+    assert.deepEqual(labels(['cover', 'brief', 'detail', 'sources']), [
+      'Cover',
+      'Entry 1',
+      'Entry 1 · detail',
+      'Sources',
+    ])
+  })
 })
