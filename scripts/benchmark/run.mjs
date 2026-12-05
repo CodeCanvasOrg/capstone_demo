@@ -71,7 +71,8 @@ const save = () => writeFile(path.join(out, 'results.json'), JSON.stringify(stat
 // --- LLM usage observer: wraps fetch for OpenRouter chat completions without changing behaviour
 // beyond asking OpenRouter to include usage/cost in the response.
 let currentSource = null
-const record = (call) => state.llmCalls.push({ source: currentSource, at: new Date().toISOString(), ...call })
+const record = (call) =>
+  state.llmCalls.push({ source: currentSource, at: new Date().toISOString(), ...call })
 const isChat = (url) => /\/chat\/completions(\?|$)/.test(url) && /openrouter/.test(url)
 const originalFetch = globalThis.fetch
 globalThis.fetch = async (input, init) => {
@@ -120,7 +121,8 @@ function stageOf(req) {
       write_case_study_brief: 'writer_brief',
       write_case_study_continuation: 'writer_continuation',
     }[tool] ?? (tool ? `tool:${tool}` : 'other')
-  const corrective = (req.messages ?? []).filter((m) => m.role === 'assistant' || m.role === 'tool').length > 0
+  const corrective =
+    (req.messages ?? []).filter((m) => m.role === 'assistant' || m.role === 'tool').length > 0
   return corrective ? `${base}_corrective` : base
 }
 
@@ -136,7 +138,8 @@ try {
   const { default: Documents } = await import('#services/documents/document_service')
   const { default: Operator } = await import('#services/canvas/generation/canvas_operator')
   const { default: Pipeline } = await import('#services/canvas/generation/canvas_pipeline')
-  const { default: Generation } = await import('#services/canvas/generation/canvas_generation_service')
+  const { default: Generation } =
+    await import('#services/canvas/generation/canvas_generation_service')
   const { default: Render } = await import('#services/canvas/portfolio/portfolio_render_service')
   const { default: ExportPdf } = await import('#services/exports/pdf_service')
   const { inspectPdf } = await import('#services/exports/pdf_inspector')
@@ -173,7 +176,9 @@ try {
   const tasks = new Tasks()
   const operator = new Operator()
   // Validators are looked up by name so the harness survives page-design renames.
-  const validators = Object.entries(quality).filter(([n, v]) => typeof v === 'function' && /^validate/i.test(n))
+  const validators = Object.entries(quality).filter(
+    ([n, v]) => typeof v === 'function' && /^validate/i.test(n)
+  )
 
   for (const source of selected) {
     currentSource = source.id
@@ -197,8 +202,12 @@ try {
     try {
       const t = performance.now()
       const bytes = await readFile(source.path)
-      if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) throw Error('Input SHA-256 mismatch')
-      const file = await new Upload().upload(context, { filename: path.basename(source.path), contents: bytes })
+      if (createHash('sha256').update(bytes).digest('hex') !== source.sha256)
+        throw Error('Input SHA-256 mismatch')
+      const file = await new Upload().upload(context, {
+        filename: path.basename(source.path),
+        contents: bytes,
+      })
       row.fileId = file.id
       const task = await db
         .from('workspace_tasks')
@@ -277,9 +286,14 @@ try {
         const v = validators.find(([n]) => n.toLowerCase() === `validate${p.design}`.toLowerCase())
         if (v)
           try {
-            row.validationProblems.push(...v[1](p.content, evidence).map((x) => ({ page: p.design, problem: x })))
+            row.validationProblems.push(
+              ...v[1](p.content, evidence).map((x) => ({ page: p.design, problem: x }))
+            )
           } catch (e) {
-            row.validationProblems.push({ page: p.design, problem: `validator threw: ${e.message}` })
+            row.validationProblems.push({
+              page: p.design,
+              problem: `validator threw: ${e.message}`,
+            })
           }
       }
 
@@ -310,9 +324,13 @@ try {
       row.phases.render = row.renderOk ? 'success' : 'failed'
       await writeFile(path.join(dir, 'output-text.txt'), inspected.text)
       try {
-        execFileSync('pdftoppm', ['-png', '-r', '110', path.join(dir, 'output.pdf'), path.join(dir, 'page')], {
-          stdio: 'ignore',
-        })
+        execFileSync(
+          'pdftoppm',
+          ['-png', '-r', '110', path.join(dir, 'output.pdf'), path.join(dir, 'page')],
+          {
+            stdio: 'ignore',
+          }
+        )
       } catch {}
       row.timingMs.total = performance.now() - totalStart
 

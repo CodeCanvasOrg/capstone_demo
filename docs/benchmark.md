@@ -19,12 +19,12 @@ is changed by the benchmark.
 
 ## Outputs
 
-| File | Content |
-|---|---|
-| `results.json` | raw record: protocol, models, environment, every source row, every LLM call |
-| `summary.json` / `summary.md` | aggregates (tables ready for a report) |
-| `per-source.csv` | one row per PDF |
-| `<source>/` | `generated.json`, `prepared-chunks.json`, `output.html`, `output.pdf`, `page-N.png`, `audit.json` |
+| File                          | Content                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `results.json`                | raw record: protocol, models, environment, every source row, every LLM call                       |
+| `summary.json` / `summary.md` | aggregates (tables ready for a report)                                                            |
+| `per-source.csv`              | one row per PDF                                                                                   |
+| `<source>/`                   | `generated.json`, `prepared-chunks.json`, `output.html`, `output.pdf`, `page-N.png`, `audit.json` |
 
 ## Metrics
 
@@ -39,22 +39,22 @@ attributed to the current source and to a stage from the forced tool name (`plan
 `tool:<name>`); a request that already contains assistant/tool turns is labelled `<stage>_corrective`. Judge
 calls are reported separately and excluded from generation cost. Embedding tokens are not captured.
 
-**Accuracy and grounding** (`scripts/benchmark/audit.mjs`). A *claim* is any client-facing text field of a
+**Accuracy and grounding** (`scripts/benchmark/audit.mjs`). A _claim_ is any client-facing text field of a
 content page (reviewer notes, summaries and illustration prompts excluded) with ≥ 6 words or a number; its
 citations are the nearest `chunks` array in its own object.
 
-- *Claim precision* — an LLM judge (default `anthropic/claude-sonnet-5.5`, a different model from the
+- _Claim precision_ — an LLM judge (default `anthropic/claude-sonnet-5.5`, a different model from the
   Haiku writer, temperature 0) labels up to 20 claims per source (all numeric claims first, then document
   order), each shown **only with the chunks it cites** (uncited claims with the full source):
   supported / partial / unsupported / unverifiable. Precision = supported ÷ (supported + partial +
   unsupported); lenient precision counts partial as supported.
-- *Hallucinated-number rate* — numbers in client copy that appear nowhere in the source text (after
+- _Hallucinated-number rate_ — numbers in client copy that appear nowhere in the source text (after
   normalising `1,000` → `1000`, `90 %` → `90%`).
-- *Number citation precision* — numbers found in the claim's own cited chunks, excluding framing fields
+- _Number citation precision_ — numbers found in the claim's own cited chunks, excluding framing fields
   (headline, subhead, CTA, footnotes) that are not expected to carry citations.
-- *Citation coverage* — share of substantive non-framing claims that cite at least one valid chunk;
-  *invalid chunk ids* counts cited ids that are not chunks of the source.
-- *Validator problems* — `validate<design>` functions exported by `shared/canvas/portfolio/quality.ts`.
+- _Citation coverage_ — share of substantive non-framing claims that cite at least one valid chunk;
+  _invalid chunk ids_ counts cited ids that are not chunks of the source.
+- _Validator problems_ — `validate<design>` functions exported by `shared/canvas/portfolio/quality.ts`.
 
 **Output quality.** From `portfolioReport`: pages, page kinds, words and fill per page, overlaps,
 placeholders; whether a continuation page was produced; PDF page count equals canvas sheet count; PDF bytes

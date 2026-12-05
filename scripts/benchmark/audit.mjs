@@ -26,7 +26,11 @@ const FRAMING = /^(headline|subhead|title|category|cta|footnotes|sectionHeader|h
 const NUMBER = /(?<![\w.])\d+(?:[.,]\d+)*(?:\s?%|\s?x\b|\+)?/g
 
 /** Normalise "1,000" → "1000", "90 %" → "90%" so source and output compare equal. */
-const norm = (n) => n.replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, '').toLowerCase()
+const norm = (n) =>
+  n
+    .replace(/(\d),(?=\d{3}\b)/g, '$1')
+    .replace(/\s+/g, '')
+    .toLowerCase()
 
 function numbersIn(text) {
   return [...text.matchAll(NUMBER)].map((m) => norm(m[0]))
@@ -43,7 +47,8 @@ function* fields(value, path = '', inherited = []) {
     return
   }
   if (value && typeof value === 'object') {
-    const own = Array.isArray(value.chunks) && value.chunks.length ? value.chunks.map(String) : inherited
+    const own =
+      Array.isArray(value.chunks) && value.chunks.length ? value.chunks.map(String) : inherited
     for (const [k, v] of Object.entries(value)) {
       if (SKIP_KEYS.has(k)) continue
       yield* fields(v, path ? `${path}.${k}` : k, own)
@@ -93,17 +98,23 @@ export function audit(generated, chunks) {
       claims: claims.length,
       substantiveClaims: substantive.length,
       citedClaims: substantive.filter((c) => c.cited).length,
-      citationCoverage: substantive.length ? substantive.filter((c) => c.cited).length / substantive.length : null,
+      citationCoverage: substantive.length
+        ? substantive.filter((c) => c.cited).length / substantive.length
+        : null,
       invalidChunkIds: [...new Set(claims.flatMap((c) => c.invalidChunkIds))],
       numbers: numbers.length,
       numbersInCitedChunks: numbers.filter((n) => n.inCitedChunks).length,
       numbersInSourceOnly: numbers.filter((n) => !n.inCitedChunks && n.inSource).length,
       numbersNotInSource: numbers.filter((n) => !n.inSource).length,
       // A number that appears nowhere in the source PDF is the hallucinated-number signal.
-      hallucinatedNumberRate: numbers.length ? numbers.filter((n) => !n.inSource).length / numbers.length : null,
+      hallucinatedNumberRate: numbers.length
+        ? numbers.filter((n) => !n.inSource).length / numbers.length
+        : null,
       citableNumbers: citable.length,
       citableNumbersInCitedChunks: citable.filter((n) => n.inCitedChunks).length,
-      numberCitationPrecision: citable.length ? citable.filter((n) => n.inCitedChunks).length / citable.length : null,
+      numberCitationPrecision: citable.length
+        ? citable.filter((n) => n.inCitedChunks).length / citable.length
+        : null,
     },
     chunkText: byId,
   }
@@ -125,7 +136,12 @@ export async function judge(result, { fetchImpl, baseUrl, apiKey, model, max = 2
   const items = sample.map((c, i) => ({
     i,
     claim: c.text,
-    evidence: c.cited ? c.chunkIds.map((id) => result.chunkText.get(id)).filter(Boolean).join('\n---\n') : `(UNCITED; full source follows)\n${allSource}`,
+    evidence: c.cited
+      ? c.chunkIds
+          .map((id) => result.chunkText.get(id))
+          .filter(Boolean)
+          .join('\n---\n')
+      : `(UNCITED; full source follows)\n${allSource}`,
   }))
   const system =
     'You audit marketing case-study copy against source evidence. For every item, decide whether the evidence supports the claim. ' +
@@ -135,7 +151,7 @@ export async function judge(result, { fetchImpl, baseUrl, apiKey, model, max = 2
   const started = performance.now()
   const response = await fetchImpl(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+    headers: { 'authorization': `Bearer ${apiKey}`, 'content-type': 'application/json' },
     body: JSON.stringify({
       model,
       temperature: 0,
@@ -149,7 +165,11 @@ export async function judge(result, { fetchImpl, baseUrl, apiKey, model, max = 2
     }),
   })
   const latencyMs = performance.now() - started
-  if (!response.ok) return { model, error: `judge HTTP ${response.status}: ${(await response.text()).slice(0, 300)}` }
+  if (!response.ok)
+    return {
+      model,
+      error: `judge HTTP ${response.status}: ${(await response.text()).slice(0, 300)}`,
+    }
   const body = await response.json()
   record?.({
     stage: 'claim_judge',
@@ -169,10 +189,14 @@ export async function judge(result, { fetchImpl, baseUrl, apiKey, model, max = 2
   }
   const labels = sample.map((c, i) => {
     const hit = parsed.find((p) => Number(p.i) === i)
-    const label = LABELS.includes(String(hit?.label).toLowerCase()) ? String(hit.label).toLowerCase() : 'missing'
+    const label = LABELS.includes(String(hit?.label).toLowerCase())
+      ? String(hit.label).toLowerCase()
+      : 'missing'
     return { page: c.page, path: c.path, claim: c.text, label, reason: hit?.reason ?? null }
   })
-  const counts = Object.fromEntries([...LABELS, 'missing'].map((l) => [l, labels.filter((x) => x.label === l).length]))
+  const counts = Object.fromEntries(
+    [...LABELS, 'missing'].map((l) => [l, labels.filter((x) => x.label === l).length])
+  )
   const judged = labels.filter((x) => x.label !== 'missing' && x.label !== 'unverifiable').length
   return {
     model,
