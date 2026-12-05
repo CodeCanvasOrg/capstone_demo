@@ -18,3 +18,12 @@ Dockerfile
 docker-compose*.yml
 *.log
 commands/tmp_*
+skills
+skills-lock.json
+opencode.json
+*.tsbuildinfo
+.claude
+.adonisjs
+python/pdf_worker/tests
+*.md
+!resources/**/*.md

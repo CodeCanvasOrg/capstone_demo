@@ -11,12 +11,20 @@
 
 import { Env } from '@adonisjs/core/env'
 
-export default await Env.create(new URL('../', import.meta.url), {
+const env = await Env.create(new URL('../', import.meta.url), {
   // Node
   NODE_ENV: Env.schema.enum(['development', 'production', 'test'] as const),
   PORT: Env.schema.number(),
   HOST: Env.schema.string({ format: 'host' }),
-  LOG_LEVEL: Env.schema.string(),
+  LOG_LEVEL: Env.schema.enum([
+    'fatal',
+    'error',
+    'warn',
+    'info',
+    'debug',
+    'trace',
+    'silent',
+  ] as const),
 
   // App
   APP_KEY: Env.schema.secret(),
@@ -31,13 +39,17 @@ export default await Env.create(new URL('../', import.meta.url), {
   | Variables for configuring database connection
   |----------------------------------------------------------
   */
-  DB_HOST: Env.schema.string({ format: 'host' }),
-  DB_PORT: Env.schema.number(),
-  DB_USER: Env.schema.string(),
+  // The app connects with DB_URL only; the DB_* parts are informational (docker-compose, tooling).
+  DB_HOST: Env.schema.string.optional({ format: 'host' }),
+  DB_PORT: Env.schema.number.optional(),
+  DB_USER: Env.schema.string.optional(),
   DB_PASSWORD: Env.schema.string.optional(),
-  DB_DATABASE: Env.schema.string(),
+  DB_DATABASE: Env.schema.string.optional(),
   DB_URL: Env.schema.string(),
   TEST_DB_URL: Env.schema.string.optional(),
+
+  // Multipart upload limit, e.g. `4mb` (see config/bodyparser.ts)
+  UPLOAD_MAX_SIZE: Env.schema.string.optional(),
 
   // Open Router API key
   OPENROUTER_API_KEY: Env.schema.secret(),
@@ -126,3 +138,10 @@ export default await Env.create(new URL('../', import.meta.url), {
   SMTP_USERNAME: Env.schema.string.optional(),
   SMTP_PASSWORD: Env.schema.secret.optional(),
 })
+
+// A per-process session store logs users out across serverless instances and restarts.
+if (env.get('NODE_ENV') === 'production' && env.get('SESSION_DRIVER') === 'memory') {
+  throw new Error('SESSION_DRIVER=memory is not allowed when NODE_ENV=production')
+}
+
+export default env

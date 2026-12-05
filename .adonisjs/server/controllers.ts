@@ -22,6 +22,7 @@ export const controllers = {
   ExportPdfs: () => import('#controllers/export_pdfs_controller'),
   FileProjects: () => import('#controllers/file_projects_controller'),
   Files: () => import('#controllers/files_controller'),
+  HealthChecks: () => import('#controllers/health_checks_controller'),
   InvitationAcceptances: () => import('#controllers/invitation_acceptances_controller'),
   LayoutCatalog: () => import('#controllers/layout_catalog_controller'),
   LayoutPresets: () => import('#controllers/layout_presets_controller'),
