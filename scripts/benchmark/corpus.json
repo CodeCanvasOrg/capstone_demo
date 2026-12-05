@@ -1,0 +1,102 @@
+[
+  {
+    "id": "lumiohub-platform",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/lumiohub-platform.pdf",
+    "sha256": "94881c0b95ae2f9f2fc4156790c340d24396a90997875af967665a946a993916",
+    "bytes": 125932,
+    "title": "Securing a Scalable Platform",
+    "category": "Platform Architecture",
+    "source_url": "https://humblebee.ai/case-studies/lumiohub-platform",
+    "words": 917
+  },
+  {
+    "id": "excel-automated-testing",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/excel-automated-testing.pdf",
+    "sha256": "566a142adf9a385432bd8558bb92027747026f4b8dee5a558a13ea87381dce85",
+    "bytes": 49953,
+    "title": "Excel-based Automated Testing: Reducing Manual Validation Time",
+    "category": "Automation",
+    "source_url": "https://humblebee.ai/case-studies/excel-automated-testing",
+    "words": 1401
+  },
+  {
+    "id": "customs-document-automation",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/customs-document-automation.pdf",
+    "sha256": "a71dc6534aa343acec20e13eb297eed299546ace18023cafae9a589df25d79bb",
+    "bytes": 186609,
+    "title": "Automating Customs Documentation with Local AI and Computer Vision",
+    "category": "Document Automation",
+    "source_url": "https://humblebee.ai/case-studies/customs-document-automation",
+    "words": 996
+  },
+  {
+    "id": "data-labeling-tool",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/data-labeling-tool.pdf",
+    "sha256": "cb5091b13033d581b65c41584ea2ce61aaf10db5215b3a3e7e8553b2d07b6967",
+    "bytes": 439613,
+    "title": "Enterprise Data Labeling Platform Deployment & Customization",
+    "category": "Data Labeling",
+    "source_url": "https://humblebee.ai/case-studies/data-labeling-tool",
+    "words": 901
+  },
+  {
+    "id": "fraud-detection",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/fraud-detection.pdf",
+    "sha256": "492d44bc4a77eef0c275fe6cc451fcad2a2192b5d94bb293edb80beff6e17915",
+    "bytes": 504050,
+    "title": "A Global Beverage Leader Prevents Retail Fraud with AI",
+    "category": "Computer Vision",
+    "source_url": "https://humblebee.ai/case-studies/fraud-detection",
+    "words": 825
+  },
+  {
+    "id": "ai-customs-intelligence",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/ai-customs-intelligence.pdf",
+    "sha256": "214bc22d7fa4273df7b35661a304f8490a36595f65bb27098d7c2628f7c0bc8e",
+    "bytes": 48793,
+    "title": "AI-powered Customs Intelligence System",
+    "category": "NLP",
+    "source_url": "https://humblebee.ai/case-studies/ai-customs-intelligence",
+    "words": 1708
+  },
+  {
+    "id": "ai-based-predictive",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/ai-based-predictive.pdf",
+    "sha256": "01fa7ab9c73d5e8c37d427e1a11b13b34bef8314aac304a5e2ac9aa39cd37201",
+    "bytes": 63163,
+    "title": "Johnson & Johnson Achieves 96.8% Accuracy in Customer Targeting",
+    "category": "Predictive Analytics",
+    "source_url": "https://humblebee.ai/case-studies/ai-based-predictive",
+    "words": 562
+  },
+  {
+    "id": "iv-drip-flow-rate-estimator",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/iv-drip-flow-rate-estimator.pdf",
+    "sha256": "8e74502d998a4b89fc08f5fb59599e890e994bdee3ead719a21e939980f2ab96",
+    "bytes": 75584,
+    "title": "IV Drip Flow Rate Estimator",
+    "category": "Computer Vision",
+    "source_url": "https://humblebee.ai/case-studies/iv-drip-flow-rate-estimator",
+    "words": 629
+  },
+  {
+    "id": "ai-powered-retail-cart",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/ai-powered-retail-cart.pdf",
+    "sha256": "928140db93da79dcbcb0ed7cca1f42caf7875e7c005c6b0ff9ae83bc554aff3b",
+    "bytes": 180894,
+    "title": "How Retail AI solutions provider boosted accuracy by 20% with R&D",
+    "category": "Computer Vision",
+    "source_url": "https://humblebee.ai/case-studies/ai-powered-retail-cart",
+    "words": 733
+  },
+  {
+    "id": "automated-training-pipeline",
+    "path": "/mnt/c/Users/John/Downloads/HumbleBeeAI_Capstone_Source_Pack/HumbleBeeAI_Capstone_Source_Pack/sources/case-studies/automated-training-pipeline.pdf",
+    "sha256": "ba321c96dc0e18897ba49fa415298bd8ac2ed32198b6237e22f66964bf99d82c",
+    "bytes": 305760,
+    "title": "Automated Training Pipeline Reduces Model Development Time",
+    "category": "MLOps",
+    "source_url": "https://humblebee.ai/case-studies/automated-training-pipeline",
+    "words": 866
+  }
+]
