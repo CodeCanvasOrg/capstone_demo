@@ -1,6 +1,8 @@
 import { test } from '@japa/runner'
+import type { Block } from '../../shared/canvas/portfolio/blocks.ts'
 import {
   briefPageSchema,
+  continuationFill,
   planEntrySchema,
   type ContinuationPage,
   type PlanEntry,
@@ -14,7 +16,7 @@ import {
 import {
   BRIEF_FILL_TARGET,
   CONTINUATION_MIN_FILL,
-  CONTINUATION_MIN_ROWS,
+  CONTINUATION_MIN_BLOCKS,
   decideContinuation,
   emptySlots,
   hasMoreMaterial,
@@ -193,18 +195,55 @@ test.group('continuation bound', () => {
 })
 
 test.group('expand trigger and continuation keep rule', () => {
-  const rowsOf = (count: number, body: string): ContinuationPage =>
-    ({
-      title: 'T',
-      category: 'C',
-      intro: 'I',
-      rows: Array.from({ length: count }, (_, i) => ({ label: `Row ${i}`, body, chunks: ['a'] })),
-      claims: [],
-      summary: 'S',
-      reviewer_notes: ['Row 2 is thin.'],
-    }) as ContinuationPage
   const long =
     'Planners compared twelve districts against the baseline each summer, using the same sensors in every district through the whole pilot and recording the readings at noon and at night.'
+  /** A page of `count` blocks of different types, each with text of the given length. */
+  const blocksOf = (count: number, body: string): ContinuationPage => {
+    const all: Block[] = [
+      { type: 'sectionHeader', title: 'What the pilot showed', lead: body.slice(0, 170) },
+      {
+        type: 'comparison',
+        columns: ['Item', 'Before', 'After'],
+        rows: [
+          { cells: ['Heat', body.slice(0, 60), body.slice(0, 60)] },
+          { cells: ['Air', body.slice(0, 60), body.slice(0, 60)] },
+          { cells: ['Ground', body.slice(0, 60), body.slice(0, 60)] },
+          { cells: ['Water', body.slice(0, 60), body.slice(0, 60)] },
+        ],
+        chunks: ['a'],
+      },
+      { type: 'callout', tone: 'yellow', kind: 'insight', text: body.slice(0, 230), chunks: ['a'] },
+      {
+        type: 'twoColumn',
+        columns: [
+          { label: 'Found', text: body.slice(0, 330), chunks: ['a'] },
+          { label: 'Limited', text: body.slice(0, 330), chunks: ['a'] },
+        ],
+      },
+      {
+        type: 'bulletList',
+        items: [body, body, body, body, body, body].map((t) => t.slice(0, 130)),
+        chunks: ['a'],
+      },
+      {
+        type: 'steps',
+        items: [1, 2, 3, 4, 5].map((n) => ({
+          title: `Step ${n}`,
+          body: body.slice(0, 170),
+          chunks: ['a'],
+        })),
+      },
+      { type: 'roadmap', text: body.slice(0, 210) },
+    ]
+    return {
+      title: 'T',
+      category: 'C',
+      blocks: all.slice(0, count),
+      summary: 'S',
+      reviewer_notes: ['Block 2 is thin.'],
+    }
+  }
+  const padded = long.repeat(3)
 
   test('a brief under 90% of the page is expanded once', ({ assert }) => {
     assert.equal(BRIEF_FILL_TARGET, 0.9)
@@ -224,36 +263,46 @@ test.group('expand trigger and continuation keep rule', () => {
     assert.isTrue(hasMoreMaterial(page, [chunk('a', 1000)], []))
   })
 
-  test('a continuation page needs 6 printed rows filling 75% of their lines', ({ assert }) => {
-    assert.equal(CONTINUATION_MIN_ROWS, 6)
-    assert.equal(CONTINUATION_MIN_FILL, 0.75)
-    assert.isTrue(keepContinuation(rowsOf(6, long)))
-    // Too few rows, however long: five rows cannot fill the page.
-    assert.isFalse(keepContinuation(rowsOf(5, long)))
-    assert.isFalse(keepContinuation(rowsOf(3, long)))
-    // Enough rows, but short ones leave the page sparse.
-    assert.isFalse(keepContinuation(rowsOf(6, 'Short.')))
+  test('a continuation page needs four blocks that fill 90% of the page', ({ assert }) => {
+    assert.equal(CONTINUATION_MIN_BLOCKS, 4)
+    assert.equal(CONTINUATION_MIN_FILL, 0.9)
+    assert.isTrue(keepContinuation(blocksOf(6, padded)))
+    // Too few blocks, however long: three cannot fill the page.
+    assert.isFalse(keepContinuation(blocksOf(3, padded)))
+    assert.isFalse(keepContinuation(blocksOf(2, padded)))
     assert.isFalse(keepContinuation(undefined))
   })
 
-  test('rows with an empty body do not count as printed', ({ assert }) => {
-    const page = rowsOf(6, long)
-    page.rows[0].body = ''
-    page.rows[1].body = ''
-    page.rows[2].body = ''
-    assert.isFalse(keepContinuation(page))
+  test('short blocks leave the page sparse, so it is not kept', ({ assert }) => {
+    const sparse = blocksOf(5, 'Short text here.')
+    assert.isBelow(continuationFill(sparse).fill, CONTINUATION_MIN_FILL)
+    assert.isFalse(keepContinuation(sparse))
+  })
+
+  test('a page that reads as the brief is not kept, however full', ({ assert }) => {
+    const page = blocksOf(7, padded)
+    const types = (p: ContinuationPage) => p.blocks.map((b) => b.type)
+    assert.isFalse(types(page).includes('cta'))
+    const hero = (p: ContinuationPage): ContinuationPage => ({
+      ...p,
+      blocks: [
+        p.blocks.find((b) => b.type === 'roadmap')!,
+        ...p.blocks.filter((b) => b.type !== 'roadmap'),
+      ],
+    })
+    assert.isFalse(keepContinuation(hero(page)))
   })
 
   test('a dropped continuation page moves its notes to the brief with a note', ({ assert }) => {
-    const sparse = rowsOf(2, 'Short.')
+    const sparse = blocksOf(2, 'Short.')
     const { page } = decideContinuation(brief(), sparse)
     assert.isUndefined(page.continuation)
-    assert.include(page.reviewer_notes, 'Row 2 is thin.')
+    assert.include(page.reviewer_notes, 'Block 2 is thin.')
     assert.include(
       page.reviewer_notes,
       'Continuation page dropped: not enough material to fill it.'
     )
-    const kept = decideContinuation(brief(), rowsOf(6, long)).page
+    const kept = decideContinuation(brief(), blocksOf(6, padded)).page
     assert.isDefined(kept.continuation)
     assert.notInclude(
       kept.reviewer_notes,

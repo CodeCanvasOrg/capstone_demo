@@ -405,6 +405,9 @@ export const BRIEF_TYPE = {
   stepTitle: { size: 10, line: 14, weight: 700, color: 'navy' },
   small: { size: 8.3, line: 11.6, weight: 400, color: 'inkSecondary' },
   cardTitle: { size: 9.5, line: 13, weight: 700, color: 'navy' },
+  keyValue: { size: 30, line: 34, weight: 700, tracking: -0.8, color: 'white', display: true },
+  keyLabel: { size: 11, line: 15, weight: 600, color: 'white' },
+  tagWhite: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'white', caps: true },
   ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
   ctaButton: { size: 8.8, line: 12, weight: 700, color: 'navy' },
   footnote: { size: 7, line: 10, weight: 400, color: 'muted' },
@@ -414,6 +417,89 @@ export type BriefRole = keyof typeof BRIEF_TYPE
 /** A brief role as a canvas frame style, the way `style` does it for the shared roles. */
 export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle {
   const t: TypeSpec = BRIEF_TYPE[role]
+  return {
+    size: t.size,
+    lineHeight: Math.round((t.line / t.size) * 1000) / 10,
+    weight: t.weight,
+    family: t.display ? 'display' : 'brand',
+    color: tone(t.color),
+    ...(t.tracking ? { tracking: Math.round((t.tracking / t.size) * 1000) } : {}),
+    ...(t.caps ? { caps: true } : {}),
+    ...extra,
+  }
+}
+
+// --------------------------------------------------------------- continuation blocks
+
+/**
+ * The continuation page's block system (design id `entry`): a compact header, then an ordered list
+ * of typed blocks chosen by the writer from a fixed library. Points. Every text is black; text on a
+ * navy fill is white. Blocks stack from `top`; leftover space goes into the gaps (capped) and then
+ * into each block's own padding, so the stack ends at `bottom`.
+ */
+export const CONT = {
+  top: 136,
+  /** The last point the stack may reach: the footer is at FOOTER.y, with 24 pt above it. */
+  bottom: 795,
+  gap: 16,
+  /** Most extra points one gap between blocks receives from leftover space. */
+  gapCap: 18,
+  /** Blocks a kept page has at least, of at least `minTypes` kinds. */
+  minBlocks: 4,
+  minTypes: 3,
+  maxBlocks: 9,
+  /** A kept page fills at least this share of the space between `top` and `bottom`. */
+  fillTarget: 0.9,
+  statRow: { gap: 12, pad: 10, bar: 3, tagH: 15, tagGap: 7, labelLines: 3, valueGap: 2 },
+  twoColumn: { gap: 24, rule: 2, ruleGap: 7, labelGap: 5, bodyLines: 7 },
+  steps: { rail: 30, circle: 20, gap: 10, bodyLines: 2, titleGap: 2, minItem: 22 },
+  cards: { gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 5 },
+  callout: { pad: 16, radius: 6, labelGap: 5, textLines: 4, attrGap: 6 },
+  comparison: { headH: 22, rowPad: 7, cellPad: 6, cellLines: 3, firstCol: [0.4, 0.28] as const },
+  list: { bullet: 4, indent: 14, gap: 5, itemLines: 2 },
+  figure: { h: 150, gap: 12, captionGap: 5, captionLines: 2 },
+  roadmap: { padX: 10, padY: 8, radius: 5, labelW: 70, lines: 2, border: 0.75 },
+  cta: { h: 36, radius: 5, padX: 14, buttonH: 20, buttonPadX: 12, buttonMaxW: 168, gap: 12 },
+  abstract: { lines: 6 },
+  meta: { pad: 10, radius: 5, labelGap: 3, lines: 2 },
+  keyFigure: { pad: 16, radius: 6, gap: 18, labelLines: 3, tagGap: 8, tagH: 15 },
+  metric: { pad: 14, radius: 6, gap: 6, tagGap: 7, tagH: 15 },
+  news: { bar: 3, indent: 12, lines: 5, labelGap: 5 },
+  header: { band: 8, padX: 14, bandRadius: 5, leadGap: 8, leadLines: 2, labelGap: 2 },
+} as const
+
+/** Text roles of the continuation blocks. Colours are black, or white for text on navy. */
+export const BLOCK_TYPE = {
+  bandTitle: { size: 13, line: 17, weight: 700, tracking: -0.2, color: 'white', display: true },
+  bandLabel: { size: 7.5, line: 11, weight: 700, tracking: 1.1, color: 'white', caps: true },
+  lead: { size: 9.5, line: 14, weight: 400, color: 'black' },
+  label: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'black', caps: true },
+  statValue: { size: 22, line: 26, weight: 700, tracking: -0.5, color: 'black', display: true },
+  statLabel: { size: 9, line: 12.5, weight: 600, color: 'black' },
+  tag: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'black', caps: true },
+  body: { size: 9.2, line: 13.2, weight: 400, color: 'black' },
+  itemTitle: { size: 10, line: 14, weight: 700, color: 'black' },
+  small: { size: 8.6, line: 12, weight: 400, color: 'black' },
+  step: { size: 9, line: 12, weight: 700, color: 'white' },
+  quote: { size: 13, line: 19, weight: 700, tracking: -0.2, color: 'black', display: true },
+  quoteNavy: { size: 13, line: 19, weight: 700, tracking: -0.2, color: 'white', display: true },
+  attribution: { size: 8.3, line: 12, weight: 600, color: 'black' },
+  attributionNavy: { size: 8.3, line: 12, weight: 600, color: 'white' },
+  tableHead: { size: 7.5, line: 11, weight: 700, tracking: 0.9, color: 'black', caps: true },
+  tableCell: { size: 8.8, line: 12.5, weight: 400, color: 'black' },
+  tableFirst: { size: 8.8, line: 12.5, weight: 700, color: 'black' },
+  caption: { size: 8.3, line: 11.6, weight: 400, color: 'black' },
+  keyValue: { size: 30, line: 34, weight: 700, tracking: -0.8, color: 'white', display: true },
+  keyLabel: { size: 11, line: 15, weight: 600, color: 'white' },
+  tagWhite: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'white', caps: true },
+  ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
+  ctaButton: { size: 8.8, line: 12, weight: 700, color: 'black' },
+} as const satisfies Record<string, TypeSpec>
+export type BlockRole = keyof typeof BLOCK_TYPE
+
+/** A block role as a canvas frame style. */
+export function blockStyle(role: BlockRole, extra: FrameStyle = {}): FrameStyle {
+  const t: TypeSpec = BLOCK_TYPE[role]
   return {
     size: t.size,
     lineHeight: Math.round((t.line / t.size) * 1000) / 10,

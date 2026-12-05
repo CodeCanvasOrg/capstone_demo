@@ -1,7 +1,6 @@
 import { test } from '@japa/runner'
 import {
   briefSystem,
-  CONTINUATION_LABELS,
   condenseCorrective,
   expandCorrective,
   minimumLines,
@@ -86,21 +85,44 @@ test.group('portfolio prompts', () => {
   }) => {
     const prompt = continuationSystem()
     assert.include(prompt, 'write_case_study_continuation')
-    assert.include(prompt, 'do not repeat the brief')
+    assert.include(prompt, 'do not repeat it')
     assert.include(prompt, 'skip: true')
-    assert.include(prompt, 'rows[0].body')
-    assert.include(prompt, '6 to 8 short rows')
-    assert.include(prompt, 'If the sources cannot fill 6 rows with new detail, return skip: true.')
-    assert.include(prompt, 'It prints first, in bold')
+    assert.include(prompt, 'a small navy band')
+    assert.include(prompt, 'Never a page hero')
   })
 
-  test('the continuation prompt lists the row labels in order', ({ assert }) => {
+  test('the continuation prompt asks for a classification and the sections of that type', ({
+    assert,
+  }) => {
     const prompt = continuationSystem()
-    assert.include(
-      prompt,
-      'Context, Research, Approach, Evaluation, Evidence, Constraints, Lessons, Next steps'
-    )
-    assert.deepEqual([...CONTINUATION_LABELS].slice(0, 3), ['Context', 'Research', 'Approach'])
+    assert.include(prompt, '"contentType"')
+    for (const t of ['case_study', 'product', 'research', 'news']) assert.include(prompt, t)
+    for (const b of [
+      'audience',
+      'features',
+      'howItWorks',
+      'quote',
+      'researchMeta',
+      'plainAbstract',
+      'keyFigure',
+      'metricVsBaseline',
+      'whatThisEnables',
+      'newsSummary',
+      'availability',
+    ])
+      assert.include(prompt, b)
+    assert.include(prompt, 'only when a chunk holds that sentence word for word')
+    assert.include(prompt, 'left out when they do not print them')
+  })
+
+  test("the continuation prompt forbids the brief's look and demands a full page", ({ assert }) => {
+    const prompt = continuationSystem()
+    assert.include(prompt, 'this page must not look like the brief'.replace('this', 'This'))
+    assert.include(prompt, 'never open with roadmap or cta'.replace('never', 'never'))
+    assert.include(prompt, 'The page must be full')
+    assert.include(prompt, 'thrown away')
+    assert.include(continuationSystem(0), 'do not use a figure block')
+    assert.include(continuationSystem(2), '2 real pictures are available')
   })
 
   test('the planner is told the entry count, the heading and category limits', ({ assert }) => {

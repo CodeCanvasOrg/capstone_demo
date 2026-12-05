@@ -9,26 +9,16 @@ import {
   walkNodes,
 } from '../model.ts'
 import { citationNumbers } from './citations.ts'
-import { composeBrief, type SheetContext } from './compose_brief.ts'
-import {
-  printedRows,
-  rowText,
-  type BriefPage,
-  type ContinuationPage,
-  type CoverMeta,
-  type EntryPage,
-  type EntryRow,
-} from './content.ts'
+import { composeBrief } from './compose_brief.ts'
+import { blocksChunks } from './blocks.ts'
+import { composeContinuation } from './compose_blocks.ts'
+import type { BriefPage, ContinuationPage, CoverMeta, EntryPage } from './content.ts'
 import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
   COVER,
   APPENDIX as APPENDIX_HEAD,
   APPENDIX_TYPE,
-  ENTRY,
-  HEADER,
-  figureCells,
-  rowLines,
   FOOTER,
   HAIRLINE,
   MARGIN,
@@ -89,6 +79,8 @@ export type PortfolioInput = {
   /** The running title of the footer. */
   footer: string
 }
+
+export { composeContinuation }
 
 export type Node = TipTapBlock
 export const textNode = (value: string, bold = false): Node => ({
@@ -335,9 +327,9 @@ export function briefChunks(page: BriefPage): string[] {
   ])
 }
 
-/** The chunk ids a continuation page cites, in order of first mention: its rows. */
-export function continuationChunks(page: Pick<ContinuationPage, 'rows'>): string[] {
-  return uniqueIds(page.rows.flatMap((r) => r.chunks))
+/** The chunk ids a continuation page cites, in order of first mention: its blocks. */
+export function continuationChunks(page: Pick<ContinuationPage, 'blocks'>): string[] {
+  return blocksChunks(page.blocks)
 }
 
 const uniqueIds = (ids: readonly string[]) => [...new Set(ids)]
@@ -682,162 +674,6 @@ export function composeSourcesAppendix(
     footer(b, 'sources', ctx.footer, ctx.firstPage + p, ctx.total)
     return { id: `s${ctx.firstSheet + p}`, background: 'white' as const, frames: b.frames }
   })
-}
-
-// --------------------------------------------------------------- continuation
-
-/** Every text of the continuation page is black; only the pill number on the navy fill is white. */
-const BLACK = tone('black')
-const blackText = (role: TypeRole, extra: FrameStyle = {}) =>
-  style(role, { color: BLACK, ...extra })
-
-/** The citation nodes of a row: one per source document, in order of first mention. */
-function rowCitations(
-  row: EntryRow,
-  sources: ReadonlyMap<string, SourceInfo>,
-  reps: Representatives
-) {
-  const docs: string[] = []
-  for (const id of row.chunks) {
-    const info = sources.get(id)
-    if (info && !docs.includes(info.fileName)) docs.push(info.fileName)
-  }
-  return docs.flatMap((doc) => (reps.has(doc) ? [cite(reps.get(doc)!)] : []))
-}
-
-/** The continuation page's header: pill with the entry number, section label, title, gold rule, intro. */
-function header(
-  b: SheetBuilder,
-  kind: 'entry',
-  number: string,
-  label: string,
-  title: string,
-  intro: string
-) {
-  const slot = (name: string) => `${kind}.${name}`
-  b.text(
-    slot('section_number'),
-    MARGIN,
-    HEADER.tag.y,
-    HEADER.tag.w,
-    HEADER.tag.h,
-    [paragraph(number)],
-    {
-      ...style('tagNumber'),
-      fill: tone('navy'),
-      radius: pt(HEADER.tag.radius),
-      align: 'center',
-      valign: 'middle',
-    }
-  )
-  const labelX = MARGIN + HEADER.tag.w + HEADER.tag.gap
-  b.text(
-    slot('section_label'),
-    labelX,
-    HEADER.label.y,
-    250,
-    TYPE_LINE.metaLabel,
-    [paragraph(label)],
-    blackText('tagLabel')
-  )
-  b.text(
-    slot('title'),
-    MARGIN,
-    HEADER.title.y,
-    HEADER.title.w,
-    HEADER.title.h,
-    [paragraph(title)],
-    blackText('heading')
-  )
-  b.rect('rule', MARGIN, HEADER.rule.y, HEADER.rule.w, HEADER.rule.h, { fill: tone('gold') })
-  b.text(
-    slot('intro'),
-    MARGIN,
-    HEADER.intro.y,
-    HEADER.intro.w,
-    linesHeight('intro', HEADER.intro.lines),
-    [paragraph(intro)],
-    blackText('intro')
-  )
-}
-
-/**
- * The continuation page of an entry (design `entry`, the classic row layout of the pre-brief
- * portfolio): header, a figure frame with one to four real pictures (the wide layout when there
- * are none), labelled rows with hairlines and citations, the footer. All text is black.
- */
-export function composeContinuation(
-  page: ContinuationPage,
-  ctx: SheetContext & { images?: PortfolioImage[]; sampleFigure?: boolean }
-): Sheet {
-  const b = new SheetBuilder(ctx.sheetId)
-  const images = (ctx.images ?? []).slice(0, 4)
-  header(b, 'entry', two(ctx.index), page.category, page.title, page.intro)
-  const wide = images.length === 0 && !ctx.sampleFigure
-  if (!wide) {
-    const f = ENTRY.figure
-    b.rect('figure', f.x, f.y, f.w, f.h, {
-      fill: 'white',
-      radius: pt(f.radius),
-      border: { width: pt(f.hairline), color: COLORS.line, style: 'solid' },
-    })
-    if (ctx.sampleFigure) b.art('thumbnails', 'thumbnails', box(f.x, f.y, f.w, f.h))
-    else
-      figureCells(images.length).forEach((cell, i) =>
-        b.image(`figure-${i + 1}`, f.x + cell.x, f.y + cell.y, cell.w, cell.h, images[i])
-      )
-  }
-  const x = wide ? MARGIN : ENTRY.rowsX
-  const w = wide ? CONTENT_W : ENTRY.rowsW
-  // Rows with nothing to say are dropped, and the rest are laid out from the top again.
-  const rows = printedRows(page.rows).slice(0, ENTRY.maxRows)
-  const budgets = rowLines(rows.length)
-  // Each row takes the lines its text needs at this width (at most its budget); the room left
-  // above ENTRY.bottom is shared out, so the rows reach the foot of the page.
-  const lines = rows.map((row, i) =>
-    Math.min(
-      budgets[i],
-      Math.max(1, lineCount(rowText(row) + '00'.repeat(new Set(row.chunks).size), w, 'rowBody'))
-    )
-  )
-  const base = lines.map((n) => Math.round((26.4 + 13.2 * n) * 4) / 4)
-  const slack = ENTRY.bottom - ENTRY.bodyTop - base.reduce((sum, h) => sum + h, 0)
-  const extra = slack > 0 ? Math.min(ENTRY.rowSpreadMax, slack / rows.length) : 0
-  let top = ENTRY.bodyTop
-  rows.forEach((row, i) => {
-    const slot = `entry.rows.${i + 1}`
-    const labelY = top + ENTRY.rowPad
-    const bodyY = labelY + styleLine('rowLabel')
-    b.text(
-      `${slot}.label`,
-      x,
-      labelY,
-      w,
-      styleLine('rowLabel'),
-      [paragraph(row.label)],
-      blackText('rowLabel')
-    )
-    b.text(
-      `${slot}.body`,
-      x,
-      bodyY,
-      w,
-      linesHeight('rowBody', lines[i]),
-      [
-        paragraph(
-          row.constraint ? textNode(row.constraint, true) : false,
-          row.body && (row.constraint ? ` ${row.body}` : row.body),
-          ...rowCitations(row, ctx.sources, ctx.reps)
-        ),
-      ],
-      blackText('rowBody', { weight: 400, strongColor: BLACK, citeColor: BLACK, citeSize: 7 })
-    )
-    const height = base[i] + extra
-    b.hairline(`sep-${i + 1}`, x, top + height - HAIRLINE, w)
-    top += height
-  })
-  footer(b, 'entry', ctx.footer, ctx.page, ctx.total, BLACK)
-  return { id: ctx.sheetId, background: 'white', frames: b.frames }
 }
 
 // ------------------------------------------------------------------- document
