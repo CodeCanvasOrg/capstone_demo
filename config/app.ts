@@ -20,6 +20,15 @@ export const http = defineConfig({
   generateRequestId: true,
 
   /**
+   * Production sits behind a proxy that overwrites X-Forwarded-For (Vercel), so
+   * the forwarded address is the real client IP; without this every user would
+   * share the proxy's IP and one rate-limit bucket. Set TRUST_PROXY=false when
+   * the app is exposed directly, or behind a proxy that appends to a client
+   * supplied X-Forwarded-For (then list that proxy's address range instead).
+   */
+  trustProxy: () => app.inProduction && env.get('TRUST_PROXY', true),
+
+  /**
    * Allow HTTP method spoofing via the "_method" form/query parameter.
    * This lets HTML forms target PUT/PATCH/DELETE routes while still
    * submitting with POST.
