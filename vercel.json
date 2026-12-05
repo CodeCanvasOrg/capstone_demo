@@ -8,7 +8,7 @@
   "functions": {
     "api/index.mjs": {
       "includeFiles": "{build/resources/**,build/public/assets/.vite/**,build/node_modules/{openai/lib/**/*.js,@fontsource/**/*.woff2,@fontsource-variable/**/*.woff2,@napi-rs/canvas{,-linux-x64-gnu}/**,pdfjs-dist/{package.json,standard_fonts/**,cmaps/**}}}",
-      "excludeFiles": "{build/node_modules/**/*musl*/**,build/node_modules/better-sqlite3/**}",
+      "excludeFiles": "{build/node_modules/**/*musl*/**}",
       "maxDuration": 300
     }
   },
