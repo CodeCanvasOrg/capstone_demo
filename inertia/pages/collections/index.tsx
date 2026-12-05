@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Head } from '@inertiajs/react'
+import { PageIntro } from '@/components/page_intro'
 import {
   ArrowDown,
   ArrowUp,
@@ -19,9 +20,12 @@ import { PortfolioBuilder, type BuilderEntry, type Proposal } from '@/components
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PRESETS, type PortfolioDesign, type PresetId } from '../../../shared/layout/portfolio.ts'
+import { CollectionDetailSkeleton } from '@/components/skeletons'
+import { EmptyState } from '@/components/empty_state'
 
 type Doc = { id: string; title: string }
 type Summary = { id: string; name: string; status: string }
@@ -75,6 +79,10 @@ export default function Index({
   const [target, setTarget] = useState(DEFAULT_TARGET)
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
+  const [statusText, setStatusText] = useState('')
+  const loadController = useRef<AbortController | null>(null)
+  const targetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [loadingId, setLoadingId] = useState<string | null>(null)
 
   const [name, setName] = useState('')
   const [about, setAbout] = useState('')
@@ -83,17 +91,37 @@ export default function Index({
 
   const load = useCallback(
     async (id: string, nextTarget: number) => {
+      if (targetTimer.current) clearTimeout(targetTimer.current)
+      loadController.current?.abort()
+      const controller = new AbortController()
+      loadController.current = controller
+      setLoadingId(id)
       try {
         const body = await api<{ data: Detail }>(
-          `${urlFor('collections.show', { workspaceId, collectionId: id })}?target=${nextTarget}`
+          `${urlFor('collections.show', { workspaceId, collectionId: id })}?target=${nextTarget}`,
+          'GET',
+          undefined,
+          controller.signal
         )
         setDetail(body.data)
         setSelected(id)
       } catch (reason) {
+        if (controller.signal.aborted) return
         setError(feedbackError(reason))
+      } finally {
+        // A superseded (aborted) load must not clear the newer load's skeleton.
+        if (!controller.signal.aborted) setLoadingId(null)
       }
     },
     [workspaceId]
+  )
+
+  useEffect(
+    () => () => {
+      loadController.current?.abort()
+      if (targetTimer.current) clearTimeout(targetTimer.current)
+    },
+    []
   )
 
   async function run(task: () => Promise<void>) {
@@ -137,6 +165,7 @@ export default function Index({
         baseHash: detail!.manifestHash,
       })
       await load(detail!.id, target)
+      setStatusText('Saved')
     })
 
   /** A proposal changes nothing until the reviewer applies it. */
@@ -172,6 +201,7 @@ export default function Index({
         baseHash: detail!.manifestHash,
       })
       await load(detail!.id, target)
+      setStatusText('Approved')
     })
 
   const toggle = (id: string) =>
@@ -195,17 +225,12 @@ export default function Index({
     detail?.pagePlan.design.source === 'custom' || detail?.pagePlan.design.source === 'ai'
 
   return (
-    <div className="minimal-page">
+    <div className="page-wrap">
       <Head title="Collections" />
-      <header>
-        <span aria-hidden="true" className="page-bar" />
-        <h1 className="page-title text-3xl">Collections</h1>
-        <p className="mt-1 max-w-prose text-xs text-muted-foreground">
-          Turn saved case studies into one portfolio. Start from a template, arrange the pages
-          yourself, or let AI suggest an arrangement. Each case study stays pinned to the version
-          you added, so later edits never change an approved collection by surprise.
-        </p>
-      </header>
+      <PageIntro
+        title="Collections"
+        description="Turn saved case studies into one portfolio. Start from a template, arrange the pages yourself, or let AI suggest an arrangement. Each case study stays pinned to the version you added, so later edits never change an approved collection by surprise."
+      />
       <div className="mt-6">
         <ActionFeedback error={error} busy={busy} />
       </div>
@@ -223,7 +248,10 @@ export default function Index({
                     type="button"
                     aria-current={selected === item.id}
                     className="flex w-full items-center justify-between gap-2 px-2 py-3 text-left text-sm hover:bg-muted/50 aria-[current=true]:bg-muted"
-                    onClick={() => void load(item.id, target)}
+                    onClick={() => {
+                      setStatusText('Collection loaded')
+                      void load(item.id, target)
+                    }}
                   >
                     <span className="min-w-0 truncate">{item.name}</span>
                     <Badge variant={item.status === 'approved' ? 'default' : 'secondary'}>
@@ -233,8 +261,13 @@ export default function Index({
                 </li>
               ))}
               {!list.length && (
-                <li className="py-6 text-center text-xs text-muted-foreground">
-                  No collections yet
+                <li>
+                  <EmptyState
+                    size="compact"
+                    icon={BookOpen}
+                    title="No collections yet"
+                    description="Create one with the form below."
+                  />
                 </li>
               )}
             </ul>
@@ -273,7 +306,7 @@ export default function Index({
               <Label htmlFor="collection-template">Template</Label>
               <select
                 id="collection-template"
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="form-select"
                 value={preset}
                 onChange={(event) => setPreset(event.target.value as PresetId)}
               >
@@ -294,10 +327,9 @@ export default function Index({
                 {documents.map((document) => (
                   <li key={document.id}>
                     <label className="flex items-start gap-2 text-xs">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={chosen.includes(document.id)}
-                        onChange={() => toggle(document.id)}
+                        onCheckedChange={() => toggle(document.id)}
                         className="mt-0.5"
                       />
                       <span className="min-w-0 break-words">{document.title}</span>
@@ -317,12 +349,19 @@ export default function Index({
           </form>
         </div>
 
-        <section aria-live="polite" className="min-w-0">
-          {!detail || !thumbs ? (
-            <div className="py-20 text-center">
-              <BookOpen aria-hidden="true" className="mx-auto mb-4 size-6 text-muted-foreground" />
-              <p className="text-sm">Select or create a collection</p>
-            </div>
+        <section className="min-w-0">
+          <p role="status" className="sr-only">
+            {statusText}
+          </p>
+          {loadingId && loadingId !== detail?.id ? (
+            <CollectionDetailSkeleton />
+          ) : !detail || !thumbs ? (
+            <EmptyState
+              size="compact"
+              icon={BookOpen}
+              title="Select or create a collection"
+              description="Its pages, budget and entries appear here."
+            />
           ) : (
             <div className="space-y-8">
               <div className="flex flex-wrap items-center gap-3">
@@ -400,7 +439,10 @@ export default function Index({
                       onChange={(event) => {
                         const next = Math.max(1, Number(event.target.value) || 1)
                         setTarget(next)
-                        if (selected) void load(selected, next)
+                        if (targetTimer.current) clearTimeout(targetTimer.current)
+                        if (selected) {
+                          targetTimer.current = setTimeout(() => void load(selected, next), 400)
+                        }
                       }}
                     />
                   </div>

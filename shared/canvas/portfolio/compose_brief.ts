@@ -78,7 +78,7 @@ const buttonW = (button: string) =>
 const ctaTextW = (button: string) =>
   CONTENT_W - BRIEF.cta.padX * 2 - BRIEF.cta.gap - buttonW(button)
 
-const TAG_LABEL: Record<string, string> = {
+export const TAG_LABEL: Record<string, string> = {
   measured: 'Measured',
   estimated: 'Estimated',
   client_reported: 'Client-reported',
@@ -92,7 +92,7 @@ const marks = (chunks: readonly string[]) => '00'.repeat(Math.min(new Set(chunks
 const valueMarks = (chunks: readonly string[]) => (chunks.length ? '0' : '')
 
 /** One citation node per source document, in order of first mention. */
-function citations(
+export function citations(
   chunks: readonly string[],
   sources: ReadonlyMap<string, SourceInfo>,
   reps: Representatives,
@@ -109,7 +109,7 @@ function citations(
   })
 }
 
-const sup = (color: CanvasColor): FrameStyle => ({ citeColor: color, citeSize: 7 })
+export const sup = (color: CanvasColor): FrameStyle => ({ citeColor: color, citeSize: 7 })
 
 // ------------------------------------------------------------------- compose
 

@@ -32,6 +32,7 @@ import { TextToolbar } from '@/components/canvas/text_toolbar'
 import { useCanvasEditor, type SaveStatus } from '@/components/canvas/use_canvas_editor'
 import type { CanvasDocument } from '../../../shared/canvas/model.ts'
 import type { BrandKit } from '../../../shared/layout/brand.ts'
+import { CanvasSheetSkeleton, PageStripSkeleton } from '@/components/skeletons'
 
 type Props = {
   document: { id: string; title: string }
@@ -91,9 +92,14 @@ function OpenCanvas({ document, workspaceId }: Pick<Props, 'document' | 'workspa
     }
   }
   return (
-    <main className="mx-auto flex max-w-lg flex-col items-center gap-4 px-6 py-24 text-center">
+    <section
+      aria-labelledby="canvas-open-title"
+      className="mx-auto flex max-w-lg flex-col items-center gap-4 px-6 py-24 text-center"
+    >
       <LayoutTemplate aria-hidden="true" className="size-10 text-muted-foreground" />
-      <h1 className="text-xl font-semibold">Lay out “{document.title}” freely</h1>
+      <h1 id="canvas-open-title" className="text-xl font-semibold">
+        Lay out “{document.title}” freely
+      </h1>
       <p className="text-sm text-muted-foreground">
         Each page opens as an A4 sheet laid out from its design. Move, resize and add boxes; the
         text keeps its citations. Opening saves a new version, so an approved case study needs
@@ -110,7 +116,7 @@ function OpenCanvas({ document, workspaceId }: Pick<Props, 'document' | 'workspa
           {busy && <LoaderCircle aria-hidden="true" className="animate-spin" />} Open in canvas
         </Button>
       </div>
-    </main>
+    </section>
   )
 }
 
@@ -128,16 +134,18 @@ function FirstGeneration({
   const { run } = useGenerationRun(params, initial)
   const failed = run?.status === 'failed'
   return (
-    <main className="flex min-h-dvh flex-col">
+    <section aria-labelledby="canvas-generate-title" className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-3 border-b px-4 py-2">
         <Button asChild variant="ghost" size="sm">
           <Link route="documents.edit" routeParams={{ workspaceId, id: document.id }}>
             <ArrowLeft aria-hidden="true" /> Case study
           </Link>
         </Button>
-        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{document.title}</h1>
+        <h1 id="canvas-generate-title" className="min-w-0 flex-1 truncate text-sm font-semibold">
+          {document.title}
+        </h1>
       </header>
-      <GenerationProgress run={run} announce onRetry={() => {}} onShow={() => router.reload()} />
+      <GenerationProgress run={run} announce onShow={() => router.reload()} />
       {/* Bo pollinates the screen while the first pages are written, as in the text editor. */}
       <BeeWorking
         documentId={document.id}
@@ -175,7 +183,7 @@ function FirstGeneration({
           </>
         )}
       </div>
-    </main>
+    </section>
   )
 }
 
@@ -399,8 +407,11 @@ function Editor({
         </div>
       )}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[220px_minmax(0,1fr)_300px]">
-        <aside className="overflow-y-auto border-r p-3">
+      <p role="note" className="border-b bg-muted px-4 py-2 text-xs lg:hidden">
+        The canvas works best on a larger screen. Pages and properties are hidden at this width.
+      </p>
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)_300px]">
+        <aside className="hidden overflow-y-auto border-r p-3 lg:block">
           {generation.enabled && !run && canvas.sheetIds.length <= 2 && (
             <div className="mb-3 flex flex-col gap-2 rounded-lg border border-dashed p-3 text-xs">
               <p className="text-muted-foreground">
@@ -412,26 +423,25 @@ function Editor({
               </Button>
             </div>
           )}
-          <PageStrip
-            canvasEditor={canvas.canvasEditor}
-            sheetIds={canvas.sheetIds}
-            selectedSheetId={canvas.selected.sheetId}
-            onChange={canvas.changed}
-            generated={generated}
-            onAction={pageAction}
-            actionsBlocked={blocked}
-          />
+          {canvas.canvasEditor ? (
+            <PageStrip
+              canvasEditor={canvas.canvasEditor}
+              sheetIds={canvas.sheetIds}
+              selectedSheetId={canvas.selected.sheetId}
+              onChange={canvas.changed}
+              generated={generated}
+              onAction={pageAction}
+              actionsBlocked={blocked}
+            />
+          ) : (
+            <PageStripSkeleton />
+          )}
         </aside>
         <div className="relative min-h-0">
           <div ref={setContainer} className="absolute inset-0" data-testid="canvas" />
-          {!canvas.canvasEditor && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-              <LoaderCircle aria-hidden="true" className="mr-2 size-4 animate-spin" /> Loading the
-              canvas…
-            </div>
-          )}
+          {!canvas.canvasEditor && <CanvasSheetSkeleton />}
         </div>
-        <aside className="overflow-y-auto border-l p-4" aria-label="Properties">
+        <aside className="hidden overflow-y-auto border-l p-4 lg:block" aria-label="Properties">
           <Inspector
             canvasEditor={canvas.canvasEditor}
             frame={canvas.selected.frame}

@@ -1,5 +1,6 @@
 'use client'
 
+import { shortcutLabel } from '@/lib/shortcut'
 import { BoldIcon } from 'lucide-react'
 import React from 'react'
 
@@ -35,7 +36,7 @@ const BoldToolbar = React.forwardRef<HTMLButtonElement, ButtonProps>(
         </TooltipTrigger>
         <TooltipContent>
           <span>Bold</span>
-          <span className="ml-1 text-xs text-gray-11">(cmd + b)</span>
+          <span className="ml-1 text-xs text-muted-foreground">({shortcutLabel('b')})</span>
         </TooltipContent>
       </Tooltip>
     )

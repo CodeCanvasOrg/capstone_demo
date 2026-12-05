@@ -3,7 +3,18 @@ import { fitOf } from '../fit.ts'
 import { walkNodes, type CanvasDocument, type Sheet, type TextFrame } from '../model.ts'
 import { lineCount } from './measure.ts'
 import type { BriefPage, EntryPage } from './content.ts'
-import { BRIEF, BRIEF_TYPE, CONTENT_W, ENTRY, TEMPLATE_ID, pt, rowLines } from './tokens.ts'
+import { blocksChunks } from './blocks.ts'
+import {
+  BRIEF,
+  BRIEF_TYPE,
+  CONT,
+  CONTENT_W,
+  ENTRY,
+  FOOTER,
+  TEMPLATE_ID,
+  pt,
+  rowLines,
+} from './tokens.ts'
 
 /**
  * Quality of a portfolio canvas, read from its sheets alone (no stored page content), so the
@@ -34,12 +45,36 @@ const textOf = (frame: TextFrame) => {
   return out.join('')
 }
 
-/** Lines used by the body frames of an entry sheet, over the lines budgeted for its rows. */
-export function entrySheetFill(sheet: Sheet): { fill: number; rows: number } {
+/**
+ * How full an entry sheet is. A block page (the continuation) is measured by geometry: how far the
+ * lowest block reaches from the top of the block area toward its foot. A classic row page (an older
+ * canvas) by the lines its row bodies use over the lines budgeted for them. `blocks` counts the
+ * blocks of the first kind or the rows of the second.
+ */
+export function entrySheetFill(sheet: Sheet): { fill: number; rows: number; blocks: boolean } {
   const bodies = sheet.frames.filter(
     (f): f is TextFrame => f.kind === 'text' && /-entry-rows-\d+-body$/.test(f.id)
   )
-  if (!bodies.length) return { fill: 0, rows: 0 }
+  if (!bodies.length) {
+    const top = pt(CONT.top - 1)
+    const foot = pt(FOOTER.y - 1)
+    const area = sheet.frames.filter((f) => f.geo.y >= top && f.geo.y < foot)
+    if (!area.length) return { fill: 0, rows: 0, blocks: true }
+    const bottom = Math.max(...area.map((f) => f.geo.y + f.geo.h))
+    const numbers = new Set(
+      area.flatMap((f) => {
+        const m = /-(?:entry-blocks|blk)-?(\d+)/.exec(f.id)
+        return m ? [m[1]] : []
+      })
+    )
+    return {
+      fill: Number(
+        Math.min(Math.max((bottom - pt(CONT.top)) / pt(CONT.bottom - CONT.top), 0), 1).toFixed(3)
+      ),
+      rows: numbers.size,
+      blocks: true,
+    }
+  }
   const budgets = rowLines(bodies.length)
   // Geometry is in canvas units, so the narrow column is pt(ENTRY.rowsW) wide, not ENTRY.rowsW.
   const wide = bodies.some((f) => f.geo.w > pt(ENTRY.rowsW) + 2)
@@ -51,6 +86,7 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number } {
   return {
     fill: Number((used / budgets.reduce((a, b) => a + b, 0)).toFixed(3)),
     rows: bodies.length,
+    blocks: false,
   }
 }
 
@@ -68,7 +104,13 @@ export function briefSheetFill(sheet: Sheet): { fill: number } {
   return { fill: Number((used / (bodies.length * BRIEF.cols.bodyLines)).toFixed(3)) }
 }
 
-export type PortfolioPage = PageMetrics & { portfolio: PortfolioKind | null; rows: number }
+export type PortfolioPage = PageMetrics & {
+  portfolio: PortfolioKind | null
+  /** Blocks of a continuation page, or rows of a classic entry page. */
+  rows: number
+  /** The entry page is block-composed (a continuation), so it is held to the block rules. */
+  blocks?: boolean
+}
 
 /** The density report with every entry sheet marked as a content page and given its fill. */
 export function portfolioReport(
@@ -83,8 +125,8 @@ export function portfolioReport(
       return { ...m, kind: 'content', fill, fit: fitOf(fill), portfolio: kind, rows: 0 }
     }
     if (kind !== 'entry') return { ...m, portfolio: kind, rows: 0 }
-    const { fill, rows } = entrySheetFill(canvas.sheets[i])
-    return { ...m, kind: 'content', fill, fit: fitOf(fill), portfolio: kind, rows }
+    const { fill, rows, blocks } = entrySheetFill(canvas.sheets[i])
+    return { ...m, kind: 'content', fill, fit: fitOf(fill), portfolio: kind, rows, blocks }
   })
   const entries = pages.filter((p) => p.portfolio === 'entry' || p.portfolio === 'brief')
   return {
@@ -96,11 +138,18 @@ export function portfolioReport(
   }
 }
 
-export type PortfolioThresholds = { minFill: number; minCitations: number; minRows: number }
+export type PortfolioThresholds = {
+  minFill: number
+  minCitations: number
+  minRows: number
+  /** Floor of a block-composed continuation page's fill (default: the larger of minFill and CONT.fillTarget). */
+  minBlockFill?: number
+}
 export const PORTFOLIO_THRESHOLDS: PortfolioThresholds = {
   minFill: 0.75,
   minCitations: 2,
   minRows: ENTRY.minRows,
+  minBlockFill: CONT.fillTarget,
 }
 
 export type PortfolioProblem = { page: number; id: string; code: string; message: string }
@@ -122,6 +171,18 @@ export function portfolioProblems(
       add(
         'fill',
         `${Math.round(page.fill * 100)}% of its challenge and solution space used, under ${Math.round(floor * 100)}%`
+      )
+    if (page.citations < thresholds.minCitations)
+      add('citations', `${page.citations} citations, under ${thresholds.minCitations}`)
+    return found
+  }
+  if (page.blocks) {
+    const floor = thresholds.minBlockFill ?? Math.max(thresholds.minFill, CONT.fillTarget)
+    if (page.rows < CONT.minBlocks) add('rows', `${page.rows} blocks, under ${CONT.minBlocks}`)
+    if (page.fill !== null && page.fill < floor)
+      add(
+        'fill',
+        `${Math.round(page.fill * 100)}% of the page filled by its blocks, under ${Math.round(floor * 100)}%`
       )
     if (page.citations < thresholds.minCitations)
       add('citations', `${page.citations} citations, under ${thresholds.minCitations}`)
@@ -281,7 +342,7 @@ export function briefCitedChunks(page: BriefPage): string[] {
 export const entryCitedChunks = (page: EntryPage): string[] => [
   ...new Set([
     ...briefCitedChunks(page),
-    ...(page.continuation?.rows.flatMap((r) => r.chunks) ?? []),
+    ...(page.continuation ? blocksChunks(page.continuation.blocks) : []),
   ]),
 ]
 

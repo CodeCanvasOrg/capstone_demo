@@ -2,25 +2,36 @@
 
 ## Getting Started
 
-Set up and run the project with the helper script:
+One command sets up and runs everything for local development (Linux, macOS, WSL):
 
 ```bash
-./bin/run-dev.sh
+./bin/run.sh
 ```
 
-The script will:
+It is idempotent, so you can re-run it any time. It will:
 
-1. Check for [Bun](https://bun.com) and install it if missing.
-2. Install project dependencies with `bun install`.
-3. Start the development server with `bun run dev`.
+1. Check prerequisites: Bun and uv (installed if missing), Docker with Compose v2 (never auto-installed), curl, Node >= 24.
+2. Install dependencies with `bun install --frozen-lockfile`.
+3. Create `.env` from `.env.example` if missing, generate `APP_KEY`, and fill empty local values (existing values are never overwritten). Set a real `OPENROUTER_API_KEY` yourself for AI features.
+4. Start the Docker services (Postgres+pgvector :55433, Redis :6380, Mailpit :1025/:8025, S3Mock :9090) and wait until they are healthy.
+5. Set up the Python PDF worker (`bun run python:setup`) and Playwright Chromium.
+6. Run migrations (`node ace migration:run`).
+7. Start the web dev server and the queue worker with prefixed output. Ctrl+C stops both.
 
-If the script is not executable, run it with `bash bin/run-dev.sh` (or make it executable first with `chmod +x bin/run-dev.sh`).
+Then open http://localhost:3333 (or the `PORT` in `.env`); Mailpit UI is at http://localhost:8025.
 
-Before running, copy `.env.example` to `.env` and fill in the required values:
+| Flag | Effect |
+| --- | --- |
+| `--help` | Show usage |
+| `--seed` | Also run seeding after migrations (`portfolio:template:seed`) |
+| `--no-docker` | Do not manage Docker; use externally provided services |
+| `--no-worker` | Start only the web dev server |
+| `--skip-install` | Skip `bun install`, Python setup and Playwright install |
+| `--check` | Only run preflight and service health checks, then report |
+| `--down` | `docker compose down` (keeps data) |
+| `--reset` | `docker compose down -v` after a y/N confirmation (deletes local data) |
 
-```bash
-cp .env.example .env
-```
+`./bin/run-dev.sh` still works and simply calls `bin/run.sh`.
 
 ## Projected Scope
 

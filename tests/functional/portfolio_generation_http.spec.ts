@@ -223,7 +223,7 @@ test.group('Portfolio generation: HTTP', (group) => {
     assert.equal(run.status, 'ready')
   })
 
-  test('"Add depth" and "Make shorter" adjust the stored entry with one correction', async ({
+  test('"Add depth" and "Make shorter" adjust the stored brief with the requested correction', async ({
     client,
     assert,
   }) => {
@@ -240,7 +240,12 @@ test.group('Portfolio generation: HTTP', (group) => {
       })
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
-    assert.lengthOf(model.calls, 1)
+    // These sources exceed the continuation threshold: Add depth also asks for a second page.
+    // The stand-in declines it, so the following Make shorter request still adjusts only the brief.
+    assert.deepEqual(
+      model.calls.map((call) => call.kind),
+      ['entry', 'continuation']
+    )
     assert.include(model.calls[0].corrections.join('\n'), 'The brief you wrote')
     assert.match(model.calls[0].corrections.join('\n'), /more depth/)
     const second = await Document.findOrFail(g.a.document.id)
@@ -254,6 +259,10 @@ test.group('Portfolio generation: HTTP', (group) => {
       })
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
+    assert.deepEqual(
+      model.calls.map((call) => call.kind),
+      ['entry']
+    )
     assert.match(model.calls[0].corrections.join('\n'), /Shorten the brief/)
   })
 

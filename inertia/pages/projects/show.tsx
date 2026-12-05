@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { ProjectDialog } from '@/components/projects_dialog'
 import { ProjectFiles } from '@/components/projects/project_files'
 import { RichTextEditor, textToRichText } from '@/components/rich_text_editor'
+import { EmptyState } from '@/components/empty_state'
 export default function Show({
   project,
   documents,
@@ -23,7 +24,7 @@ export default function Show({
   const workspaceId = useWorkspaceId()
   const createUrl = `${urlFor('documents.create', { workspaceId })}?projectId=${project.id}`
   return (
-    <div className="minimal-page max-w-5xl">
+    <div className="page-wrap max-w-5xl">
       <Head title={project.name} />
       <nav aria-label="Breadcrumb" className="mb-10 text-xs text-muted-foreground">
         <Link
@@ -68,15 +69,19 @@ export default function Show({
         {documents.length ? (
           <CaseStudyList documents={documents} />
         ) : (
-          <div className="py-16 text-center">
-            <p className="text-sm text-muted-foreground">No case studies yet.</p>
-            <Button asChild variant="ghost" className="mt-3">
-              <Link href={createUrl}>
-                <Plus aria-hidden="true" />
-                New case study
-              </Link>
-            </Button>
-          </div>
+          <EmptyState
+            size="compact"
+            title="No case studies yet"
+            description="Start with a brief and optional files."
+            action={
+              <Button asChild>
+                <Link href={createUrl}>
+                  <Plus aria-hidden="true" />
+                  New case study
+                </Link>
+              </Button>
+            }
+          />
         )}
       </section>
     </div>

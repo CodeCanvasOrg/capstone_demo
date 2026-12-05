@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { router } from '@inertiajs/react'
 import { Paperclip, Search, Library, Upload, Check } from 'lucide-react'
 import type { Data } from '@generated/data'
 import { useWorkspace } from '@/providers/workspace_provider'
@@ -34,8 +35,10 @@ function toChoice(file: FileUpload): SourceChoice {
     projects: (file.projectIds ?? []).map((id) => ({ id, name: '' })),
   }
 }
+const PREPARING = ['uploaded', 'queued', 'processing']
 export function SourcePicker({
   files,
+  filesProp,
   selected,
   onChange,
   onUploaded,
@@ -43,6 +46,8 @@ export function SourcePicker({
   disabled = false,
 }: {
   files: SourceChoice[]
+  /** The page prop that `files` comes from, reloaded while an upload is being prepared. */
+  filesProp: string
   selected: string[]
   onChange: (ids: string[]) => void
   onUploaded?: (file: SourceChoice) => void
@@ -58,10 +63,25 @@ export function SourcePicker({
   const [query, setQuery] = useState('')
   const [uploaded, setUploaded] = useState<FileUpload[]>([])
   const { dirtyKeys } = useWorkspace()
-  const uploadedChoices = uploaded.map(toChoice)
+  // An upload receipt is a snapshot from the moment of upload ("queued"). Once the page's file
+  // list includes the file, its status is the current one, so it replaces the receipt's.
+  const latest = new Map(files.map((file) => [file.id, file]))
+  const receipts = uploaded.map((file) => ({
+    ...file,
+    processingStatus: latest.get(file.id)?.processingStatus ?? file.processingStatus,
+  }))
   const options = [
-    ...new Map([...files, ...uploadedChoices].map((file) => [file.id, file])).values(),
+    ...new Map([...receipts.map(toChoice), ...files].map((file) => [file.id, file])).values(),
   ].filter((file) => selectable(file, projectId))
+  // Refresh the page's file list while the dialog shows a file that is still being prepared.
+  const preparing = open && options.some((file) => PREPARING.includes(file.processingStatus ?? ''))
+  useEffect(() => {
+    if (!preparing) return
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') router.reload({ only: [filesProp] })
+    }, 2500)
+    return () => clearInterval(interval)
+  }, [preparing, filesProp])
   const matches = options.filter((file) =>
     (file.filename ?? '').toLowerCase().includes(query.toLowerCase())
   )
@@ -159,7 +179,7 @@ export function SourcePicker({
           <TabsContent value="upload" className="space-y-3 pt-3">
             <FileUploadForm
               projectId={projectId}
-              files={uploaded}
+              files={receipts}
               onSubmit={(file) => {
                 setUploaded((current) => [...current, file])
                 onUploaded?.(toChoice(file))

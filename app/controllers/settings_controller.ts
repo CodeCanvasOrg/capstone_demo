@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { AUTH_EPOCH_KEY } from '#services/security/auth_epoch'
 import UserSettingsService from '#services/settings/user_settings_service'
 import { credentialValidator, passwordValidator, profileValidator } from '#validators/settings'
 
@@ -21,9 +22,13 @@ export default class SettingsController {
     return response.ok({ data: preferences })
   }
 
-  async password({ auth, request, response }: HttpContext) {
+  async password({ auth, request, response, session }: HttpContext) {
     const { currentPassword, password } = await request.validateUsing(passwordValidator)
-    await new UserSettingsService().changePassword(auth.user!, currentPassword, password)
+    const user = auth.user!
+    await new UserSettingsService().changePassword(user, currentPassword, password)
+    // Keep this browser signed in under the new epoch; every other session is now stale.
+    await auth.use('web').login(user)
+    session.put(AUTH_EPOCH_KEY, user.authEpoch)
     return response.ok({ data: { updated: true } })
   }
 

@@ -10,7 +10,8 @@ export type FileUpload = {
   objectKey?: string
   downloadUrl: string | null
   projectIds?: string[]
-  processingStatus?: 'uploaded' | 'processing' | 'ready' | 'failed'
+  /** The receipt says `queued`; the page's file list later reports `processing`, `ready`, …. */
+  processingStatus?: string
 }
 
 export type FilePreview = Omit<FileUpload, 'id'> & { id?: string }

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmAction } from '@/components/confirm_action'
+import { EmptyState } from '@/components/empty_state'
 export default function Members({
   members,
   invitations = [],
@@ -163,10 +164,12 @@ export default function Members({
                             route="workspaceInvitations.destroy"
                             routeParams={{ workspaceId, invitationId: invite.id }}
                           >
-                            <Button variant="destructive">
-                              <Ban aria-hidden="true" />
-                              Revoke invitation
-                            </Button>
+                            {({ processing }) => (
+                              <Button variant="destructive" disabled={processing}>
+                                <Ban aria-hidden="true" />
+                                {processing ? 'Revoking…' : 'Revoke invitation'}
+                              </Button>
+                            )}
                           </Form>
                         </ConfirmAction>
                       )}
@@ -175,7 +178,11 @@ export default function Members({
                 })}
               </ul>
             ) : (
-              <p className="p-6 text-sm text-muted-foreground">No invitations yet.</p>
+              <EmptyState
+                size="compact"
+                title="No invitations yet"
+                description="Invite teammates by email to share this workspace."
+              />
             )}
           </section>
         </>

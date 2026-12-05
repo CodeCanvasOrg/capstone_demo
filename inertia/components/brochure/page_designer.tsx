@@ -46,7 +46,7 @@ export function PageDesigner({
         </label>
         <select
           id="brochure-start"
-          className="h-8 rounded-md border bg-background px-2 text-xs"
+          className="form-select form-select-sm w-auto"
           disabled={disabled}
           value={value.source === 'template' ? (value.template ?? '') : ''}
           onChange={(event) => {
@@ -87,7 +87,7 @@ export function PageDesigner({
               </label>
               <select
                 id={`design-${index}`}
-                className="h-8 w-full rounded-md border bg-background px-2 text-xs font-medium"
+                className="form-select form-select-sm font-medium"
                 disabled={disabled}
                 value={design}
                 onChange={(event) =>

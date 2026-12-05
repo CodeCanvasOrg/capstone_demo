@@ -212,7 +212,11 @@ export default class AiDesignImages {
   }
 
   /** Small JPEG data URLs of the first pictures, for a model that accepts images. */
-  async thumbnails(pictures: readonly Picture[], guard: () => Promise<void>) {
+  async thumbnails(
+    context: WorkspaceAccessContext,
+    pictures: readonly Picture[],
+    guard: () => Promise<void>
+  ) {
     const out: { ref: string; url: string }[] = []
     for (const picture of pictures) {
       if (out.length >= MAX_THUMBNAILS) break
@@ -220,7 +224,9 @@ export default class AiDesignImages {
         await guard()
         let contents = picture.contents
         if (!contents && picture.imageId) {
-          const row = await DocumentImage.find(picture.imageId)
+          const row = await DocumentImage.query()
+            .where({ id: picture.imageId, workspaceId: context.workspaceId })
+            .first()
           if (row) contents = Buffer.from(await drive.use().getBytes(row.objectKey))
         }
         if (!contents) continue

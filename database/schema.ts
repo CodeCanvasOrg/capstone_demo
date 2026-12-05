@@ -1655,6 +1655,7 @@ export class UserCredentialSchema extends BaseModel {
 
 export class UserSchema extends BaseModel {
   static $columns = [
+    'authEpoch',
     'createdAt',
     'email',
     'fullName',
@@ -1665,6 +1666,8 @@ export class UserSchema extends BaseModel {
     'updatedAt',
   ] as const
   $columns = UserSchema.$columns
+  @column()
+  declare authEpoch: number
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
   @column()

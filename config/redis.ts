@@ -24,8 +24,10 @@ const redisConfig = defineConfig({
       tls: env.get('REDIS_TLS') ? {} : undefined,
       db: 0,
       keyPrefix: '',
+      // Never give up: returning null would leave a live process that can no longer reach
+      // Redis (and so never gets restarted by the platform). Back off up to 5 s.
       retryStrategy(times) {
-        return times > 10 ? null : times * 50
+        return Math.min(times * 200, 5000)
       },
     },
   },

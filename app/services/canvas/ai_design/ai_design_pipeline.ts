@@ -87,6 +87,7 @@ export default class AiDesignPipeline {
     const digest = await buildDigest(input)
     await input.guard()
     const result = await new AiDesigner().design({
+      context: input.context,
       title: input.title,
       brief: input.brief,
       digest,
@@ -121,6 +122,7 @@ export default class AiDesignPipeline {
     let designed: DesignResult
     try {
       designed = await new AiDesigner(undefined, images).design({
+        context: input.context,
         title: input.title,
         brief: input.brief,
         digest,

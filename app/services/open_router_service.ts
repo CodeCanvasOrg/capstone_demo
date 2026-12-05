@@ -47,7 +47,7 @@ import {
 } from '../../shared/brochure/content.ts'
 import { isOpenPlan, type BrochureSelection, type DesignId } from '../../shared/brochure/designs.ts'
 import ContentService from './documents/content_service.ts'
-import { modelSchema, parseLenient } from '../../shared/canvas/model_output.ts'
+import { modelSchema, overlongStrings, parseLenient } from '../../shared/canvas/model_output.ts'
 import {
   canvasDesignSchema,
   designPageContentSchema,
@@ -552,10 +552,27 @@ export default class OpenRouterService {
       method: 'functionCalling',
       name,
     })
+    // The first answer with texts over their limits goes back once with those fields named, so the
+    // model rewrites them whole; only a second over-long answer is cut (at a sentence, never
+    // leaving a dangling "...in" fragment).
+    let attempt = 0
     return (await this.runGeneration(chain, this.canvasMessages(input), guard, {
       label,
       timeoutMs: openRouterApiConfig.canvasTimeoutMs,
       validate: (value) => {
+        attempt++
+        const long = attempt === 1 ? overlongStrings(schema, value) : []
+        if (long.length)
+          throw Object.assign(new Error(`The model returned an over-long ${label}.`), {
+            status: 422,
+            unusableOutput: true,
+            corrective: `These texts in the previous ${label} are longer than their limit, so they would be cut mid-sentence: ${long
+              .slice(0, 12)
+              .map((l) => `${l.path} (${l.length} characters, limit ${l.max})`)
+              .join(
+                '; '
+              )}. Return the whole ${label} again with each of these rewritten as a complete, shorter text within its limit (a label or title as a complete short phrase, a body as complete sentences). Keep everything else, including chunk ids, unchanged.`,
+          })
         const parsed = parseLenient(schema, value)
         if (!parsed.success)
           throw Object.assign(new Error(`The model returned an invalid ${label}.`), {

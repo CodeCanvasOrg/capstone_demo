@@ -113,7 +113,7 @@ export function PageStrip({
               >
                 <span
                   aria-hidden="true"
-                  className="flex h-9 w-6.5 shrink-0 items-center justify-center rounded-sm border bg-white text-[10px] text-muted-foreground shadow-xs"
+                  className="flex h-9 w-6.5 shrink-0 items-center justify-center rounded-sm border bg-document text-xs text-muted-foreground shadow-xs"
                 >
                   {index + 1}
                 </span>

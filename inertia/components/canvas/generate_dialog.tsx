@@ -90,7 +90,7 @@ export function GenerateDialog({
           {unsaved && (
             <p
               role="alert"
-              className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-sm text-amber-900 dark:text-amber-200"
+              className="rounded-md border border-warning/40 bg-warning/10 p-2.5 text-sm text-foreground"
             >
               You have unsaved edits. Generating creates a new version and discards them. Save first
               if you want to keep them.

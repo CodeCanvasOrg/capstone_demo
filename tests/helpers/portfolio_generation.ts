@@ -13,6 +13,7 @@ import type {
   PortfolioPlan,
 } from '../../shared/canvas/portfolio/content.ts'
 import { account, source } from './workspaces.ts'
+import { mockContinuationBlocks } from './continuation_blocks.ts'
 
 type Account = Awaited<ReturnType<typeof account>>
 
@@ -92,7 +93,7 @@ export type PortfolioModelOptions = {
   gaps?: string[]
   /**
    * Plan a continuation page for every entry and answer its call with a full page. The planner
-   * still clears the flag when the test sources are under 900 words, so this matters only for
+   * still clears the flag when the test sources are under CONTINUATION_MIN_WORDS (500), so this matters only for
    * sources that are long enough.
    */
   continuation?: boolean
@@ -197,15 +198,9 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
     const payload = JSON.parse(input.user)
     const ids = [...String(payload.sources).matchAll(/Source chunk ID: ([^;]+);/g)].map((m) => m[1])
     const chunks = ids.slice(0, 1)
-    const labels = ['Context', 'Research', 'Approach', 'Evaluation', 'Evidence', 'Lessons']
     return {
-      title: payload.entry.title,
-      category: payload.entry.category,
-      intro: 'More detail on how the districts were studied and what the planners learned.',
-      rows: labels.map((label, i) => ({ label, body: BODIES[i], chunks })),
-      claims: [],
+      ...mockContinuationBlocks(chunks, payload.entry.title, payload.entry.category),
       summary: `Entry ${payload.entry.number} continued.`,
-      reviewer_notes: [],
     } as ContinuationPage
   }
   proto.writePortfolioCover = async (input) => {

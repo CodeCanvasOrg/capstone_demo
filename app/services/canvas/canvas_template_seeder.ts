@@ -5,7 +5,10 @@ import CanvasTemplate from '#models/canvas_template'
 import PortfolioRenderService, {
   sampleCanvas,
 } from '#services/canvas/portfolio/portfolio_render_service'
-import { coverSlotBudgets, entrySlotBudgets } from '../../../shared/canvas/portfolio/content.ts'
+import {
+  coverSlotBudgets,
+  continuationSlotBudgets,
+} from '../../../shared/canvas/portfolio/content.ts'
 import { briefSlotBudgets } from '../../../shared/canvas/portfolio/compose_brief.ts'
 import { APPENDIX } from '../../../shared/canvas/portfolio/compose.ts'
 import { TEMPLATE_ID, TEMPLATE_VERSION } from '../../../shared/canvas/portfolio/tokens.ts'
@@ -61,7 +64,7 @@ function slotsOf(design: 'portfolio' | PortfolioDesign) {
       ? { brief: { images: { max: 1 }, budgets: briefSlotBudgets() } }
       : {}),
     ...(design === 'entry' || design === 'portfolio'
-      ? { entry: { perEntry: { max: 1 }, budgets: entrySlotBudgets(6) } }
+      ? { entry: { perEntry: { max: 1 }, budgets: continuationSlotBudgets() } }
       : {}),
     ...(design === 'sources' || design === 'portfolio'
       ? {

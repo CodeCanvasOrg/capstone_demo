@@ -36,7 +36,7 @@ export function WorkspacePicker() {
             <span className="block truncate text-xs font-semibold">
               {workspace?.name ?? 'Choose workspace'}
             </span>
-            <span className="mt-1 block text-[.625rem] text-muted-foreground">
+            <span className="mt-1 block text-xs text-muted-foreground">
               {workspace?.ownerUserId === user?.id ? 'Owner' : 'Team workspace'}
             </span>
           </span>
@@ -63,7 +63,7 @@ export function WorkspacePicker() {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{item.name}</span>
-                    <span className="text-[.625rem] text-muted-foreground">
+                    <span className="text-xs text-muted-foreground">
                       {item.ownerUserId === user?.id ? 'Owner' : 'Member'}
                     </span>
                   </span>
