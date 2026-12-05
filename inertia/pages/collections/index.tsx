@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Head } from '@inertiajs/react'
 import {
   ArrowDown,
@@ -75,6 +75,9 @@ export default function Index({
   const [target, setTarget] = useState(DEFAULT_TARGET)
   const [error, setError] = useState<ApiError | null>(null)
   const [busy, setBusy] = useState(false)
+  const [statusText, setStatusText] = useState('')
+  const loadController = useRef<AbortController | null>(null)
+  const targetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [name, setName] = useState('')
   const [about, setAbout] = useState('')
@@ -83,17 +86,32 @@ export default function Index({
 
   const load = useCallback(
     async (id: string, nextTarget: number) => {
+      loadController.current?.abort()
+      const controller = new AbortController()
+      loadController.current = controller
       try {
         const body = await api<{ data: Detail }>(
-          `${urlFor('collections.show', { workspaceId, collectionId: id })}?target=${nextTarget}`
+          `${urlFor('collections.show', { workspaceId, collectionId: id })}?target=${nextTarget}`,
+          'GET',
+          undefined,
+          controller.signal
         )
         setDetail(body.data)
         setSelected(id)
       } catch (reason) {
+        if (controller.signal.aborted) return
         setError(feedbackError(reason))
       }
     },
     [workspaceId]
+  )
+
+  useEffect(
+    () => () => {
+      loadController.current?.abort()
+      if (targetTimer.current) clearTimeout(targetTimer.current)
+    },
+    []
   )
 
   async function run(task: () => Promise<void>) {
@@ -137,6 +155,8 @@ export default function Index({
         baseHash: detail!.manifestHash,
       })
       await load(detail!.id, target)
+      setStatusText('Approved')
+      setStatusText('Saved')
     })
 
   /** A proposal changes nothing until the reviewer applies it. */
@@ -223,7 +243,10 @@ export default function Index({
                     type="button"
                     aria-current={selected === item.id}
                     className="flex w-full items-center justify-between gap-2 px-2 py-3 text-left text-sm hover:bg-muted/50 aria-[current=true]:bg-muted"
-                    onClick={() => void load(item.id, target)}
+                    onClick={() => {
+                      setStatusText('Collection loaded')
+                      void load(item.id, target)
+                    }}
                   >
                     <span className="min-w-0 truncate">{item.name}</span>
                     <Badge variant={item.status === 'approved' ? 'default' : 'secondary'}>
@@ -317,7 +340,10 @@ export default function Index({
           </form>
         </div>
 
-        <section aria-live="polite" className="min-w-0">
+        <section className="min-w-0">
+          <p role="status" className="sr-only">
+            {statusText}
+          </p>
           {!detail || !thumbs ? (
             <div className="py-20 text-center">
               <BookOpen aria-hidden="true" className="mx-auto mb-4 size-6 text-muted-foreground" />
@@ -400,7 +426,10 @@ export default function Index({
                       onChange={(event) => {
                         const next = Math.max(1, Number(event.target.value) || 1)
                         setTarget(next)
-                        if (selected) void load(selected, next)
+                        if (targetTimer.current) clearTimeout(targetTimer.current)
+                        if (selected) {
+                          targetTimer.current = setTimeout(() => void load(selected, next), 400)
+                        }
                       }}
                     />
                   </div>
