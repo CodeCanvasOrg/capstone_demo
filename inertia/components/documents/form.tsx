@@ -244,6 +244,7 @@ export function DocumentForm({
                 <div data-tour="create-sources">
                   <SourcePicker
                     files={files}
+                    filesProp="files"
                     selected={selected}
                     onChange={setSelected}
                     onUploaded={(file) => setUploads((current) => [...current, file])}
