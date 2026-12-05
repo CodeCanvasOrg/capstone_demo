@@ -3,9 +3,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { quality, type RunPage } from './generation'
 
 const TONE = {
-  ok: { bar: 'bg-emerald-500', text: 'text-muted-foreground' },
-  warn: { bar: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
-  bad: { bar: 'bg-red-500', text: 'text-red-700 dark:text-red-400' },
+  ok: { bar: 'bg-success', text: 'text-muted-foreground' },
+  warn: { bar: 'bg-warning', text: 'text-warning' },
+  bad: { bar: 'bg-destructive', text: 'text-destructive' },
 } as const
 
 /**

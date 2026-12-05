@@ -71,7 +71,7 @@ export function GenerationProgress({
                 }`}
               >
                 {state === 'done' ? (
-                  <Check aria-hidden="true" className="size-3.5 text-emerald-600" />
+                  <Check aria-hidden="true" className="size-3.5 text-success" />
                 ) : state === 'now' ? (
                   <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
                 ) : (
@@ -117,7 +117,7 @@ export function GenerationProgress({
                   ? 'text-muted-foreground'
                   : page.status === 'failed'
                     ? 'border-destructive text-destructive'
-                    : 'border-emerald-600/40 text-foreground'
+                    : 'border-success/40 text-foreground'
               }`}
             >
               {page.index + 1}. {pageLabel(run.pages, page.index)}

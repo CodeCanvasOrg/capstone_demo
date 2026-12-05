@@ -224,7 +224,7 @@ function ImageFields({
       {dpi !== null && (
         <p
           data-testid="image-dpi"
-          className={`text-xs ${dpi < 200 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+          className={`text-xs ${dpi < 200 ? 'text-warning' : 'text-muted-foreground'}`}
         >
           {dpi} dpi at this size
           {dpi < 200

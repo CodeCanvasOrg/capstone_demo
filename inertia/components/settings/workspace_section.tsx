@@ -91,7 +91,7 @@ export function WorkspaceSection({ onNavigate }: { onNavigate: () => void }) {
         </form>
         <SettingRow title="Workspace ID" description="Reference this when contacting support.">
           <Button variant="outline" size="sm" className="font-mono text-xs" onClick={copyId}>
-            {workspace.id.slice(0, 8)}…{copied ? <Check className="text-emerald-500" /> : <Copy />}
+            {workspace.id.slice(0, 8)}…{copied ? <Check className="text-success" /> : <Copy />}
           </Button>
         </SettingRow>
         <SettingRow title="Your role">
