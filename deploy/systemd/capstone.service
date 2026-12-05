@@ -1,0 +1,23 @@
+# Starts the compose stack at boot. Install:
+#   sudo cp deploy/systemd/capstone.service /etc/systemd/system/
+#   sudo $EDITOR /etc/systemd/system/capstone.service     # fix WorkingDirectory and profiles
+#   sudo systemctl daemon-reload && sudo systemctl enable --now capstone
+# Containers already have `restart: unless-stopped`; this unit adds ordered start/stop on boot
+# and `systemctl stop` that honours stop_grace_period (TimeoutStopSec must exceed it).
+[Unit]
+Description=Capstone (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/capstone
+ExecStart=/usr/bin/docker compose -f deploy/compose/docker-compose.prod.yml --env-file deploy/compose/.env.prod --profile bundled --profile proxy up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -f deploy/compose/docker-compose.prod.yml --env-file deploy/compose/.env.prod --profile bundled --profile proxy stop
+TimeoutStartSec=600
+TimeoutStopSec=420
+
+[Install]
+WantedBy=multi-user.target

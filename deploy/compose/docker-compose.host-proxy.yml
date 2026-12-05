@@ -1,0 +1,7 @@
+# Optional override for running your OWN reverse proxy on the host (nginx, Traefik, a cloud LB)
+# instead of the bundled caddy: publishes the web port on loopback only.
+#   docker compose -f deploy/compose/docker-compose.prod.yml -f deploy/compose/docker-compose.host-proxy.yml ...
+services:
+  web:
+    ports:
+      - "127.0.0.1:3333:3333"
