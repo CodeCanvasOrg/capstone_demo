@@ -1,4 +1,7 @@
+import env from '#start/env'
+import app from '@adonisjs/core/services/app'
 import { defineConfig } from '@adonisjs/shield'
+import { cspDirectives } from '#services/security/csp'
 
 const shieldConfig = defineConfig({
   /**
@@ -6,20 +9,19 @@ const shieldConfig = defineConfig({
    * to learn more.
    */
   csp: {
-    /**
-     * Enable the Content-Security-Policy header.
-     */
-    enabled: false,
+    enabled: true,
 
     /**
-     * Per-resource CSP directives.
+     * Per-resource CSP directives (see #services/security/csp). The preview and download
+     * endpoints replace this header with their own stricter policy.
      */
-    directives: {},
+    directives: cspDirectives({ production: app.inProduction }),
 
     /**
-     * Report violations without blocking resources.
+     * Report-only until verified in a browser against the canvas editor (GrapesJS iframe, inline
+     * styles). Set CSP_ENFORCE=true to start blocking; violations show in the browser console.
      */
-    reportOnly: false,
+    reportOnly: !env.get('CSP_ENFORCE', false),
   },
 
   /**

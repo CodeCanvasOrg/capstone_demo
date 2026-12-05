@@ -1,4 +1,5 @@
 import { countTokens } from 'gpt-tokenizer'
+import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
 import config from '#config/open_router'
 import OpenRouterService from '#services/open_router_service'
 import type { CanvasDesign } from '../../../../shared/canvas/ai_design/schema.ts'
@@ -46,6 +47,7 @@ export default class AiDesigner {
   }
 
   async design(input: {
+    context: WorkspaceAccessContext
     title: string
     brief: string
     digest: Digest
@@ -79,7 +81,7 @@ export default class AiDesigner {
     // Pictures are sent only to a model that advertises image input.
     const thumbs =
       digest.images.length && (await this.provider.acceptsImageInput(model))
-        ? await this.images.thumbnails(digest.images, guard)
+        ? await this.images.thumbnails(input.context, digest.images, guard)
         : []
     let tokens = countTokens(system) + countTokens(user)
     const first = await this.provider.designCanvas(

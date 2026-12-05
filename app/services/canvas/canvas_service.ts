@@ -14,6 +14,7 @@ import { defaultLayout } from '#services/layout/layout_validation'
 import AccessService, {
   conflict,
   missingResource,
+  uuid,
   type WorkspaceAccessContext,
 } from '#services/workspaces/access_service'
 import { resolveDesigns, type DesignId } from '../../../shared/brochure/designs.ts'
@@ -351,7 +352,17 @@ export default class CanvasService {
     }
   ) {
     const hash = hashOf(input.canvas)
-    const latest = input.baseVersionId ? await DocumentVersion.find(input.baseVersionId) : null
+    // The client supplies baseVersionId: look it up inside this document and workspace only.
+    const latest =
+      input.baseVersionId && uuid(input.baseVersionId)
+        ? await DocumentVersion.query()
+            .where({
+              id: input.baseVersionId,
+              documentId,
+              workspaceId: context.workspaceId,
+            })
+            .first()
+        : null
     // Publication metadata (hero, results) refers to blocks by id. The projected blocks get new
     // ids, so the hero is rebound to them; reconcile prunes or flags the other anchors on save.
     const attrs = (latest?.content as { attrs?: Record<string, unknown> } | null)?.attrs

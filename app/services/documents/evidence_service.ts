@@ -9,6 +9,8 @@ import {
 import AccessService from '#services/workspaces/access_service'
 import type { SourcePin } from '#services/workspaces/task_service'
 import type { SourceChunk } from '#services/documents/chunk_metadata_service'
+const INLINE_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+
 export type EvidenceRow = {
   id: string
   chunk_index: number
@@ -100,10 +102,12 @@ export default class EvidenceService {
   async asset(context: WorkspaceAccessContext, documentId: string, chunkId: string) {
     const row = await this.chunk(context, documentId, chunkId)
     if (!row.file_key) throw missingResource()
+    // Served inline: only images, whatever the stored metadata says.
+    if (!INLINE_IMAGE_TYPES.has(row.media_type ?? '')) throw missingResource()
     await this.check(context)
     return {
       stream: await drive.use().getStream(row.file_key),
-      mime: row.media_type ?? 'application/octet-stream',
+      mime: row.media_type!,
     }
   }
   async hydrate(

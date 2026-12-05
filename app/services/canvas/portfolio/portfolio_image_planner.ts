@@ -303,7 +303,10 @@ export default class PortfolioImagePlanner {
         await input.guard()
         let image: DocumentImage | null = null
         const text = choice.description.replace(/\s+/g, ' ').trim()
-        if (choice.imageId) image = await DocumentImage.find(choice.imageId)
+        if (choice.imageId)
+          image = await DocumentImage.query()
+            .where({ id: choice.imageId, workspaceId: input.context.workspaceId })
+            .first()
         else if (choice.contents && choice.chunkId)
           image = await new DocumentImageService().promote(input.context, input.documentId, {
             filename: choice.filename ?? 'source.png',

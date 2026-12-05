@@ -1,6 +1,13 @@
 import { middleware } from '#start/kernel'
 import { controllers } from '#generated/controllers'
 import router from '@adonisjs/core/services/router'
+import {
+  aiThrottle,
+  loginIpThrottle,
+  loginThrottle,
+  renderThrottle,
+  signupThrottle,
+} from '#start/limiter'
 
 router
   .get('/invitations/:token', [controllers.InvitationAcceptances, 'show'])
@@ -16,9 +23,9 @@ router.get('/', [controllers.Entry, 'handle']).as('home')
 router
   .group(() => {
     router.get('signup', [controllers.NewAccount, 'create'])
-    router.post('signup', [controllers.NewAccount, 'store'])
+    router.post('signup', [controllers.NewAccount, 'store']).use(signupThrottle)
     router.get('login', [controllers.Session, 'create'])
-    router.post('login', [controllers.Session, 'store'])
+    router.post('login', [controllers.Session, 'store']).use([loginIpThrottle, loginThrottle])
   })
   .use(middleware.guest())
 router
@@ -80,9 +87,11 @@ router
         router.get('/layout/catalog', [controllers.LayoutCatalog, 'show']).as('layoutCatalog.show')
         router
           .get('/documents/:documentId/layout', [controllers.DocumentLayouts, 'show'])
+          .use(renderThrottle)
           .as('documentLayouts.show')
         router
           .put('/documents/:documentId/layout', [controllers.DocumentLayouts, 'update'])
+          .use(renderThrottle)
           .as('documentLayouts.update')
         router
           .post('/documents/:documentId/layout/preset', [
@@ -121,9 +130,11 @@ router
           .as('collections.approve')
         router
           .get('/collections/:collectionId/preview', [controllers.Collections, 'preview'])
+          .use(renderThrottle)
           .as('collections.preview')
         router
           .get('/collections/:collectionId/download', [controllers.Collections, 'download'])
+          .use(renderThrottle)
           .as('collections.download')
         router.get('/projects', [controllers.Projects, 'index']).as('projects.index')
         router.post('/projects', [controllers.Projects, 'store']).as('projects.store')
@@ -146,12 +157,15 @@ router
           .as('documentPreviews.legacy')
         router
           .get('/documents/:documentId/preview/pdf', [controllers.ExportPdfs, 'preview'])
+          .use(renderThrottle)
           .as('exportPdfs.preview')
         router
           .post('/documents/:documentId/exports/pdf', [controllers.ExportPdfs, 'handle'])
+          .use(renderThrottle)
           .as('exportPdfs.store')
         router
           .post('/documents/:documentId/exports/web', [controllers.ExportPdfs, 'web'])
+          .use(renderThrottle)
           .as('exportPdfs.web')
         router
           .get('/documents/:documentId/exports/:taskId/download', [
@@ -163,7 +177,7 @@ router
           .get('/files/:id/revisions/:revisionId/assets/:assetId', [controllers.Assets, 'derived'])
           .as('assets.derived')
         router.resource('documents', controllers.Documents).except(['show'])
-        router.post('/briefs', [controllers.Briefs, 'store']).as('briefs.store')
+        router.post('/briefs', [controllers.Briefs, 'store']).use(aiThrottle).as('briefs.store')
         router
           .get('/documents/:documentId/images', [controllers.DocumentImages, 'index'])
           .as('documentImages.index')
@@ -217,6 +231,7 @@ router
         // Portfolio page generation for the canvas (CANVAS_EDITOR=pilot and CANVAS_GENERATION=on; 404 otherwise).
         router
           .post('/documents/:documentId/canvas/generate', [controllers.CanvasGenerations, 'store'])
+          .use(aiThrottle)
           .as('canvasGenerations.store')
         router
           .get('/documents/:documentId/canvas/generation', [controllers.CanvasGenerations, 'show'])
@@ -227,6 +242,7 @@ router
             'regenerate',
           ])
           .where('index', router.matchers.number())
+          .use(aiThrottle)
           .as('canvasGenerations.regenerate')
         router
           .post('/documents/:documentId/versions', [controllers.DocumentVersions, 'handle'])
@@ -236,6 +252,7 @@ router
           .as('documentRevisions.store')
         router
           .post('/documents/:documentId/generation', [controllers.DocumentTasks, 'generate'])
+          .use(aiThrottle)
           .as('documentTasks.generate')
         router
           .put('/documents/:documentId/sources', [controllers.DocumentTasks, 'sources'])

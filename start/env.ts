@@ -137,6 +137,21 @@ const env = await Env.create(new URL('../', import.meta.url), {
   SMTP_SECURE: Env.schema.boolean.optional(),
   SMTP_USERNAME: Env.schema.string.optional(),
   SMTP_PASSWORD: Env.schema.secret.optional(),
+
+  /*
+  |----------------------------------------------------------
+  | Variables for configuring the limiter package
+  |----------------------------------------------------------
+  */
+  CSP_ENFORCE: Env.schema.boolean.optional(), // false = Content-Security-Policy-Report-Only
+  TRUST_PROXY: Env.schema.boolean.optional(), // production only; default true
+  LIMITER_STORE: Env.schema.enum.optional(['redis', 'memory'] as const),
+  // Throttle limits; each has a default in start/limiter.ts.
+  LOGIN_RATE_LIMIT: Env.schema.number.optional(), // per IP+email, per 15 min
+  LOGIN_IP_RATE_LIMIT: Env.schema.number.optional(), // per IP, per 15 min
+  SIGNUP_RATE_LIMIT: Env.schema.number.optional(), // per IP, per hour
+  AI_RATE_LIMIT: Env.schema.number.optional(), // per user, per hour
+  RENDER_RATE_LIMIT: Env.schema.number.optional(), // per user, per 10 min
 })
 
 // A per-process session store logs users out across serverless instances and restarts.

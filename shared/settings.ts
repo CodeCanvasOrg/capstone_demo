@@ -199,6 +199,10 @@ export const CREDENTIAL_PROVIDERS: CredentialProvider[] = [
     docsUrl: 'https://www.notion.so/my-integrations',
   },
   {
+    // TODO(security): nothing fetches this URL yet. Before wiring a sender, resolve the host with
+    // dns.lookup(host, { all: true }), reject private, loopback, link-local and CGNAT ranges
+    // (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, 100.64/10, ::1, fc00::/7, fe80::/10),
+    // and fetch with redirect: 'manual'.
     id: 'webhook',
     kind: 'connector',
     name: 'Custom webhook',
