@@ -67,7 +67,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const select = 'h-8 rounded-md border bg-background px-2 text-xs'
+const select = 'form-select form-select-sm w-auto'
 
 /** Millimetres in the inputs; tenths of a millimetre stored. */
 function GeoFields({ geo, onChange }: { geo: Geo; onChange: (next: Geo) => void }) {
@@ -224,7 +224,7 @@ function ImageFields({
       {dpi !== null && (
         <p
           data-testid="image-dpi"
-          className={`text-xs ${dpi < 200 ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}
+          className={`text-xs ${dpi < 200 ? 'text-warning' : 'text-muted-foreground'}`}
         >
           {dpi} dpi at this size
           {dpi < 200

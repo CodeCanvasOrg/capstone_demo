@@ -38,6 +38,8 @@
  --color-subtitle: var(--subtitle);
  --color-highlight: var(--highlight);
  --color-document: var(--document);
+ --color-success: var(--success); --color-success-foreground: var(--success-foreground);
+ --color-warning: var(--warning); --color-warning-foreground: var(--warning-foreground);
  --color-paper: var(--popover); --color-ink: var(--foreground); --color-ink-muted: var(--subtitle); --color-ink-faint: var(--muted-foreground); --color-yellow: var(--primary); --color-yellow-light: var(--secondary); --color-border-strong: var(--muted-foreground);
  --radius-sm: .375rem; --radius-md: .5rem; --radius-lg: .5rem; --radius-xl: .75rem; --radius-2xl: 1rem; --radius-3xl: 1.5rem;
 }
@@ -53,6 +55,7 @@
  --sidebar: #ffffff; --sidebar-foreground: #111111; --sidebar-primary: var(--primary); --sidebar-primary-foreground: var(--primary-foreground); --sidebar-accent: #e9e6dc; --sidebar-accent-foreground: #111111; --sidebar-border: var(--border); --sidebar-ring: var(--ring);
  --document: #ffffff;
  --shell: #111111;
+ --success: #1f7a4d; --success-foreground: #ffffff; --warning: #b26b00; --warning-foreground: #111111;
 }
 .dark {
  --background: #111111; --foreground: #f1f1f1; --subtitle: #d1d1d1;
@@ -64,6 +67,7 @@
  --sidebar: #171717; --sidebar-foreground: #f1f1f1; --sidebar-accent: #1d1d1d; --sidebar-accent-foreground: #f1f1f1;
  --document: #171717;
  --shell: #0c0c0c;
+ --success: #4ade80; --success-foreground: #111111; --warning: #fbbf24; --warning-foreground: #111111;
 }
 @layer base {
  * { @apply border-border outline-ring/50; }
@@ -194,13 +198,12 @@
 }
 
 
-@layer components { .form-select { width:100%; min-height:2.5rem; border:1px solid var(--input); border-radius:.5rem; padding:.5rem .75rem; font:inherit; font-size:.875rem; background:var(--sidebar); color:var(--foreground); } .eyebrow { font-size:.75rem; font-weight:700; color:var(--subtitle); } }
+@layer components { .form-select { width:100%; min-height:2.5rem; border:1px solid var(--input); border-radius:.5rem; padding:.5rem .75rem; font:inherit; font-size:.875rem; background:var(--sidebar); color:var(--foreground); } .form-select-sm { min-height:2rem; font-size:.75rem; padding:.25rem .5rem; } .eyebrow { font-size:.75rem; font-weight:700; color:var(--subtitle); } }
 
 .document-canvas .ProseMirror:focus-visible { outline:none; }
 .tiptap-editor .ProseMirror > :first-child { margin-top:0; }
 
 /* Minimal creation surfaces: quiet hierarchy, rich content, compact controls. */
-.minimal-page { width:100%; max-width:72rem; margin-inline:auto; padding:clamp(1.25rem,3vw,2.5rem); }
 .rich-description .tiptap { min-height:12rem; font-size:.875rem; line-height:1.8; overflow-wrap:anywhere; outline:none; }
 .rich-description.is-compact .tiptap { min-height:5rem; }
 .rich-description.is-readonly .tiptap { min-height:0; }

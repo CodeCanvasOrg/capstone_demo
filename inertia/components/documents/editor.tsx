@@ -444,7 +444,7 @@ function EditorBody({
           </div>
         </ToolbarProvider>
         <div className="ml-auto flex items-center gap-2">
-          <span role="status" className="text-[.625rem] text-muted-foreground">
+          <span role="status" className="text-xs text-muted-foreground">
             {writing
               ? 'Writing your draft…'
               : generationStatus === 'processing'
@@ -511,7 +511,7 @@ function EditorBody({
           style={brandVars}
           aria-busy={writing || generationStatus === 'processing'}
         >
-          <div className="mb-10 flex items-center justify-between gap-4 text-[.625rem] font-semibold tracking-widest text-muted-foreground uppercase">
+          <div className="mb-10 flex items-center justify-between gap-4 text-xs font-semibold tracking-widest text-muted-foreground uppercase">
             <span>{brochure ? 'Brochure' : 'Case study'}</span>
             <span role="status">
               {generationStatus === 'checking_issues'

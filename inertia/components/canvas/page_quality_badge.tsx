@@ -3,9 +3,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { quality, type RunPage } from './generation'
 
 const TONE = {
-  ok: { bar: 'bg-emerald-500', text: 'text-muted-foreground' },
-  warn: { bar: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400' },
-  bad: { bar: 'bg-red-500', text: 'text-red-700 dark:text-red-400' },
+  ok: { bar: 'bg-success', text: 'text-muted-foreground' },
+  warn: { bar: 'bg-warning', text: 'text-warning' },
+  bad: { bar: 'bg-destructive', text: 'text-destructive' },
 } as const
 
 /**
@@ -38,7 +38,7 @@ export function PageQualityBadge({ page }: { page: RunPage }) {
           <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <div className={`h-full ${tone.bar}`} style={{ width: `${Math.round(fill * 100)}%` }} />
           </div>
-          <span className={`flex items-center gap-1 text-[10px] tabular-nums ${tone.text}`}>
+          <span className={`flex items-center gap-1 text-xs tabular-nums ${tone.text}`}>
             {q.level === 'bad' ? (
               <CircleAlert aria-hidden="true" className="size-3" />
             ) : q.level === 'warn' ? (

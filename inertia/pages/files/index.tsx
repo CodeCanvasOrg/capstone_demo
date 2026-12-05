@@ -98,7 +98,7 @@ export default function Index({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{file.filename}</span>
-                  <span className="mt-1 block text-[.625rem] text-muted-foreground">
+                  <span className="mt-1 block text-xs text-muted-foreground">
                     {file.filetype?.replace('.', '').toUpperCase()} ·{' '}
                     {file.createdAt ? new Date(file.createdAt).toLocaleDateString() : ''}
                   </span>

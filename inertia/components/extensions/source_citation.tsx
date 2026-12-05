@@ -77,7 +77,7 @@ function SourceCitationView({ node }: NodeViewProps) {
               href={fileUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-foreground underline decoration-2 decoration-primary underline-offset-4 hover:decoration-foreground"
             >
               Open source
               <ExternalLink className="size-3" />

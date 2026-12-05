@@ -87,7 +87,7 @@ export function ProjectDialog({ project }: { project?: Data.Project }) {
               disabled={form.processing}
               aria-invalid={!!form.errors.name}
               aria-describedby={form.errors.name ? 'project-dialog-name-error' : undefined}
-              className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60 focus-visible:rounded-sm"
+              className="w-full bg-transparent text-2xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60 rounded-md focus-visible:ring-2 focus-visible:ring-foreground/25"
             />
             {form.errors.name && (
               <p

@@ -311,7 +311,7 @@ export function LayoutPicker({ documentId, disabled }: { documentId: string; dis
               <Label htmlFor={`preset-${documentId}`}>Saved preset</Label>
               <select
                 id={`preset-${documentId}`}
-                className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                className="form-select form-select-sm"
                 disabled={disabled || busy || dirty}
                 value=""
                 onChange={(event) => void applyPreset(event.target.value)}
