@@ -64,11 +64,10 @@ services:
         condition: service_completed_successfully
         required: false
     healthcheck:
-      # Default `/` (302 for anonymous users; curl -f accepts 3xx). When the app ships /health/live
-      # (process only) and /health/ready (DB + Redis), set WEB_HEALTH_PATH=/health/live. Use
-      # /health/ready for external monitors and the Caddy/nginx upstream check, not for restarts:
-      # a DB outage should not restart the web container.
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:$${PORT:-3333}${WEB_HEALTH_PATH:-/}"]
+      # /health/live checks only that the process answers. /health/ready also checks DB + Redis:
+      # use it for external monitors and the Caddy/nginx upstream check, not for restarts, since a
+      # DB outage should not restart the web container. Override with WEB_HEALTH_PATH if needed.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:$${PORT:-3333}${WEB_HEALTH_PATH:-/health/live}"]
       interval: 30s
       timeout: 5s
       start_period: 40s
