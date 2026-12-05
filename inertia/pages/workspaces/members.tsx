@@ -163,10 +163,12 @@ export default function Members({
                             route="workspaceInvitations.destroy"
                             routeParams={{ workspaceId, invitationId: invite.id }}
                           >
-                            <Button variant="destructive">
-                              <Ban aria-hidden="true" />
-                              Revoke invitation
-                            </Button>
+                            {({ processing }) => (
+                              <Button variant="destructive" disabled={processing}>
+                                <Ban aria-hidden="true" />
+                                {processing ? 'Revoking…' : 'Revoke invitation'}
+                              </Button>
+                            )}
                           </Form>
                         </ConfirmAction>
                       )}

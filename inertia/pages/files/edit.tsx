@@ -195,7 +195,11 @@ export default function Edit({
                 description={`This file supports ${file.documents?.length ?? 0} case studies. Deleting it removes its evidence and invalidates affected reviews and approvals. This cannot be undone.`}
               >
                 <Form route="files.destroy" routeParams={{ workspaceId, id: file.id }}>
-                  <Button variant="destructive">Delete file</Button>
+                  {({ processing }) => (
+                    <Button variant="destructive" disabled={processing}>
+                      {processing ? 'Deleting…' : 'Delete file'}
+                    </Button>
+                  )}
                 </Form>
               </ConfirmAction>
             </section>
