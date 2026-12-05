@@ -1,7 +1,9 @@
 import { Head, usePage } from '@inertiajs/react'
 import { Form, Link } from '@adonisjs/inertia/react'
-import { Users, ArrowRight } from 'lucide-react'
+import { Users, ArrowRight, OctagonX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { safeMessage } from '@/lib/api'
 export default function Show({
   invitation,
   addressedAccount,
@@ -15,10 +17,17 @@ export default function Show({
   }
   addressedAccount: boolean
 }) {
-  const { user } = usePage().props
+  const { props, flash } = usePage()
+  const { user } = props
   return (
     <section className="mx-auto max-w-lg px-5 py-20">
       <Head title="Workspace invitation" />
+      {flash.error && (
+        <Alert variant="destructive" role="alert" className="mb-6">
+          <OctagonX aria-hidden="true" />
+          <AlertTitle>{safeMessage(flash.error, 'This invitation could not be used.')}</AlertTitle>
+        </Alert>
+      )}
       <span className="mb-7 inline-flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
         <Users />
       </span>
@@ -51,7 +60,11 @@ export default function Show({
               Sign in with the addressed account to accept this invitation.
             </p>
             <Form route="session.destroy">
-              <Button variant="outline">Sign out</Button>
+              {({ processing }) => (
+                <Button variant="outline" disabled={processing}>
+                  {processing ? 'Signing out…' : 'Sign out'}
+                </Button>
+              )}
             </Form>
           </>
         ) : (

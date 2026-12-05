@@ -3,16 +3,25 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AuthShell } from '@/components/auth_shell'
-import { Head } from '@inertiajs/react'
-import { ArrowUpRight } from 'lucide-react'
+import { Head, usePage } from '@inertiajs/react'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { safeMessage } from '@/lib/api'
+import { ArrowUpRight, OctagonX } from 'lucide-react'
 
 export default function Login() {
+  const { flash } = usePage()
   return (
     <AuthShell title="Welcome back." description="Sign in to your workspace.">
       <Head title="Login" />
       <Form route="session.store" className="flex flex-col gap-4">
         {({ errors, processing }) => (
           <>
+            {flash.error && !processing && (
+              <Alert variant="destructive" role="alert">
+                <OctagonX aria-hidden="true" />
+                <AlertTitle>{safeMessage(flash.error, 'Email or password is incorrect.')}</AlertTitle>
+              </Alert>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email" className="text-sm font-medium">
                 Email
