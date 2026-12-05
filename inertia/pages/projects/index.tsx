@@ -1,3 +1,4 @@
+import { PageIntro } from '@/components/page_intro'
 import { Head } from '@inertiajs/react'
 import { Link } from '@adonisjs/inertia/react'
 import type { Data } from '@generated/data'
@@ -20,15 +21,9 @@ export default function Index({
 }) {
   const workspaceId = useWorkspaceId()
   return (
-    <div className="minimal-page">
+    <div className="page-wrap">
       <Head title="Projects" />
-      <header className="flex items-end justify-between gap-4">
-        <div>
-          <span aria-hidden="true" className="page-bar" />
-          <h1 className="page-title text-3xl">Projects</h1>
-        </div>
-        <ProjectDialog />
-      </header>
+      <PageIntro title="Projects" action={<ProjectDialog />} />
       <div className="mt-8 max-w-sm">
         <CollectionSearch collection="projects" q={filters.q} />
       </div>

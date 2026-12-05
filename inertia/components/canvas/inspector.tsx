@@ -67,7 +67,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-const select = 'h-8 rounded-md border bg-background px-2 text-xs'
+const select = 'form-select form-select-sm w-auto'
 
 /** Millimetres in the inputs; tenths of a millimetre stored. */
 function GeoFields({ geo, onChange }: { geo: Geo; onChange: (next: Geo) => void }) {

@@ -29,7 +29,7 @@ export default function Home({
   if (!workspace) return null
   const workspaceId = workspace.id
   return (
-    <div className="minimal-page max-w-5xl space-y-10">
+    <div className="page-wrap max-w-5xl space-y-10">
       <Head title={workspace.name} />
       <section className="hero-band">
         <Ribbons

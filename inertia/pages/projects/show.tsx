@@ -23,7 +23,7 @@ export default function Show({
   const workspaceId = useWorkspaceId()
   const createUrl = `${urlFor('documents.create', { workspaceId })}?projectId=${project.id}`
   return (
-    <div className="minimal-page max-w-5xl">
+    <div className="page-wrap max-w-5xl">
       <Head title={project.name} />
       <nav aria-label="Breadcrumb" className="mb-10 text-xs text-muted-foreground">
         <Link

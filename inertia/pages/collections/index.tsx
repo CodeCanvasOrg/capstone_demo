@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Head } from '@inertiajs/react'
+import { PageIntro } from '@/components/page_intro'
 import {
   ArrowDown,
   ArrowUp,
@@ -19,6 +20,7 @@ import { PortfolioBuilder, type BuilderEntry, type Proposal } from '@/components
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PRESETS, type PortfolioDesign, type PresetId } from '../../../shared/layout/portfolio.ts'
@@ -215,17 +217,12 @@ export default function Index({
     detail?.pagePlan.design.source === 'custom' || detail?.pagePlan.design.source === 'ai'
 
   return (
-    <div className="minimal-page">
+    <div className="page-wrap">
       <Head title="Collections" />
-      <header>
-        <span aria-hidden="true" className="page-bar" />
-        <h1 className="page-title text-3xl">Collections</h1>
-        <p className="mt-1 max-w-prose text-xs text-muted-foreground">
-          Turn saved case studies into one portfolio. Start from a template, arrange the pages
-          yourself, or let AI suggest an arrangement. Each case study stays pinned to the version
-          you added, so later edits never change an approved collection by surprise.
-        </p>
-      </header>
+      <PageIntro
+        title="Collections"
+        description="Turn saved case studies into one portfolio. Start from a template, arrange the pages yourself, or let AI suggest an arrangement. Each case study stays pinned to the version you added, so later edits never change an approved collection by surprise."
+      />
       <div className="mt-6">
         <ActionFeedback error={error} busy={busy} />
       </div>
@@ -296,7 +293,7 @@ export default function Index({
               <Label htmlFor="collection-template">Template</Label>
               <select
                 id="collection-template"
-                className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+                className="form-select"
                 value={preset}
                 onChange={(event) => setPreset(event.target.value as PresetId)}
               >
@@ -317,10 +314,9 @@ export default function Index({
                 {documents.map((document) => (
                   <li key={document.id}>
                     <label className="flex items-start gap-2 text-xs">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={chosen.includes(document.id)}
-                        onChange={() => toggle(document.id)}
+                        onCheckedChange={() => toggle(document.id)}
                         className="mt-0.5"
                       />
                       <span className="min-w-0 break-words">{document.title}</span>

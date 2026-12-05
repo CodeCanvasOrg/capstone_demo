@@ -70,7 +70,7 @@ export function PageStatus({
           <label className="ml-auto flex items-center gap-2">
             <span className="text-muted-foreground">Layout</span>
             <select
-              className="h-7 rounded-md border bg-background px-2 text-xs"
+              className="form-select form-select-sm w-auto"
               value={selected}
               disabled={disabled}
               onChange={(event) => onSwitch(event.target.value)}

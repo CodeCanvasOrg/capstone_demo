@@ -660,7 +660,7 @@ function PageFields({
                 </div>
                 <select
                   aria-label={`Figure ${index + 1} basis`}
-                  className="h-8 w-full rounded-md border bg-background px-2 text-xs"
+                  className="form-select form-select-sm"
                   value={item.qualifier ?? ''}
                   onChange={(event) =>
                     set({ qualifier: (event.target.value || undefined) as Stat['qualifier'] })
