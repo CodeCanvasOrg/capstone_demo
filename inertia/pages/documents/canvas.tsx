@@ -137,7 +137,7 @@ function FirstGeneration({
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{document.title}</h1>
       </header>
-      <GenerationProgress run={run} announce onRetry={() => {}} onShow={() => router.reload()} />
+      <GenerationProgress run={run} announce onShow={() => router.reload()} />
       {/* Bo pollinates the screen while the first pages are written, as in the text editor. */}
       <BeeWorking
         documentId={document.id}
