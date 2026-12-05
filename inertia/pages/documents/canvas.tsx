@@ -32,6 +32,7 @@ import { TextToolbar } from '@/components/canvas/text_toolbar'
 import { useCanvasEditor, type SaveStatus } from '@/components/canvas/use_canvas_editor'
 import type { CanvasDocument } from '../../../shared/canvas/model.ts'
 import type { BrandKit } from '../../../shared/layout/brand.ts'
+import { CanvasSheetSkeleton, PageStripSkeleton } from '@/components/skeletons'
 
 type Props = {
   document: { id: string; title: string }
@@ -422,24 +423,23 @@ function Editor({
               </Button>
             </div>
           )}
-          <PageStrip
-            canvasEditor={canvas.canvasEditor}
-            sheetIds={canvas.sheetIds}
-            selectedSheetId={canvas.selected.sheetId}
-            onChange={canvas.changed}
-            generated={generated}
-            onAction={pageAction}
-            actionsBlocked={blocked}
-          />
+          {canvas.canvasEditor ? (
+            <PageStrip
+              canvasEditor={canvas.canvasEditor}
+              sheetIds={canvas.sheetIds}
+              selectedSheetId={canvas.selected.sheetId}
+              onChange={canvas.changed}
+              generated={generated}
+              onAction={pageAction}
+              actionsBlocked={blocked}
+            />
+          ) : (
+            <PageStripSkeleton />
+          )}
         </aside>
         <div className="relative min-h-0">
           <div ref={setContainer} className="absolute inset-0" data-testid="canvas" />
-          {!canvas.canvasEditor && (
-            <div className="absolute inset-0 flex items-center justify-center text-sm text-muted-foreground">
-              <LoaderCircle aria-hidden="true" className="mr-2 size-4 animate-spin" /> Loading the
-              canvas…
-            </div>
-          )}
+          {!canvas.canvasEditor && <CanvasSheetSkeleton />}
         </div>
         <aside className="hidden overflow-y-auto border-l p-4 lg:block" aria-label="Properties">
           <Inspector

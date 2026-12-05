@@ -43,6 +43,7 @@ import { writingReveal } from '../../../shared/writing_reveal.ts'
 import { BrochurePage } from '@/components/extensions/brochure_page'
 import { storedContent } from '@/lib/editor_content'
 import { toPaged } from '../../../shared/brochure/paged.ts'
+import { EditorSkeleton } from '@/components/skeletons'
 const EMPTY = { type: 'doc', content: [{ type: 'paragraph' }] }
 const palette = getBrandKit('humblebee')!.palette
 /** Brand tokens for the page view come from the same kit the PDF uses. */
@@ -82,12 +83,7 @@ export default function DocumentEditor(props: Parameters<typeof EditorBody>[0]) 
       live = false
     }
   }, [workspaceId, props.documentId])
-  if (initial === undefined)
-    return (
-      <div role="status" className="p-10 text-sm text-muted-foreground">
-        Loading editor…
-      </div>
-    )
+  if (initial === undefined) return <EditorSkeleton />
   return <EditorBody {...props} initialLayout={initial} />
 }
 
@@ -398,12 +394,7 @@ function EditorBody({
     setFailure(null)
     setConflict(false)
   }
-  if (!editor)
-    return (
-      <div role="status" className="p-10 text-sm text-muted-foreground">
-        Loading editor…
-      </div>
-    )
+  if (!editor) return <EditorSkeleton />
   return (
     <section className="w-full min-w-0 flex-1 xl:w-auto">
       <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-sidebar px-4 py-2">

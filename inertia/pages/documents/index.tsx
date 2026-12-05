@@ -12,6 +12,8 @@ import {
   type Pagination,
 } from '@/components/collection_controls'
 import { EmptyState } from '@/components/empty_state'
+import { ListRowsSkeleton } from '@/components/skeletons'
+import { useVisitPending } from '@/hooks/use_visit_pending'
 export default function Index({
   documents,
   pagination,
@@ -25,6 +27,8 @@ export default function Index({
 }) {
   const workspaceId = useWorkspaceId()
   const router = useRouter()
+  const pending = useVisitPending()
+  const filtered = !!(filters.q || filters.status || filters.project)
   const action = (
     <Button asChild>
       <Link route="documents.create" routeParams={{ workspaceId }}>
@@ -101,17 +105,29 @@ export default function Index({
         {pagination?.total ?? documents.length} case studies
         {filters.project === 'ungrouped' ? ' · Ungrouped' : ''}
       </p>
-      {documents.length ? (
+      {pending ? (
+        <ListRowsSkeleton />
+      ) : documents.length ? (
         <CaseStudyList documents={documents} />
       ) : (
         <EmptyState
-          title={filters.q ? 'No matching case studies' : 'No case studies yet'}
+          title={filtered ? 'No matching case studies' : 'No case studies yet'}
           description={
-            filters.q
+            filtered
               ? 'Try another search or clear the filters.'
               : 'Start with a brief and optional files.'
           }
-          action={action}
+          action={
+            filtered ? (
+              <Button asChild variant="outline">
+                <Link route="documents.index" routeParams={{ workspaceId }}>
+                  Clear filters
+                </Link>
+              </Button>
+            ) : (
+              action
+            )
+          }
         />
       )}
       <PaginationControls

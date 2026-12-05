@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { Bold, Italic, List } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { TextLinesSkeleton } from '@/components/skeletons'
 export type RichText = JSONContent
 export const emptyRichText = (): RichText => ({ type: 'doc', content: [{ type: 'paragraph' }] })
 export const textToRichText = (text: string): RichText => ({
@@ -153,7 +154,7 @@ export function RichTextEditor({
             {error}
           </p>
         )}
-        <EditorContent editor={editor} />
+        {editor ? <EditorContent editor={editor} /> : <TextLinesSkeleton label="Loading editor" />}
       </div>
     </div>
   )

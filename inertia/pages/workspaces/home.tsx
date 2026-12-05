@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dialog'
 import { CaseStudyList } from '@/components/documents/case_study_list'
 import { ProjectDialog } from '@/components/projects_dialog'
+import { EmptyState } from '@/components/empty_state'
 export default function Home({
   documents,
   projects,
@@ -119,15 +120,19 @@ export default function Home({
         {documents.length ? (
           <CaseStudyList documents={documents} />
         ) : (
-          <div className="rounded-2xl border border-dashed bg-card/60 py-12 text-center">
-            <p className="text-sm text-muted-foreground">No case studies yet.</p>
-            <Button asChild variant="ghost" size="sm" className="mt-3">
-              <Link route="documents.create" routeParams={{ workspaceId }}>
-                <Plus className="size-3.5" />
-                New case study
-              </Link>
-            </Button>
-          </div>
+          <EmptyState
+            size="compact"
+            title="No case studies yet"
+            description="Start with a brief and optional files."
+            action={
+              <Button asChild>
+                <Link route="documents.create" routeParams={{ workspaceId }}>
+                  <Plus aria-hidden="true" />
+                  New case study
+                </Link>
+              </Button>
+            }
+          />
         )}
       </section>
       <section>
@@ -135,22 +140,29 @@ export default function Home({
           <h2 className="text-sm font-semibold">Projects</h2>
           <ProjectDialog />
         </div>
-        <div className="divide-y overflow-hidden rounded-2xl border bg-card">
-          {projects.map((project) => (
-            <Link
-              key={project.id}
-              route="projects.show"
-              routeParams={{ workspaceId, projectId: project.id }}
-              className="flex items-center gap-3 px-5 py-4 text-sm transition-colors hover:bg-accent"
-            >
-              <Folder className="size-4 text-muted-foreground" />
-              <span className="truncate">{project.name}</span>
-            </Link>
-          ))}
-          {!projects.length && (
-            <p className="py-8 text-center text-xs text-muted-foreground">No projects yet.</p>
-          )}
-        </div>
+        {projects.length ? (
+          <div className="divide-y overflow-hidden rounded-2xl border bg-card">
+            {projects.map((project) => (
+              <Link
+                key={project.id}
+                route="projects.show"
+                routeParams={{ workspaceId, projectId: project.id }}
+                className="flex items-center gap-3 px-5 py-4 text-sm transition-colors hover:bg-accent"
+              >
+                <Folder className="size-4 text-muted-foreground" />
+                <span className="truncate">{project.name}</span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            size="compact"
+            icon={Folder}
+            title="No projects yet"
+            description="Group related case studies."
+            action={<ProjectDialog />}
+          />
+        )}
       </section>
     </div>
   )

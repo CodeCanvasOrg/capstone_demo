@@ -24,6 +24,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { PRESETS, type PortfolioDesign, type PresetId } from '../../../shared/layout/portfolio.ts'
+import { CollectionDetailSkeleton } from '@/components/skeletons'
+import { EmptyState } from '@/components/empty_state'
 
 type Doc = { id: string; title: string }
 type Summary = { id: string; name: string; status: string }
@@ -80,6 +82,7 @@ export default function Index({
   const [statusText, setStatusText] = useState('')
   const loadController = useRef<AbortController | null>(null)
   const targetTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [loadingId, setLoadingId] = useState<string | null>(null)
 
   const [name, setName] = useState('')
   const [about, setAbout] = useState('')
@@ -91,6 +94,7 @@ export default function Index({
       loadController.current?.abort()
       const controller = new AbortController()
       loadController.current = controller
+      setLoadingId(id)
       try {
         const body = await api<{ data: Detail }>(
           `${urlFor('collections.show', { workspaceId, collectionId: id })}?target=${nextTarget}`,
@@ -103,6 +107,9 @@ export default function Index({
       } catch (reason) {
         if (controller.signal.aborted) return
         setError(feedbackError(reason))
+      } finally {
+        // A superseded (aborted) load must not clear the newer load's skeleton.
+        if (!controller.signal.aborted) setLoadingId(null)
       }
     },
     [workspaceId]
@@ -253,8 +260,13 @@ export default function Index({
                 </li>
               ))}
               {!list.length && (
-                <li className="py-6 text-center text-xs text-muted-foreground">
-                  No collections yet
+                <li>
+                  <EmptyState
+                    size="compact"
+                    icon={BookOpen}
+                    title="No collections yet"
+                    description="Create one with the form below."
+                  />
                 </li>
               )}
             </ul>
@@ -340,11 +352,15 @@ export default function Index({
           <p role="status" className="sr-only">
             {statusText}
           </p>
-          {!detail || !thumbs ? (
-            <div className="py-20 text-center">
-              <BookOpen aria-hidden="true" className="mx-auto mb-4 size-6 text-muted-foreground" />
-              <p className="text-sm">Select or create a collection</p>
-            </div>
+          {loadingId && loadingId !== detail?.id ? (
+            <CollectionDetailSkeleton />
+          ) : !detail || !thumbs ? (
+            <EmptyState
+              size="compact"
+              icon={BookOpen}
+              title="Select or create a collection"
+              description="Its pages, budget and entries appear here."
+            />
           ) : (
             <div className="space-y-8">
               <div className="flex flex-wrap items-center gap-3">
