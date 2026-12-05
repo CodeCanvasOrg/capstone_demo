@@ -6,5 +6,6 @@
     "outDir": "./build",
     "allowImportingTsExtensions": true,
   },
+  "exclude": ["./inertia/**", "./node_modules/**", "./build/**", "./output/**", "./tmp/**"],
   "references": [{ "path": "./tsconfig.inertia.json" }]
 }
