@@ -68,7 +68,7 @@ export function ProjectFiles({
                 </span>
                 <span className="min-w-0 flex-1">
                   <TruncatedName name={file.filename ?? ''} className="text-sm font-semibold" />
-                  <span className="mt-1 block text-[.625rem] text-muted-foreground">
+                  <span className="mt-1 block text-xs text-muted-foreground">
                     {file.filetype?.replace('.', '').toUpperCase()}
                     {(file.projects?.length ?? 0) > 1 &&
                       ` · Shared with ${(file.projects?.length ?? 1) - 1} more project${(file.projects?.length ?? 0) > 2 ? 's' : ''}`}

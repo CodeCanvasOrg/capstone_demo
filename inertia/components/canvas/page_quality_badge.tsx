@@ -38,7 +38,7 @@ export function PageQualityBadge({ page }: { page: RunPage }) {
           <div className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <div className={`h-full ${tone.bar}`} style={{ width: `${Math.round(fill * 100)}%` }} />
           </div>
-          <span className={`flex items-center gap-1 text-[10px] tabular-nums ${tone.text}`}>
+          <span className={`flex items-center gap-1 text-xs tabular-nums ${tone.text}`}>
             {q.level === 'bad' ? (
               <CircleAlert aria-hidden="true" className="size-3" />
             ) : q.level === 'warn' ? (

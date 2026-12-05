@@ -112,7 +112,7 @@ export function GenerationProgress({
             <li
               key={page.index}
               data-status={page.status}
-              className={`rounded-full border px-2 py-0.5 text-[10px] ${
+              className={`rounded-full border px-2 py-0.5 text-xs ${
                 page.status === 'pending'
                   ? 'text-muted-foreground'
                   : page.status === 'failed'

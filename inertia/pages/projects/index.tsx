@@ -42,7 +42,10 @@ export default function Index({
                 <p className="mt-1 truncate text-xs text-muted-foreground">{project.description}</p>
               )}
             </div>
-            <ChevronRight className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100" />
+            <ChevronRight
+              aria-hidden="true"
+              className="size-4 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+            />
           </Link>
         ))}
         {!projects.length && (

@@ -69,7 +69,7 @@ export function AccountMenu() {
                 <span className="block truncate text-xs font-semibold">
                   {user?.fullName || user?.email}
                 </span>
-                <span className="block truncate text-[.625rem] capitalize text-muted-foreground">
+                <span className="block truncate text-xs capitalize text-muted-foreground">
                   {membership?.role ?? 'Account'}
                 </span>
               </span>
