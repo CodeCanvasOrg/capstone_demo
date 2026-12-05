@@ -259,9 +259,8 @@ resource "aws_lb_target_group" "web" {
   deregistration_delay = 30
 
   health_check {
-    path = "/"
-    # "/" redirects anonymous users to the login page.
-    matcher             = "200-399"
+    path                = "/health/live"
+    matcher             = "200"
     interval            = 30
     healthy_threshold   = 2
     unhealthy_threshold = 3

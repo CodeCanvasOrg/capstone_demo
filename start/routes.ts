@@ -9,6 +9,9 @@ router
   .post('/invitations/:token/accept', [controllers.InvitationAcceptances, 'store'])
   .use(middleware.auth())
   .as('invitationAcceptances.store')
+// Public probes: no session, auth or guest middleware.
+router.get('/health/live', [controllers.HealthChecks, 'live'])
+router.get('/health/ready', [controllers.HealthChecks, 'ready'])
 router.get('/', [controllers.Entry, 'handle']).as('home')
 router
   .group(() => {
