@@ -20,7 +20,7 @@ export function GenerationProgress({
   run: Run | null
   /** A toast is shown for the run requested in this visit, not for one found at load. */
   announce: boolean
-  onRetry: () => void
+  onRetry?: () => void
   onShow: () => void
 }) {
   const told = useRef<string | null>(null)
@@ -71,7 +71,7 @@ export function GenerationProgress({
                 }`}
               >
                 {state === 'done' ? (
-                  <Check aria-hidden="true" className="size-3.5 text-emerald-600" />
+                  <Check aria-hidden="true" className="size-3.5 text-success" />
                 ) : state === 'now' ? (
                   <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
                 ) : (
@@ -91,9 +91,11 @@ export function GenerationProgress({
                 <AlertTriangle aria-hidden="true" className="size-3.5" />
                 {run.error ?? 'Generation failed. Your previous version is unchanged.'}
               </span>
-              <Button size="xs" variant="outline" onClick={onRetry}>
-                Try again
-              </Button>
+              {onRetry && (
+                <Button size="xs" variant="outline" onClick={onRetry}>
+                  Try again
+                </Button>
+              )}
             </>
           )}
           {done && (
@@ -110,12 +112,12 @@ export function GenerationProgress({
             <li
               key={page.index}
               data-status={page.status}
-              className={`rounded-full border px-2 py-0.5 text-[10px] ${
+              className={`rounded-full border px-2 py-0.5 text-xs ${
                 page.status === 'pending'
                   ? 'text-muted-foreground'
                   : page.status === 'failed'
                     ? 'border-destructive text-destructive'
-                    : 'border-emerald-600/40 text-foreground'
+                    : 'border-success/40 text-foreground'
               }`}
             >
               {page.index + 1}. {pageLabel(run.pages, page.index)}

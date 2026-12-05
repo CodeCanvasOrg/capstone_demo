@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { feedbackError } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { IMAGE_TYPES, uploadImage, useDocumentImages, type DocumentImageInfo } from './images'
+import { ThumbGridSkeleton } from '@/components/skeletons'
 
 /**
  * The document's images as a grid of thumbnails: choose one for the selected
@@ -72,9 +73,7 @@ export function ImageLibrary({
       )}
 
       {loading ? (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" /> Loading images…
-        </p>
+        <ThumbGridSkeleton />
       ) : error ? (
         <p className="text-xs text-destructive">{error}</p>
       ) : images.length === 0 ? (

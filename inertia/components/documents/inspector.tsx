@@ -17,7 +17,6 @@ import {
   Save,
   RotateCcw,
   PencilLine,
-  LoaderCircle,
 } from 'lucide-react'
 import { urlFor } from '@/client'
 import { useWorkspaceId, useUnsavedChanges } from '@/providers/workspace_provider'
@@ -41,6 +40,7 @@ import { informationToContent } from '../../../shared/project_information.ts'
 import { ProcessingStatusBadge } from './status'
 import { TruncatedName } from '@/components/truncated_name'
 import { LayoutPicker } from './layout_picker'
+import { IssueCardsSkeleton } from '@/components/skeletons'
 export type Action = (url: string, method: string, body: unknown) => Promise<ActionResult>
 export function MetadataForm({
   document,
@@ -321,10 +321,12 @@ export function IssuesPanel({
         </Button>
       </div>
       {loading && (
-        <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-          <LoaderCircle aria-hidden="true" className="size-3 animate-spin" />
-          Loading issues. We’re checking the draft’s claims against your sources.
-        </p>
+        <>
+          <p className="text-xs text-muted-foreground">
+            Loading issues. We’re checking the draft’s claims against your sources.
+          </p>
+          <IssueCardsSkeleton />
+        </>
       )}
       {issues.length ? (
         <ul className="space-y-3">

@@ -12,6 +12,8 @@ import { Label } from '@/components/ui/label'
 import { FitReport, type LayoutReport } from './fit_report'
 import { PageDesigner } from '@/components/brochure/page_designer'
 import type { BrochureSelection } from '../../../shared/brochure/designs.ts'
+import { ThumbGridSkeleton } from '@/components/skeletons'
+import { Skeleton } from '@/components/ui/skeleton'
 
 type Template = {
   id: string
@@ -175,10 +177,17 @@ export function LayoutPicker({ documentId, disabled }: { documentId: string; dis
     >
       <ActionFeedback error={error} busy={busy} />
       {!data && !error && (
-        <p role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-          <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-          Loading layouts…
-        </p>
+        <div className="space-y-4">
+          <ThumbGridSkeleton count={3} aspect="page" label="Loading layouts" />
+          <Skeleton
+            aria-hidden="true"
+            className="h-9 w-full rounded-md motion-safe:animate-pulse"
+          />
+          <Skeleton
+            aria-hidden="true"
+            className="h-9 w-full rounded-md motion-safe:animate-pulse"
+          />
+        </div>
       )}
       {data && (
         <form
@@ -311,7 +320,7 @@ export function LayoutPicker({ documentId, disabled }: { documentId: string; dis
               <Label htmlFor={`preset-${documentId}`}>Saved preset</Label>
               <select
                 id={`preset-${documentId}`}
-                className="h-9 w-full rounded-md border bg-background px-2 text-xs"
+                className="form-select form-select-sm"
                 disabled={disabled || busy || dirty}
                 value=""
                 onChange={(event) => void applyPreset(event.target.value)}

@@ -269,9 +269,9 @@ export function SecuritySection({ data, updatePreference }: SectionProps) {
                     className={`h-1 flex-1 rounded-full ${
                       next && i < Math.max(1, strength)
                         ? strength >= 3
-                          ? 'bg-emerald-500'
+                          ? 'bg-success'
                           : strength === 2
-                            ? 'bg-amber-500'
+                            ? 'bg-warning'
                             : 'bg-destructive'
                         : 'bg-muted'
                     }`}

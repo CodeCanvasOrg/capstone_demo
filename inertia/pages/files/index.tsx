@@ -14,6 +14,8 @@ import {
 } from '@/components/collection_controls'
 import { EmptyState } from '@/components/empty_state'
 import { ProjectBadges } from '@/components/files/project_badges'
+import { ListRowsSkeleton } from '@/components/skeletons'
+import { useVisitPending } from '@/hooks/use_visit_pending'
 export default function Index({
   files,
   pagination,
@@ -28,6 +30,7 @@ export default function Index({
   const scope = filters.scope ?? 'all'
   const navigate = useRouter()
   const workspaceId = useWorkspaceId()
+  const pending = useVisitPending()
   const processing = files.some((file) =>
     ['uploaded', 'queued', 'processing'].includes(file.processingStatus ?? '')
   )
@@ -84,7 +87,9 @@ export default function Index({
         )}
         <p className="text-xs text-muted-foreground">{pagination?.total ?? files.length} files</p>
       </div>
-      {files.length ? (
+      {pending ? (
+        <ListRowsSkeleton className="rounded-xl" />
+      ) : files.length ? (
         <ul className="divide-y overflow-hidden rounded-xl border bg-sidebar">
           {files.map((file) => (
             <li key={file.id}>
@@ -98,7 +103,7 @@ export default function Index({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{file.filename}</span>
-                  <span className="mt-1 block text-[.625rem] text-muted-foreground">
+                  <span className="mt-1 block text-xs text-muted-foreground">
                     {file.filetype?.replace('.', '').toUpperCase()} ·{' '}
                     {file.createdAt ? new Date(file.createdAt).toLocaleDateString() : ''}
                   </span>

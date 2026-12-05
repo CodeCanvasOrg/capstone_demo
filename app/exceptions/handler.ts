@@ -59,6 +59,10 @@ export default class HttpExceptionHandler extends ExceptionHandler {
       )
       return ctx.response.redirect().back()
     }
+    if (failure.code === 'E_ROUTE_NOT_FOUND') {
+      ctx.response.status(404)
+      return ctx.inertia.render('errors/not_found', {})
+    }
     if ([403, 404, 410].includes(status)) {
       ctx.response.status(status)
       return ctx.inertia.render('errors/access_problem', { status })

@@ -7,7 +7,7 @@ export function CaseStudyList({ documents }: { documents: Data.Document[] }) {
   const workspaceId = useWorkspaceId()
   return (
     <div className="overflow-hidden rounded-2xl border bg-sidebar">
-      <div className="hidden grid-cols-[minmax(0,1fr)_9rem_9rem_2rem] gap-4 border-b px-6 py-3 text-[.625rem] font-bold tracking-wider text-muted-foreground uppercase md:grid">
+      <div className="hidden grid-cols-[minmax(0,1fr)_9rem_9rem_2rem] gap-4 border-b px-6 py-3 text-xs font-bold tracking-wider text-muted-foreground uppercase md:grid">
         <span>Case study</span>
         <span>Status</span>
         <span>Last edited</span>

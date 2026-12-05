@@ -1,3 +1,7 @@
+> **Reference example only.** This AWS (ECS Fargate) stack and `terraform/vercel` (Vercel + Railway + Neon + Upstash)
+> are two examples of managed deployments. Neither is the required target: the app is one Docker
+> image and runs anywhere. For a plain Linux server see `deploy/compose/`.
+
 # Infrastructure (AWS, Terraform)
 
 Deploys the app as one container image running in three roles on **ECS Fargate**:

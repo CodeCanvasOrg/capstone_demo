@@ -6,6 +6,7 @@ import User from '#models/user'
 import WorkspaceService from '#services/workspaces/workspace_service'
 import { reset } from '../helpers/workspaces.ts'
 import { DEFAULT_PREFERENCES } from '../../shared/settings.ts'
+import { AUTH_EPOCH_KEY } from '#services/security/auth_epoch'
 
 const register = (email = 'settings@example.test') =>
   new WorkspaceService().register({ email, password: 'test-password-123' })
@@ -69,7 +70,11 @@ test.group('User settings', (group) => {
       .loginAs(user)
       .withCsrfToken()
       .accept('json')
-      .json({ fullName: 'Ada Lovelace', email: 'ADA@example.test' })
+      .json({
+        fullName: 'Ada Lovelace',
+        email: 'ADA@example.test',
+        currentPassword: 'test-password-123',
+      })
     ok.assertStatus(200)
     assert.deepEqual(ok.body().data, { fullName: 'Ada Lovelace', email: 'ada@example.test' })
 
@@ -78,9 +83,33 @@ test.group('User settings', (group) => {
       .loginAs(user)
       .withCsrfToken()
       .accept('json')
-      .json({ fullName: null, email: 'taken@example.test' })
+      .json({ fullName: null, email: 'taken@example.test', currentPassword: 'test-password-123' })
     taken.assertStatus(422)
     assert.equal(taken.body().errors[0].field, 'email')
+  })
+
+  test('requires the current password only when the email changes', async ({ client, assert }) => {
+    const user = await register()
+    const renamed = await client
+      .patch('/settings/profile')
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+      .json({ fullName: 'Ada', email: user.email })
+    renamed.assertStatus(200)
+
+    for (const currentPassword of [undefined, 'wrong-password']) {
+      const rejected = await client
+        .patch('/settings/profile')
+        .loginAs(user)
+        .withCsrfToken()
+        .accept('json')
+        .json({ fullName: 'Ada', email: 'changed@example.test', currentPassword })
+      rejected.assertStatus(422)
+      assert.equal(rejected.body().errors[0].field, 'currentPassword')
+    }
+    await user.refresh()
+    assert.equal(user.email, 'settings@example.test')
   })
 
   test('changes the password only with the current password', async ({ client, assert }) => {
@@ -111,6 +140,33 @@ test.group('User settings', (group) => {
     ok.assertStatus(200)
     const fresh = await User.findOrFail(user.id)
     assert.isTrue(await hash.verify(fresh.password, 'brand-new-pass-1'))
+    assert.equal(fresh.authEpoch, 1)
+    ok.assertSession(AUTH_EPOCH_KEY, fresh.authEpoch)
+
+    const stale = await client
+      .get('/settings')
+      .loginAs(fresh)
+      .withSession({ [AUTH_EPOCH_KEY]: 0 })
+      .accept('json')
+    stale.assertStatus(401)
+
+    const legacy = await client.get('/settings').loginAs(fresh).accept('json')
+    legacy.assertStatus(401)
+
+    const current = await client
+      .get('/settings')
+      .loginAs(fresh)
+      .withSession({ [AUTH_EPOCH_KEY]: fresh.authEpoch })
+      .accept('json')
+    current.assertStatus(200)
+
+    const signedIn = await client
+      .post('/login')
+      .withCsrfToken()
+      .redirects(0)
+      .json({ email: fresh.email, password: 'brand-new-pass-1' })
+    signedIn.assertStatus(302)
+    signedIn.assertSession(AUTH_EPOCH_KEY, fresh.authEpoch)
   })
 
   test('stores API keys encrypted, exposes only a hint, and removes them', async ({

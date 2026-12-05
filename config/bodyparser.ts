@@ -1,3 +1,4 @@
+import env from '#start/env'
 import { defineConfig } from '@adonisjs/core/bodyparser'
 
 const bodyParserConfig = defineConfig({
@@ -66,7 +67,8 @@ const bodyParserConfig = defineConfig({
     /**
      * Maximum accepted payload size for multipart requests.
      */
-    limit: '20mb',
+    // Vercel rejects request bodies over 4.5 MB: set UPLOAD_MAX_SIZE=4mb there.
+    limit: env.get('UPLOAD_MAX_SIZE', '20mb'),
 
     /**
      * Content types handled by the multipart parser.

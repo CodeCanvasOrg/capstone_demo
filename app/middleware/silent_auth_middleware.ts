@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { signOutStaleSession } from '#services/security/auth_epoch'
 import type { NextFn } from '@adonisjs/core/types/http'
 
 /**
@@ -10,6 +11,7 @@ import type { NextFn } from '@adonisjs/core/types/http'
 export default class SilentAuthMiddleware {
   async handle(ctx: HttpContext, next: NextFn) {
     await ctx.auth.check()
+    await signOutStaleSession(ctx)
 
     return next()
   }

@@ -36,8 +36,14 @@ export default class UserSettingsService {
     }
   }
 
-  async updateProfile(user: User, input: { fullName: string | null; email: string }) {
+  async updateProfile(
+    user: User,
+    input: { fullName: string | null; email: string; currentPassword?: string }
+  ) {
     if (input.email !== user.email) {
+      // The address is the proof of identity for invitations, so changing it needs the password.
+      if (!input.currentPassword || !(await hash.verify(user.password, input.currentPassword)))
+        throw invalid('Your current password is incorrect.', 'currentPassword')
       const taken = await User.query().where('email', input.email).whereNot('id', user.id).first()
       if (taken) throw invalid('That address is already used by another account.', 'email')
     }
@@ -63,6 +69,8 @@ export default class UserSettingsService {
     if (!(await hash.verify(user.password, currentPassword)))
       throw invalid('Your current password is incorrect.', 'currentPassword')
     user.password = password
+    // Ends every other session; the controller re-stamps the current one.
+    user.authEpoch += 1
     await user.save()
   }
 

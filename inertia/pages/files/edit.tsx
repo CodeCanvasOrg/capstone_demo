@@ -1,11 +1,12 @@
 import { Head, router } from '@inertiajs/react'
 import { Form, Link } from '@adonisjs/inertia/react'
 import type { Data } from '@generated/data'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, FileText, Save, AlertTriangle } from 'lucide-react'
 import { useWorkspaceId, useUnsavedChanges } from '@/providers/workspace_provider'
 import { PageIntro } from '@/components/page_intro'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ProcessingStatusBadge } from '@/components/documents/status'
@@ -22,6 +23,12 @@ export default function Edit({
 }) {
   const workspaceId = useWorkspaceId()
   const [filename, setFilename] = useState(file.filename ?? '')
+  const [imageLoaded, setImageLoaded] = useState(false)
+  const retryId = useMemo(() => {
+    // A new id per processing status, so a second retry is not mistaken for the first.
+    void file.processingStatus
+    return crypto.randomUUID()
+  }, [file.processingStatus])
   const processing = ['uploaded', 'queued', 'processing'].includes(file.processingStatus ?? '')
   useUnsavedChanges('file-name', file.capabilities.rename && filename !== file.filename)
   useEffect(() => {
@@ -37,12 +44,14 @@ export default function Edit({
       <PageIntro
         title={file.filename ?? 'Untitled file'}
         action={
-          <Button asChild variant="outline">
-            <a href={file.downloadUrl ?? '#'}>
-              <Download />
-              Download
-            </a>
-          </Button>
+          file.downloadUrl ? (
+            <Button asChild variant="outline">
+              <a href={file.downloadUrl}>
+                <Download />
+                Download
+              </a>
+            </Button>
+          ) : undefined
         }
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
@@ -55,11 +64,17 @@ export default function Edit({
               {file.filetype &&
               ['.png', '.jpg', '.jpeg'].includes(file.filetype) &&
               file.downloadUrl ? (
-                <img
-                  src={file.downloadUrl}
-                  alt={file.filename ?? 'Source image'}
-                  className="max-h-96 max-w-full rounded-xl object-contain"
-                />
+                <div className="relative grid min-h-48 min-w-48 place-items-center">
+                  {!imageLoaded && <Skeleton aria-hidden="true" className="absolute inset-0" />}
+                  <img
+                    src={file.downloadUrl}
+                    alt={file.filename ?? 'Source image'}
+                    loading="lazy"
+                    decoding="async"
+                    onLoad={() => setImageLoaded(true)}
+                    className="relative max-h-96 max-w-full rounded-xl object-contain"
+                  />
+                </div>
               ) : (
                 <div className="space-y-3 text-center">
                   <FileText className="mx-auto size-10 text-muted-foreground" />
@@ -150,7 +165,7 @@ export default function Edit({
                 <Form route="files.retry" routeParams={{ workspaceId, id: file.id }}>
                   {({ processing: retrying }) => (
                     <>
-                      <input type="hidden" name="mutationId" value={crypto.randomUUID()} />
+                      <input type="hidden" name="mutationId" value={retryId} />
                       <input type="hidden" name="baseVersionId" value="" />
                       <Button variant="outline" size="sm" disabled={retrying}>
                         {retrying
@@ -195,7 +210,11 @@ export default function Edit({
                 description={`This file supports ${file.documents?.length ?? 0} case studies. Deleting it removes its evidence and invalidates affected reviews and approvals. This cannot be undone.`}
               >
                 <Form route="files.destroy" routeParams={{ workspaceId, id: file.id }}>
-                  <Button variant="destructive">Delete file</Button>
+                  {({ processing: deleting }) => (
+                    <Button variant="destructive" disabled={deleting}>
+                      {deleting ? 'Deleting…' : 'Delete file'}
+                    </Button>
+                  )}
                 </Form>
               </ConfirmAction>
             </section>

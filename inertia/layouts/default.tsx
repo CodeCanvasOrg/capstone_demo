@@ -195,7 +195,7 @@ function WorkspaceShell({ children }: { children: ReactElement<Data.SharedProps>
                           <FileText className="size-4" />
                           <span className="min-w-0">
                             <span className="block truncate text-xs font-medium">{doc.title}</span>
-                            <span className="block text-[.625rem] text-muted-foreground">
+                            <span className="block text-xs text-muted-foreground">
                               {doc.status === 'approved' ? 'Approved' : 'In progress'}
                             </span>
                           </span>

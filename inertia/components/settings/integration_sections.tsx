@@ -18,7 +18,7 @@ import type { SectionProps } from './types'
 
 const MONOGRAM_COLORS: Record<string, string> = {
   openrouter: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300',
-  openai: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
+  openai: 'bg-success/15 text-success',
   anthropic: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
   google_ai: 'bg-sky-500/15 text-sky-700 dark:text-sky-300',
   slack: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
@@ -127,8 +127,8 @@ function CredentialCard({
             {provider.comingSoon ? (
               <Badge variant="secondary">Coming soon</Badge>
             ) : credential ? (
-              <Badge className="bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                <span className="size-1.5 rounded-full bg-emerald-500" /> Connected
+              <Badge className="bg-success/15 text-success">
+                <span className="size-1.5 rounded-full bg-success" /> Connected
               </Badge>
             ) : null}
           </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { shortcutLabel } from '@/lib/shortcut'
 import { ItalicIcon } from 'lucide-react'
 import React from 'react'
 
@@ -38,7 +39,7 @@ const ItalicToolbar = React.forwardRef<HTMLButtonElement, ButtonProps>(
         </TooltipTrigger>
         <TooltipContent>
           <span>Italic</span>
-          <span className="ml-1 text-xs text-gray-11">(cmd + i)</span>
+          <span className="ml-1 text-xs text-muted-foreground">({shortcutLabel('i')})</span>
         </TooltipContent>
       </Tooltip>
     )

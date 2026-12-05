@@ -14,6 +14,7 @@ import {
   DialogDescription,
   DialogTrigger,
 } from '@/components/ui/dialog'
+import { TextLinesSkeleton } from '@/components/skeletons'
 const extensions = [StarterKit, ImageExtension, SourceCitation]
 function Snapshot({ version }: { version: Data.DocumentVersion }) {
   const editor = useEditor({
@@ -27,7 +28,7 @@ function Snapshot({ version }: { version: Data.DocumentVersion }) {
   }, [version.id, version.content, editor])
   return (
     <div className="tiptap-editor mt-5 rounded-lg border bg-background p-5">
-      <EditorContent editor={editor} />
+      {editor ? <EditorContent editor={editor} /> : <TextLinesSkeleton label="Loading version" />}
     </div>
   )
 }
