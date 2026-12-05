@@ -24,7 +24,11 @@ export default function Edit({
   const workspaceId = useWorkspaceId()
   const [filename, setFilename] = useState(file.filename ?? '')
   const [imageLoaded, setImageLoaded] = useState(false)
-  const retryId = useMemo(() => crypto.randomUUID(), [file.processingStatus])
+  const retryId = useMemo(() => {
+    // A new id per processing status, so a second retry is not mistaken for the first.
+    void file.processingStatus
+    return crypto.randomUUID()
+  }, [file.processingStatus])
   const processing = ['uploaded', 'queued', 'processing'].includes(file.processingStatus ?? '')
   useUnsavedChanges('file-name', file.capabilities.rename && filename !== file.filename)
   useEffect(() => {
@@ -206,9 +210,9 @@ export default function Edit({
                 description={`This file supports ${file.documents?.length ?? 0} case studies. Deleting it removes its evidence and invalidates affected reviews and approvals. This cannot be undone.`}
               >
                 <Form route="files.destroy" routeParams={{ workspaceId, id: file.id }}>
-                  {({ processing }) => (
-                    <Button variant="destructive" disabled={processing}>
-                      {processing ? 'Deleting…' : 'Delete file'}
+                  {({ processing: deleting }) => (
+                    <Button variant="destructive" disabled={deleting}>
+                      {deleting ? 'Deleting…' : 'Delete file'}
                     </Button>
                   )}
                 </Form>

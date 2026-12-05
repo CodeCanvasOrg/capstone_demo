@@ -165,7 +165,7 @@ function TiptapImage(props: NodeViewProps) {
       )}
       style={{ width: node.attrs.width }}
     >
-      <div className={'group relative flex flex-col rounded-md'}>
+      <div className="group relative flex flex-col rounded-md">
         <img ref={imageRef} src={node.attrs.src} alt={node.attrs.alt} title={node.attrs.title} />
         <NodeViewContent as={'figcaption' as unknown as 'div'} className="text-center">
           {node.attrs.title}
