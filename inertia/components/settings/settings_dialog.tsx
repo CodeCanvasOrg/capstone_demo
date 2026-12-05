@@ -13,7 +13,6 @@ import {
   Bell,
   Building2,
   KeyRound,
-  Loader2,
   Palette,
   Plug,
   Shield,
@@ -37,6 +36,7 @@ import {
 import { ApiKeysSection, ConnectorsSection } from './integration_sections'
 import { WorkspaceSection } from './workspace_section'
 import type { SectionProps, SettingsTab, UpdatePreference } from './types'
+import { SettingsSkeleton } from '@/components/skeletons'
 
 const NAV: { heading: string; items: { id: SettingsTab; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -259,10 +259,7 @@ function SettingsDialog({
                 </div>
               </div>
             ) : (
-              <div className="grid h-full place-items-center" aria-busy="true">
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
-                <span className="sr-only">Loading settings</span>
-              </div>
+              <SettingsSkeleton />
             )
           ) : tab === 'profile' ? (
             <ProfileSection {...props} />
