@@ -1,0 +1,229 @@
+# Self-hosted production stack for any Linux host with Docker Engine + the Compose plugin (v2.24+).
+#
+# Roles (one image, see Dockerfile and docker/entrypoint.sh):
+#   migrate : one-off `node ace migration:run --force`, runs before web and worker
+#   web     : node bin/server.js on :3333 (internal only)
+#   worker  : APP_ROLE=worker -> node ace queue:work --queue=documents
+#
+# Optional pieces, enabled with compose profiles:
+#   bundled : postgres (pgvector), redis, minio (+ bucket init). Leave it off to use managed services
+#             and point DB_*/REDIS_*/S3_* in .env.prod at them.
+#   proxy   : caddy with automatic HTTPS (the only service that publishes host ports). Leave it off
+#             to run your own reverse proxy (see deploy/nginx/ and docker-compose.host-proxy.yml).
+#
+# Usage (from the repository root):
+#   cp deploy/compose/.env.prod.example deploy/compose/.env.prod   # then edit it
+#   docker compose -f deploy/compose/docker-compose.prod.yml --env-file deploy/compose/.env.prod \
+#     --profile bundled --profile proxy up -d --build
+# deploy/scripts/deploy.sh wraps this (migrate, up, health wait).
+
+name: capstone
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-app: &app
+  image: ${APP_IMAGE:-capstone-app:latest}
+  build:
+    context: ../..
+    dockerfile: Dockerfile
+  env_file:
+    - path: ${APP_ENV_FILE:-.env.prod}
+      required: false
+  environment:
+    NODE_ENV: production
+  logging: *default-logging
+  init: false # the image already runs tini
+
+services:
+  # ------------------------------------------------------------------ app
+  migrate:
+    <<: *app
+    command: ["node", "ace", "migration:run", "--force"]
+    restart: "no"
+    healthcheck:
+      disable: true # one-off; the image HEALTHCHECK targets the web port
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false # not started when using a managed database (no `bundled` profile)
+
+  web:
+    <<: *app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+        required: false
+      minio-init:
+        condition: service_completed_successfully
+        required: false
+    healthcheck:
+      # Default `/` (302 for anonymous users; curl -f accepts 3xx). When the app ships /health/live
+      # (process only) and /health/ready (DB + Redis), set WEB_HEALTH_PATH=/health/live. Use
+      # /health/ready for external monitors and the Caddy/nginx upstream check, not for restarts:
+      # a DB outage should not restart the web container.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:$${PORT:-3333}${WEB_HEALTH_PATH:-/}"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3
+    stop_grace_period: 30s
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "2", memory: 2g }
+    #     reservations: { memory: 512m }
+
+  worker:
+    <<: *app
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      APP_ROLE: worker
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+        required: false
+      minio-init:
+        condition: service_completed_successfully
+        required: false
+    healthcheck:
+      # The worker has no HTTP server, so the image HEALTHCHECK (curl :3333) would always fail.
+      # Instead check that the queue:work process is alive. `[:]` keeps this shell's own
+      # command line from matching.
+      test: ["CMD-SHELL", "grep -qa 'queue[:]work' /proc/[0-9]*/cmdline"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # Jobs (indexing, generation, PDF export) can run up to ~20 min. On `docker compose stop/up`
+    # the worker gets SIGTERM and this long to finish the job in hand before SIGKILL. 300s lets
+    # most jobs finish; raise to 1200s (WORKER_STOP_GRACE_PERIOD) if you must never interrupt
+    # one. A job killed mid-run depends on the app's task reconciler to be picked up again.
+    stop_grace_period: ${WORKER_STOP_GRACE_PERIOD:-300s}
+    # Chromium (PDF export) and PyMuPDF need memory; size this to your documents.
+    # deploy:
+    #   resources:
+    #     limits: { cpus: "2", memory: 4g }
+    #     reservations: { memory: 1g }
+    # shm_size: 1g  # raise if Chromium crashes while exporting large PDFs
+
+  # ------------------------------------------------------------ bundled data
+  postgres:
+    profiles: [bundled]
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-capstone}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.prod}
+      POSTGRES_DB: ${DB_DATABASE:-capstone}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    stop_grace_period: 60s
+    logging: *default-logging
+    # deploy:
+    #   resources:
+    #     limits: { memory: 2g }
+    # No `ports:`: only reachable on the compose network. For ad-hoc access use
+    #   docker compose ... exec postgres psql -U capstone capstone
+
+  redis:
+    profiles: [bundled]
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.prod}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ["sh", "-c", 'exec redis-server --requirepass "$$REDIS_PASSWORD" --appendonly yes --appendfsync everysec']
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+    # deploy:
+    #   resources:
+    #     limits: { memory: 512m }
+
+  minio:
+    profiles: [bundled]
+    image: minio/minio:latest # pin a RELEASE.* tag for reproducible installs
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      # The app's S3 credentials double as the MinIO root credentials (secret needs >= 8 chars).
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env.prod}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env.prod}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"] # mc ships in the minio image; curl does not
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+    # The console (:9001) is not published. To use it temporarily, add `ports: ["127.0.0.1:9001:9001"]`.
+
+  minio-init:
+    profiles: [bundled]
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY}
+      BUCKET: ${S3_BUCKET:-uploads}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$BUCKET"
+        mc anonymous set none "local/$$BUCKET"
+    logging: *default-logging
+
+  # ------------------------------------------------------------------ proxy
+  caddy:
+    profiles: [proxy]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS (public hostname) in .env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports: # the only published ports in this stack
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # certificates: keep this volume or you will hit Let's Encrypt rate limits
+      - caddy_config:/config
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  caddy_data:
+  caddy_config:

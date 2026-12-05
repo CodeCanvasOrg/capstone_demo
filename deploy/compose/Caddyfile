@@ -1,0 +1,29 @@
+# Caddy obtains and renews HTTPS certificates automatically (Let's Encrypt / ZeroSSL).
+# Requirements: DNS for SITE_ADDRESS points at this host and ports 80 + 443 are reachable.
+# SITE_ADDRESS and ACME_EMAIL come from .env.prod via the compose `caddy` service.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	# Matches the app's body parser limit (config/bodyparser.ts: 20mb).
+	request_body {
+		max_size 20MB
+	}
+
+	reverse_proxy web:3333 {
+		# Caddy sets X-Forwarded-For/Proto/Host itself. Generation requests can be slow.
+		# (No active health check: / answers 302 and Docker already tracks web health.)
+		transport http {
+			read_timeout 300s
+			response_header_timeout 300s
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}
