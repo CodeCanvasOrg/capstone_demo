@@ -20,6 +20,7 @@ import {
   cite,
   composePortfolio,
   composeSourcesAppendix,
+  continuationChunks,
   frameIdFor,
   locatorOf,
   pagePlan,
@@ -33,6 +34,7 @@ import {
 } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE, SAMPLE_BRIEF, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
 import {
+  CONT,
   ENTRY,
   FOOTER,
   PAGE,
@@ -466,17 +468,35 @@ test.group('portfolio template: continuation page', () => {
     images: imagesOf(n),
   })
 
-  test('every text frame is black; only the number on the navy pill is white', ({ assert }) => {
+  test('every text frame is black, except text on a navy fill, which is white', ({ assert }) => {
     for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(3)] })]) {
       const sheet = canvas.sheets[2]
+      const navy = sheet.frames.filter(
+        (f) => f.kind === 'shape' && (f.style as { fill?: string }).fill === 'primary'
+      )
+      const onNavy = (f: (typeof sheet.frames)[number]) =>
+        navy.some(
+          (n) =>
+            f.geo.x >= n.geo.x - 1 &&
+            f.geo.y >= n.geo.y - 1 &&
+            f.geo.x + f.geo.w <= n.geo.x + n.geo.w + 1 &&
+            f.geo.y + f.geo.h <= n.geo.y + n.geo.h + 2
+        )
       const texts = sheet.frames.filter((f) => f.kind === 'text')
       assert.isAbove(texts.length, 10)
+      assert.isAbove(navy.length, 0)
       for (const f of texts) {
-        const st = f.style as { color?: string; strongColor?: string; citeColor?: string }
+        const st = f.style as {
+          color?: string
+          strongColor?: string
+          citeColor?: string
+          fill?: string
+        }
         if (f.id.endsWith('-entry-sectionnumber')) {
           assert.equal(st.color, 'white')
-          assert.equal((f.style as { fill?: string }).fill, 'primary')
-        } else {
+          assert.equal(st.fill, 'primary')
+        } else if (onNavy(f)) assert.equal(st.color, 'white', f.id)
+        else {
           assert.equal(st.color, '#000000', f.id)
           if (st.strongColor) assert.equal(st.strongColor, '#000000', f.id)
           if (st.citeColor) assert.equal(st.citeColor, '#000000', f.id)
@@ -485,57 +505,41 @@ test.group('portfolio template: continuation page', () => {
     }
   })
 
-  test('the constraint is bold and the rows keep their old slot ids', ({ assert }) => {
+  test('the continuation keeps the entry header slots and numbers its blocks', ({ assert }) => {
     const canvas = sample()
-    const body = frame(canvas, 2, 'entry.rows.3.body')!
-    assert.equal(body.kind, 'text')
-    const doc = (body as unknown as { doc: { content: { text?: string; marks?: unknown }[] }[] })
-      .doc
-    const first = doc[0].content[0]
-    assert.deepEqual(first.marks, [{ type: 'bold' }])
-    assert.equal(first.text, SAMPLE_CONTINUATION.rows[2].constraint)
-    for (const slot of ['entry.title', 'entry.section_label', 'entry.intro', 'entry.rows.1.label'])
+    for (const slot of ['entry.title', 'entry.section_label', 'entry.blocks.1.title'])
       assert.exists(frame(canvas, 2, slot), slot)
+    assert.notExists(frame(canvas, 2, 'entry.intro'))
     assert.equal(textOf(frame(canvas, 2, 'entry.section_number')!), '01')
     assert.equal(textOf(frame(canvas, 2, 'entry.section_label')!), SAMPLE_CONTINUATION.category)
   })
 
-  test('row bodies are regular weight; the constraint stands out by its bold mark', ({
+  /** The lowest edge of the block area, in points. */
+  const bottomOf = (canvas: CanvasDocument) =>
+    Math.max(
+      ...canvas.sheets[2].frames
+        .filter((f) => f.geo.y >= pt(CONT.top - 1) && f.geo.y < pt(FOOTER.y - 1))
+        .map((f) => (f.geo.y + f.geo.h) / PT)
+    )
+
+  test('the blocks of the sample reach the foot of the page, within a point of CONT.bottom', ({
     assert,
   }) => {
-    const body = frame(sample(), 2, 'entry.rows.1.body')!
-    assert.equal((body.style as { weight?: number }).weight, 400)
+    assert.approximately(bottomOf(sample()), CONT.bottom, 1.5)
   })
 
-  /** The hairlines under the rows, top to bottom. */
-  const seps = (canvas: CanvasDocument) =>
-    canvas.sheets[2].frames.filter((f) => /sep-\d+$/.test(f.id)).sort((a, b) => a.geo.y - b.geo.y)
-
-  test('the rows of the sample reach the bottom of the page, within a point', ({ assert }) => {
-    const last = seps(sample()).at(-1)!
-    assert.approximately((last.geo.y + last.geo.h) / PT, ENTRY.bottom, 1)
-  })
-
-  test('a page of eight rows never runs past ENTRY.bottom', ({ assert }) => {
-    const eight = Array.from({ length: 8 }, (_, i) => ({
-      ...SAMPLE_CONTINUATION.rows[i % SAMPLE_CONTINUATION.rows.length],
-      label: `Row ${i + 1}`,
-    }))
+  test('a page of nine blocks never runs past CONT.bottom', ({ assert }) => {
+    const blocks = Array.from({ length: 9 }, (_, i) => SAMPLE_CONTINUATION.blocks[i % 7])
     const canvas = composePortfolio({
       ...SAMPLE,
       entries: [
         {
           ...SAMPLE.entries[0],
-          page: {
-            ...SAMPLE.entries[0].page,
-            continuation: { ...SAMPLE_CONTINUATION, rows: eight },
-          },
+          page: { ...SAMPLE.entries[0].page, continuation: { ...SAMPLE_CONTINUATION, blocks } },
         },
       ],
     })
-    const rows = seps(canvas)
-    assert.lengthOf(rows, 8)
-    for (const sep of rows) assert.isAtMost((sep.geo.y + sep.geo.h) / PT, ENTRY.bottom + 1, sep.id)
+    assert.isAtMost(bottomOf(canvas), CONT.bottom + 1.5)
   })
 
   test('no continuation frame is a figure label', ({ assert }) => {
@@ -557,47 +561,49 @@ test.group('portfolio template: continuation page', () => {
     }
   })
 
-  test('without pictures the rows use the whole width; with pictures a figure frame and cells', ({
-    assert,
-  }) => {
-    const wide = composePortfolio({ ...SAMPLE, entries: [withImages(0)] })
-    const rowW = (c: CanvasDocument) => frame(c, 2, 'entry.rows.1.body')!.geo.w
-    assert.notExists(frame(wide, 2, 'figure'))
-    assert.approximately(rowW(wide) / PT, 493.5, 0.6)
-    // One picture is the brief's own: the continuation has none left, so it is wide too.
-    assert.notExists(frame(composePortfolio({ ...SAMPLE, entries: [withImages(1)] }), 2, 'figure'))
-    for (const n of [1, 2, 3, 4]) {
-      const canvas = composePortfolio({ ...SAMPLE, entries: [withImages(n + 1)] })
-      assert.exists(frame(canvas, 2, 'figure'))
-      assert.lengthOf(
-        canvas.sheets[2].frames.filter((f) => f.kind === 'image'),
-        n
-      )
-      assert.approximately(rowW(canvas) / PT, ENTRY.rowsW, 0.6)
-    }
+  const figurePage = () => ({
+    ...SAMPLE_CONTINUATION,
+    blocks: [
+      ...SAMPLE_CONTINUATION.blocks.slice(0, 4),
+      { type: 'figure' as const, caption: 'The review screen as tested' },
+    ],
+  })
+  const withFigure = (entry: Partial<EntryInput>) =>
+    composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...SAMPLE.entries[0],
+          page: { ...SAMPLE.entries[0].page, continuation: figurePage() },
+          sampleFigure: false,
+          ...entry,
+        },
+      ],
+    })
+
+  test('a figure block draws the real pictures and is dropped without any', ({ assert }) => {
+    const imageFrames = (c: CanvasDocument) => c.sheets[2].frames.filter((f) => f.kind === 'image')
+    assert.lengthOf(imageFrames(withFigure({ images: imagesOf(1) })), 0)
+    for (const n of [1, 2]) assert.lengthOf(imageFrames(withFigure({ images: imagesOf(n + 1) })), n)
+    // More than two pictures: two are drawn.
+    assert.lengthOf(imageFrames(withFigure({ images: imagesOf(5) })), 2)
   })
 
   test('the continuation figure takes real pictures only, never the brief’s and never an illustration', ({
     assert,
   }) => {
-    const entry: EntryInput = {
-      ...SAMPLE.entries[0],
-      sampleFigure: false,
+    const entry: Partial<EntryInput> = {
       images: [
         { imageId: 'brief-pic', alt: 'On the brief' },
         { imageId: 'ai', alt: 'Generated', generated: true },
         { imageId: 'real', alt: 'Real' },
       ],
     }
-    const canvas = composePortfolio({ ...SAMPLE, entries: [entry] })
-    const ids = canvas.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : []))
-    assert.deepEqual(ids, ['real'])
-    const explicit = composePortfolio({
-      ...SAMPLE,
-      entries: [{ ...entry, continuationImages: [{ imageId: 'x', alt: 'X' }] }],
-    })
+    const ids = (c: CanvasDocument) =>
+      c.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : []))
+    assert.deepEqual(ids(withFigure(entry)), ['real'])
     assert.deepEqual(
-      explicit.sheets[2].frames.flatMap((f) => (f.kind === 'image' ? [f.imageId] : [])),
+      ids(withFigure({ ...entry, continuationImages: [{ imageId: 'x', alt: 'X' }] })),
       ['x']
     )
   })
@@ -630,7 +636,7 @@ test.group('portfolio template: continuation page', () => {
     // The superscripts the continuation prints use the document-wide numbers.
     const reps = representatives(SAMPLE.entries, SAMPLE.sources)
     const continuationDocs = new Set(
-      SAMPLE_CONTINUATION.rows.flatMap((r) => r.chunks.map((c) => SAMPLE.sources.get(c)!.fileName))
+      continuationChunks(SAMPLE_CONTINUATION).map((c) => SAMPLE.sources.get(c)!.fileName)
     )
     for (const doc of continuationDocs) assert.isTrue(numbers.has(reps.get(doc)!))
   })

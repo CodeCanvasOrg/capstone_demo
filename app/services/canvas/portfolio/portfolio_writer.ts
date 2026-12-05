@@ -9,21 +9,26 @@ import {
 } from '../../../../shared/canvas/copy_rules.ts'
 import { wordCount } from '../../../../shared/canvas/fit.ts'
 import {
-  CONTINUATION_MIN_ROWS,
+  continuationFill,
+  continuationOverBudget,
   coverOverBudget,
-  entryFill,
-  entryOverBudget,
+  fitContinuation,
   fitCover,
-  fitEntry,
-  printedRows,
-  sanitizeEntry,
-  validateEntry,
+  sanitizeContinuation,
+  validateContinuation,
   type BriefPage,
   type ContinuationPage,
   type CoverPage,
   type EntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
+import { CONT } from '../../../../shared/canvas/portfolio/tokens.ts'
+import {
+  correctOrder,
+  heightOverrun,
+  structureProblems,
+  type Block,
+} from '../../../../shared/canvas/portfolio/blocks.ts'
 import {
   briefFill,
   briefOverBudget,
@@ -33,7 +38,6 @@ import {
   withoutResults,
 } from '../../../../shared/canvas/portfolio/compose_brief.ts'
 import {
-  SOURCE_TALK,
   sanitizeBrief,
   validateBrief,
   type CopyProblem,
@@ -45,7 +49,9 @@ import {
   continuationAllowed,
   continuationSystem,
   coverSystem,
+  expandContinuationCorrective,
   expandCorrective,
+  heightCorrective,
   problemCorrective,
   sourcesText,
 } from './portfolio_prompts.ts'
@@ -61,18 +67,29 @@ const HAS_IMAGE = true
 
 /** A brief filling less of its page than this gets one expand call. */
 export const BRIEF_FILL_TARGET = 0.9
-export { CONTINUATION_MIN_ROWS }
-/** A continuation page is kept only with at least CONTINUATION_MIN_ROWS printed rows, and rows that fill at least this share of their lines. */
-export const CONTINUATION_MIN_FILL = 0.75
+/** A continuation page is kept only with at least this many blocks ... */
+export const CONTINUATION_MIN_BLOCKS = CONT.minBlocks
+/** ... and when its blocks, with leftover space handed out, fill at least this share of the page. */
+export const CONTINUATION_MIN_FILL = CONT.fillTarget
 
 /** Whether a brief that fills `fill` of its page is expanded. */
 export const needsExpand = (fill: number) => fill < BRIEF_FILL_TARGET
 
-/** Whether a written continuation page is full enough to print. */
-export const keepContinuation = (page: ContinuationPage | null | undefined): boolean =>
+/**
+ * Whether a written continuation page is full enough to print: enough blocks, an order that does
+ * not read as the brief, and a layout that reaches the foot of the page (after the capped gap and
+ * padding distribution). `imageCount` is the number of real pictures its figure block may use.
+ */
+export const keepContinuation = (
+  page: ContinuationPage | null | undefined,
+  imageCount = 0
+): boolean =>
   !!page &&
-  printedRows(page.rows).length >= CONTINUATION_MIN_ROWS &&
-  entryFill(page) >= CONTINUATION_MIN_FILL
+  page.blocks.length >= CONTINUATION_MIN_BLOCKS &&
+  !structureProblems(page.blocks.map((b) => b.type)).some((p) =>
+    ['starts_like_brief', 'same_sequence_as_brief', 'cta_not_last'].includes(p.code)
+  ) &&
+  continuationFill(page, imageCount).fill >= CONTINUATION_MIN_FILL
 
 /** Optional slots of a brief that are empty or under their usual count. */
 export function emptySlots(page: BriefPage): string[] {
@@ -86,8 +103,13 @@ export function emptySlots(page: BriefPage): string[] {
 }
 
 /** The brief with its continuation page, or without it (its notes moved to the brief) when not full. */
-export function decideContinuation(brief: BriefPage, continuation: ContinuationPage) {
-  if (keepContinuation(continuation)) return { page: { ...brief, continuation } as EntryPage }
+export function decideContinuation(
+  brief: BriefPage,
+  continuation: ContinuationPage,
+  imageCount = 0
+) {
+  if (keepContinuation(continuation, imageCount))
+    return { page: { ...brief, continuation } as EntryPage }
   const notes = [...new Set([...brief.reviewer_notes, ...continuation.reviewer_notes])]
   return {
     page: {
@@ -109,6 +131,8 @@ export type WriteContext = {
   /** Every planned entry, titles and purposes only, so entries do not repeat each other. */
   outline: { title: string; purpose: string }[]
   options: CanvasOptions
+  /** Real pictures a continuation page's figure block may use (0 when none are known yet). */
+  figures?: number
   /** The brand's name as it must be written everywhere; other spellings are corrected. */
   brand?: string
   guard: () => Promise<void>
@@ -447,35 +471,31 @@ export default class PortfolioWriter {
   ) {
     return JSON.stringify({
       ...this.base(ctx, plan, index),
+      // Everything the brief prints, so the page adds to it and never repeats it.
       brief: {
         headline: brief.headline,
+        subhead: brief.subhead,
         challenge: brief.challenge.text,
         solution: brief.solution.text,
-        steps: brief.steps.map((s) => s.title),
-        capabilities: brief.capabilities.map((c) => c.title),
+        steps: brief.steps.map((s) => `${s.title}: ${s.body}`),
+        capabilities: brief.capabilities.map((c) => `${c.title}: ${c.body}`),
         results: brief.results.map((r) => `${r.value} ${r.label}`),
+        roadmap: brief.roadmap,
+        cta: brief.cta?.text,
       },
       earlierEntries: earlier,
       sources: sourcesText(chunks),
     })
   }
 
-  /** Why a continuation page's copy must be rewritten: source talk, on top of the entry checks. */
+  /** Why a continuation page must be rewritten: its structure, repeats, citations and source talk. */
   private continuationProblems(
     page: ContinuationPage,
-    evidence: ReadonlyMap<string, string>
+    evidence: ReadonlyMap<string, string>,
+    brief: BriefPage,
+    figures: number
   ): PageProblem[] {
-    const found: PageProblem[] = [...validateEntry(page, evidence)]
-    const check = (field: string, value: string | undefined) => {
-      if (value && SOURCE_TALK.test(value))
-        found.push({ code: 'source_talk', field, detail: value.slice(0, 60) })
-    }
-    check('intro', page.intro)
-    page.rows.forEach((row, i) => {
-      check(`rows[${i}].body`, row.body)
-      check(`rows[${i}].constraint`, row.constraint)
-    })
-    return found
+    return validateContinuation(page, evidence, brief, figures)
   }
 
   /** One continuation call with its repair rounds; null when the model reports nothing new to add. */
@@ -488,7 +508,8 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     extra: string[] = []
   ) {
-    const system = continuationSystem()
+    const figures = ctx.figures ?? 0
+    const system = continuationSystem(figures)
     const user = this.continuationUser(ctx, plan, index, chunks, brief, earlier)
     const allowed = new Set(chunks.map((c) => c.id))
     const evidence = evidenceOf(chunks)
@@ -511,9 +532,9 @@ export default class PortfolioWriter {
         countTokens(JSON.stringify(raw))
       if (!raw) return { page: null, calls, tokens, notes }
       const { tidy, gaps } = tidier(ctx.brand)
-      const clean = sanitizeEntry(tidyDeep(raw, tidy), allowed)
+      const clean = sanitizeContinuation(tidyDeep(raw, tidy), allowed)
       page = { ...clean.page, reviewer_notes: withGaps(raw.reviewer_notes, gaps) }
-      problems = this.continuationProblems(page, evidence)
+      problems = this.continuationProblems(page, evidence, brief, figures)
       if (clean.dropped)
         notes.push('A citation pointed at a source that was not supplied and was removed.')
       if (!problems.length) break
@@ -523,27 +544,43 @@ export default class PortfolioWriter {
         problemCorrective(problems, 'continuation page'),
       ]
     }
-    // A row with a figure or a claim the sources do not carry is never printed.
+    // A block with a figure, a quotation or a claim the sources do not carry, one that repeats the
+    // brief, or a figure without a picture is never printed.
     const bad = new Set(
       problems.flatMap((p) => {
-        const m = /^rows\[(\d+)\]/.exec(p.field)
-        return m && ['uncited', 'unsupported_number', 'source_talk'].includes(p.code)
+        const m = /^blocks\[(\d+)\]/.exec(p.field)
+        return m &&
+          [
+            'uncited',
+            'unsupported_number',
+            'source_talk',
+            'quote_not_in_source',
+            'meta_not_in_source',
+            'repeats_brief',
+            'figure_without_image',
+            'comparison_shape',
+          ].includes(p.code)
           ? [Number(m[1])]
           : []
       })
     )
     if (bad.size) {
-      const rows = printedRows(page!.rows)
-      const dropped = new Set([...bad].map((i) => rows[i]))
-      page = { ...page!, rows: page!.rows.filter((r) => !dropped.has(r)) }
+      page = { ...page!, blocks: page!.blocks.filter((_, i) => !bad.has(i)) }
       notes.push(
-        `${bad.size} continuation ${bad.size === 1 ? 'row was' : 'rows were'} removed: not supported by the sources.`
+        `${bad.size} continuation ${bad.size === 1 ? 'block was' : 'blocks were'} removed: not supported by the sources or repeating the brief.`
       )
+    }
+    // An order that reads as the brief again is corrected by moving one block; a page that cannot
+    // be corrected is dropped by `keepContinuation`.
+    const ordered = correctOrder(page!.blocks)
+    if (ordered && ordered.some((b, i) => b !== page!.blocks[i])) {
+      page = { ...page!, blocks: ordered }
+      notes.push('The blocks were reordered so the page does not follow the brief.')
     }
     return { page: page!, calls, tokens, notes }
   }
 
-  /** A continuation page made to fit: one condense call when over budget, then the deterministic cut. */
+  /** A continuation page made to fit: one condense call when over budget or too tall, then the deterministic fit. */
   private async fitContinuationPage(
     ctx: WriteContext,
     plan: PlanEntry,
@@ -553,29 +590,80 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     first: { page: ContinuationPage; calls: number; tokens: number; notes: string[] }
   ) {
+    const figures = ctx.figures ?? 0
     let { page } = first
     let calls = first.calls
     let tokens = first.tokens
     const notes = [...first.notes]
-    const over = entryOverBudget(page)
-    if (over.length) {
+    const over = continuationOverBudget(page)
+    const tall = heightOverrun(page.blocks, figures)
+    if (over.length || tall) {
+      const types = page.blocks.map((b) => b.type)
       const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, [
         `The continuation page you wrote:\n${JSON.stringify(page)}`,
-        condenseCorrective(over, 'continuation page'),
+        [
+          over.length ? condenseCorrective(over, 'continuation page') : '',
+          tall ? heightCorrective(tall, types) : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
       ])
       calls += made.calls
       tokens += made.tokens
-      if (made.page && entryOverBudget(made.page).length < over.length) page = made.page
+      if (
+        made.page &&
+        continuationOverBudget(made.page).length +
+          (heightOverrun(made.page.blocks, figures) ? 1 : 0) <
+          over.length + (tall ? 1 : 0)
+      )
+        page = made.page
       notes.push(...made.notes)
     }
-    const fitted = fitEntry(page)
+    const fitted = fitContinuation(page, figures)
     return { page: fitted.page, calls, tokens, notes: [...notes, ...fitted.notes] }
   }
 
   /**
+   * One expand call for a continuation page that fills less than the target: more and longer blocks
+   * from the supplied chunks. The result replaces the page only when it fills more.
+   */
+  private async expandContinuationPage(
+    ctx: WriteContext,
+    plan: PlanEntry,
+    index: number,
+    chunks: SourceChunk[],
+    brief: BriefPage,
+    earlier: Earlier[],
+    first: { page: ContinuationPage; calls: number; tokens: number; notes: string[] }
+  ) {
+    const figures = ctx.figures ?? 0
+    const natural = continuationFill(first.page, figures).natural
+    if (natural >= CONT.fillTarget) return first
+    const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, [
+      `The continuation page you wrote:\n${JSON.stringify(first.page)}`,
+      expandContinuationCorrective(
+        natural,
+        first.page.blocks.map((b: Block) => b.type)
+      ),
+    ])
+    const calls = first.calls + made.calls
+    const tokens = first.tokens + made.tokens
+    if (!made.page) return { ...first, calls, tokens }
+    const fitted = fitContinuation(made.page, figures)
+    const better = continuationFill(fitted.page, figures).natural > natural
+    return {
+      page: better ? fitted.page : first.page,
+      calls,
+      tokens,
+      notes: [...first.notes, ...made.notes, ...(better ? fitted.notes : [])],
+    }
+  }
+
+  /**
    * The continuation page of an entry, written from the same chunks as its brief, checked and fitted.
-   * It is kept only when it is full (keepContinuation); otherwise it is dropped and its reviewer
-   * notes move to the brief.
+   * A page that fills less than the target gets one expand call; leftover space is then handed out
+   * between blocks. It is kept only when it is full (keepContinuation); otherwise it is dropped and
+   * its reviewer notes move to the brief.
    */
   private async writeContinuation(
     ctx: WriteContext,
@@ -594,11 +682,12 @@ export default class PortfolioWriter {
       ...first,
       page: first.page,
     })
+    const full = await this.expandContinuationPage(ctx, plan, index, chunks, brief, earlier, fitted)
     return {
-      ...decideContinuation(brief, fitted.page),
-      calls: fitted.calls,
-      tokens: fitted.tokens,
-      notes: fitted.notes,
+      ...decideContinuation(brief, full.page, ctx.figures ?? 0),
+      calls: full.calls,
+      tokens: full.tokens,
+      notes: full.notes,
     }
   }
 
@@ -643,7 +732,7 @@ export default class PortfolioWriter {
         [
           `The continuation page you wrote:\n${JSON.stringify(continuation)}`,
           mode === 'expand'
-            ? 'Give the continuation page more depth: use each row to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
+            ? 'Give the continuation page more depth: use each block to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
             : 'Shorten the continuation page: merge overlapping sentences, drop restatement and keep only the strongest facts. Keep every figure and chunk id that still applies.',
         ]
       )
@@ -667,7 +756,7 @@ export default class PortfolioWriter {
         tokens += fitted.tokens - first.tokens
         notes.push(...fitted.notes.slice(first.notes.length))
         // A page that is no longer full is dropped, its notes moved to the brief.
-        page = decideContinuation(brief.page, fitted.page).page
+        page = decideContinuation(brief.page, fitted.page, ctx.figures ?? 0).page
       } else page = { ...brief.page, continuation }
     } else if (mode === 'expand' && continuationAllowed(sourceWords(supplied))) {
       const added = await this.writeContinuation(ctx, plan, index, supplied, brief.page, earlier)

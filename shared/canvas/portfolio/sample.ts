@@ -157,55 +157,100 @@ export const SAMPLE_BRIEF: BriefInput = {
   sampleFigure: true,
 }
 
-/** The continuation page of the customs entry: the classic row layout, six rows the brief does not carry. */
+/**
+ * The continuation page of the customs entry, composed from blocks: an evaluation-led layout
+ * (a band, stats, a before and after table, a key insight, two columns, lessons and next steps).
+ * It repeats nothing the brief says and does not follow the brief's order of bands.
+ */
 export const SAMPLE_CONTINUATION: ContinuationPage = {
   title: 'Automating customs documentation',
   category: 'Trade and customs',
-  intro:
-    'What the brief does not show: the context, the research behind the design, how it was evaluated, and what comes next. Superscript numbers point to the sources at the end.',
-  rows: [
+  contentType: 'case_study',
+  blocks: [
     {
-      label: 'Context',
-      body: 'A customs brokerage handled invoices, packing lists and identity documents by hand. Follow-up on missing papers was difficult to track.',
-      chunks: ['sample-r01'],
+      type: 'sectionHeader',
+      label: 'Evaluation and lessons',
+      title: 'How the design was tested, and what it taught us',
+      lead: 'The prototype was tried with the people who prepare declarations before any model was tuned. What follows is what those sessions showed.',
     },
     {
-      label: 'Research',
-      body: 'Staff interviews and a review of anonymised declarations identified repeated retyping, missing fields and late corrections as the main sources of delay.',
+      type: 'statRow',
+      items: [
+        {
+          value: '4 of 5',
+          label: 'participants completed the task unaided',
+          evidence: 'measured',
+          chunks: ['sample-t01'],
+        },
+        {
+          value: '5',
+          label: 'moderated sessions with declarants',
+          evidence: 'measured',
+          chunks: ['sample-t05'],
+        },
+        {
+          value: '0',
+          label: 'live declarations processed in the study',
+          evidence: 'design_target',
+          chunks: ['sample-a01'],
+        },
+      ],
+    },
+    {
+      type: 'comparison',
+      columns: ['Step', 'Manual process', 'With the pipeline'],
+      rows: [
+        {
+          cells: ['Reading', 'Staff retype every field', 'Fields arrive pre-filled'],
+        },
+        {
+          cells: ['Checking', 'Errors found at submission', 'Reviewer confirms each field first'],
+        },
+        {
+          cells: ['Missing papers', 'Chased by email and phone', 'Flagged in the same queue'],
+        },
+      ],
       chunks: ['sample-r06'],
     },
     {
-      label: 'Approach',
-      constraint: 'No document leaves the client network.',
-      body: 'Map the journey, keep every model on-premise and test the review step with declarants.',
-      chunks: [],
-    },
-    {
-      label: 'Evaluation',
-      body: 'Four of five participants completed the prototype task without assistance in a moderated session, and every participant checked the extracted fields first.',
+      type: 'callout',
+      tone: 'yellow',
+      kind: 'insight',
+      text: 'Every participant checked the extracted fields before anything else, so the review screen now leads with them.',
       chunks: ['sample-t01'],
     },
     {
-      label: 'Evidence',
-      body: 'Findings come from a moderated prototype study with five participants; production impact has not been measured and no live declarations were processed.',
+      type: 'twoColumn',
+      columns: [
+        {
+          label: 'What the research found',
+          text: 'Staff interviews and a review of anonymised declarations pointed to repeated retyping, missing fields and late corrections as the main sources of delay.',
+          chunks: ['sample-r01'],
+        },
+        {
+          label: 'What limited the design',
+          text: "No document may leave the client network, so every model runs on the brokerage's own servers and the review step has to work on modest hardware.",
+          chunks: ['sample-p01'],
+        },
+      ],
+    },
+    {
+      type: 'bulletList',
+      title: 'Lessons',
+      items: [
+        'Show the extracted value beside the scanned original, not in a separate list.',
+        'Flag low-confidence fields; reviewers trust the tool more when it admits doubt.',
+        'Keep the queue simple: one place for new files, one for corrections.',
+      ],
       chunks: ['sample-t05'],
     },
     {
+      type: 'roadmap',
       label: 'Next steps',
-      body: 'Validate accessibility with service users, then measure repeat contact and correction time during a limited pilot with one brokerage team.',
-      chunks: ['sample-a01', 'sample-a04'],
+      text: 'Validate accessibility with service users, then measure correction time in a limited pilot with one brokerage team.',
     },
   ],
-  claims: [
-    { claim: 'Repeated retyping', row: 2, kind: 'measured', label: 'Research finding' },
-    {
-      claim: '4 of 5 completed the task',
-      row: 4,
-      kind: 'measured',
-      label: 'Prototype observation',
-    },
-  ],
-  summary: 'Context, research and evaluation of the customs automation entry.',
+  summary: 'Evaluation, lessons and next steps of the customs automation entry.',
   reviewer_notes: [],
 }
 

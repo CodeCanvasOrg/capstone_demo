@@ -68,7 +68,7 @@ export default class EvalCanvas extends BaseCommand {
     const { portfolioProblems, portfolioReport } =
       await import('../shared/canvas/portfolio/quality.ts')
     const { validateBrief } = await import('../shared/canvas/portfolio/quality.ts')
-    const { validateEntry } = await import('../shared/canvas/portfolio/content.ts')
+    const { validateContinuation } = await import('../shared/canvas/portfolio/content.ts')
     const { randomUUID } = await import('node:crypto')
 
     const corpus = JSON.parse(await readFile(app.makePath(this.corpus), 'utf8')) as Corpus
@@ -148,7 +148,7 @@ export default class EvalCanvas extends BaseCommand {
           row.design === 'brief'
             ? validateBrief(row.content as never, evidence)
             : row.design === 'entry'
-              ? validateEntry(row.content as never, evidence)
+              ? validateContinuation(row.content as never, evidence)
               : []
         )
         // A figure that the chunks it cites do not contain is an invented figure.

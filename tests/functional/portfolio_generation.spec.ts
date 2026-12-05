@@ -136,7 +136,7 @@ test.group('Portfolio generation', (group) => {
     for (const p of pages.filter((x) => x.designId === 'brief')) {
       const page = p.content as EntryPage
       assert.deepEqual(briefOverBudget(page, false), [])
-      if (page.continuation) assert.isAtLeast(page.continuation.rows.length, 1)
+      if (page.continuation) assert.isAtLeast(page.continuation.blocks.length, 1)
       assert.equal(p.status, 'fitted')
     }
 
