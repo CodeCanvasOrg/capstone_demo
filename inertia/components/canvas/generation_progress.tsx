@@ -20,7 +20,7 @@ export function GenerationProgress({
   run: Run | null
   /** A toast is shown for the run requested in this visit, not for one found at load. */
   announce: boolean
-  onRetry: () => void
+  onRetry?: () => void
   onShow: () => void
 }) {
   const told = useRef<string | null>(null)
@@ -91,9 +91,11 @@ export function GenerationProgress({
                 <AlertTriangle aria-hidden="true" className="size-3.5" />
                 {run.error ?? 'Generation failed. Your previous version is unchanged.'}
               </span>
-              <Button size="xs" variant="outline" onClick={onRetry}>
-                Try again
-              </Button>
+              {onRetry && (
+                <Button size="xs" variant="outline" onClick={onRetry}>
+                  Try again
+                </Button>
+              )}
             </>
           )}
           {done && (
