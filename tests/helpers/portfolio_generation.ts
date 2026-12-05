@@ -93,7 +93,7 @@ export type PortfolioModelOptions = {
   gaps?: string[]
   /**
    * Plan a continuation page for every entry and answer its call with a full page. The planner
-   * still clears the flag when the test sources are under 900 words, so this matters only for
+   * still clears the flag when the test sources are under CONTINUATION_MIN_WORDS (500), so this matters only for
    * sources that are long enough.
    */
   continuation?: boolean

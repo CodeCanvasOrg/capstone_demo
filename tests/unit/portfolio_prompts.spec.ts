@@ -134,7 +134,7 @@ test.group('portfolio prompts', () => {
   test('the planner asks for a continuation flag and defaults to false', ({ assert }) => {
     const prompt = plannerSystem({ depth: 'standard', entries: 'auto' })
     assert.include(prompt, 'continuation: true or false')
-    assert.include(prompt, 'Most entries need false')
+    assert.include(prompt, 'most case studies do')
   })
 
   test('the cover prompt asks for three composed lines and a short subtitle', ({ assert }) => {

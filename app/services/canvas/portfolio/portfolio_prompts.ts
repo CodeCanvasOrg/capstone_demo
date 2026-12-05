@@ -31,13 +31,15 @@ export const ENTRIES_BY_DEPTH: Record<Depth, { min: number; max: number }> = {
 }
 
 /**
- * A continuation page follows a brief only when the entry's retrieved sources can fill it: the
- * words of source text an entry needs before it may have one. About 900 words is the point where
- * a full brief (roughly 350 words of copy) leaves enough unused material for 4 or more rows of
- * new detail. The planner applies it to each entry's share of the plan retrieval and the writer
- * to the entry's own retrieved chunks.
+ * A continuation page is attempted when the entry's retrieved sources hold at least this many
+ * words. 500 words is a typical one-to-two page case study: a full brief (roughly 350 words of
+ * copy) condenses it, and the block page carries the detail the brief leaves out (evaluation,
+ * audience, features, lessons). Whether the written page is printed is decided afterwards by the
+ * keep rule (at least 4 blocks, fill ≥ 0.9, not the brief's order, no repeats), so a source too thin
+ * for a full page loses the page there, never prints a sparse one. The planner applies it to each
+ * entry's share of the plan retrieval and the writer to the entry's own retrieved chunks.
  */
-export const CONTINUATION_MIN_WORDS = 900
+export const CONTINUATION_MIN_WORDS = 500
 
 /** Whether a body of `words` source words can support a continuation page. */
 export const continuationAllowed = (words: number) => words >= CONTINUATION_MIN_WORDS
@@ -69,7 +71,7 @@ Output protocol. Call plan_portfolio once.
 - thesis: what the portfolio shows, in one or two sentences.
 - audience: who reads it and what they already know.
 - entries: ${count.min === count.max ? `exactly ${count.min}` : `${count.min} to ${count.max}`}. Each is one project or body of work the sources describe: a heading of at most 40 characters, a category of at most 25 characters ("Service design"), its purpose, 2 to 5 questions the sources can answer, up to 6 key terms, wantsImages and continuation.
-- continuation: true or false, whether one continuation page follows the entry's brief. Use false unless the sources hold clearly more than a full one-page brief can carry. Most entries need false. The application sets it to false when an entry's sources are thin.
+- continuation: true or false, whether one continuation page follows the entry's brief. A continuation page carries what the brief has no room for (evaluation, audience, features, how it works, lessons, research detail). Use true when the sources hold anything beyond the brief's headline, results, challenge, solution, steps and capabilities; most case studies do. Use false only when the sources are a short note with nothing beyond that. The application sets it to false when an entry's sources are thin, and drops a written page that cannot fill the page.
 - coverageGaps: topics the brief needs that the sources do not support.
 
 Rules

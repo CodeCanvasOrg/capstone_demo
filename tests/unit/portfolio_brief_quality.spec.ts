@@ -149,7 +149,7 @@ test.group('brief copy quality', () => {
 
 test.group('continuation bound', () => {
   test('a continuation page needs enough source words', ({ assert }) => {
-    assert.equal(CONTINUATION_MIN_WORDS, 900)
+    assert.equal(CONTINUATION_MIN_WORDS, 500)
     assert.isFalse(continuationAllowed(CONTINUATION_MIN_WORDS - 1))
     assert.isTrue(continuationAllowed(CONTINUATION_MIN_WORDS))
     assert.isTrue(continuationAllowed(10_000))
