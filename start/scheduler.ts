@@ -37,8 +37,11 @@ await app.ready(() => {
     try {
       await new TaskService().reconcile()
       await new TaskDispatchService().dispatch()
-    } catch {
-      logger.error('Workspace task delivery failed; durable intents will retry on the next pass')
+    } catch (error) {
+      logger.error(
+        { err: error },
+        'Workspace task delivery failed; durable intents will retry on the next pass'
+      )
     } finally {
       running = false
     }
