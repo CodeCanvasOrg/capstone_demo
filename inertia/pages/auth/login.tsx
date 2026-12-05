@@ -19,7 +19,9 @@ export default function Login() {
             {flash.error && !processing && (
               <Alert variant="destructive" role="alert">
                 <OctagonX aria-hidden="true" />
-                <AlertTitle>{safeMessage(flash.error, 'Email or password is incorrect.')}</AlertTitle>
+                <AlertTitle>
+                  {safeMessage(flash.error, 'Email or password is incorrect.')}
+                </AlertTitle>
               </Alert>
             )}
             <div className="flex flex-col gap-1.5">

@@ -158,14 +158,14 @@ function TiptapImage(props: NodeViewProps) {
       ref={nodeRef}
       className={cn(
         'relative flex flex-col rounded-md border-2 border-transparent',
-        selected ? 'border-blue-300' : '',
+        selected ? 'border-ring' : '',
         node.attrs.align === 'left' && 'left-0 translate-x-0',
         node.attrs.align === 'center' && 'left-1/2 -translate-x-1/2',
         node.attrs.align === 'right' && 'left-full -translate-x-full'
       )}
       style={{ width: node.attrs.width }}
     >
-      <div className={cn('group relative flex flex-col rounded-md', resizing && '')}>
+      <div className={'group relative flex flex-col rounded-md'}>
         <img ref={imageRef} src={node.attrs.src} alt={node.attrs.alt} title={node.attrs.title} />
         <NodeViewContent as={'figcaption' as unknown as 'div'} className="text-center">
           {node.attrs.title}
@@ -195,14 +195,16 @@ function TiptapImage(props: NodeViewProps) {
             </div>
             <div
               className={cn(
-                'absolute right-4 top-4 flex items-center gap-1 rounded-md border bg-background p-1 opacity-0 transition-opacity',
-                !resizing && 'group-hover:opacity-100',
+                'absolute right-4 top-4 flex items-center gap-1 rounded-md border bg-background p-1 opacity-0 transition-opacity focus-within:opacity-100',
+                !resizing && 'group-hover:opacity-100 group-focus-within:opacity-100',
                 openedMore && 'opacity-100'
               )}
             >
               <Button
                 size="icon"
                 className={cn('size-7', node.attrs.align === 'left' && 'bg-accent')}
+                aria-label="Align left"
+                aria-pressed={node.attrs.align === 'left'}
                 variant="ghost"
                 onClick={() => {
                   updateAttributes({
@@ -215,6 +217,8 @@ function TiptapImage(props: NodeViewProps) {
               <Button
                 size="icon"
                 className={cn('size-7', node.attrs.align === 'center' && 'bg-accent')}
+                aria-label="Align center"
+                aria-pressed={node.attrs.align === 'center'}
                 variant="ghost"
                 onClick={() => {
                   updateAttributes({
@@ -227,6 +231,8 @@ function TiptapImage(props: NodeViewProps) {
               <Button
                 size="icon"
                 className={cn('size-7', node.attrs.align === 'right' && 'bg-accent')}
+                aria-label="Align right"
+                aria-pressed={node.attrs.align === 'right'}
                 variant="ghost"
                 onClick={() => {
                   updateAttributes({
@@ -244,7 +250,12 @@ function TiptapImage(props: NodeViewProps) {
                 }}
               >
                 <DropdownMenuTrigger asChild>
-                  <Button size="icon" className="size-7" variant="ghost">
+                  <Button
+                    size="icon"
+                    className="size-7"
+                    variant="ghost"
+                    aria-label="More image options"
+                  >
                     <MoreVertical className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>

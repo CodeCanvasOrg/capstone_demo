@@ -375,7 +375,7 @@ export function DocumentForm({
                     value={projectId}
                     onChange={(event) => changeProject(event.target.value)}
                     disabled={form.processing}
-                    className="min-w-0 max-w-40 bg-transparent py-1.5 outline-none"
+                    className="min-w-0 max-w-40 rounded-sm bg-transparent py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <option value="">No project</option>
                     {projects.map((project) => (
