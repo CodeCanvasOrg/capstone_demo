@@ -131,6 +131,7 @@ export default await Env.create(new URL('../', import.meta.url), {
   | Variables for configuring the limiter package
   |----------------------------------------------------------
   */
+  CSP_ENFORCE: Env.schema.boolean.optional(), // false = Content-Security-Policy-Report-Only
   TRUST_PROXY: Env.schema.boolean.optional(), // production only; default true
   LIMITER_STORE: Env.schema.enum.optional(['redis', 'memory'] as const),
   // Throttle limits; each has a default in start/limiter.ts.
