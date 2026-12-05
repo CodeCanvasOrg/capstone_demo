@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1.7
 #
-# One image, two roles (same build, different command):
+# One image, three roles (same build, different command); any container runtime can run it:
 #   web    : node bin/server.js                         (default CMD)
-#   worker : node ace queue:work --queue=documents
-#   migrate: node ace migration:run --force             (one-off task)
-# See docker/entrypoint.sh and terraform/ for how each role is run.
+#   worker : node ace queue:work --queue=documents      (APP_ROLE=worker, or override the command)
+#   migrate: node ace migration:run --force             (one-off; RUN_MIGRATIONS=true also works)
+# See docker/entrypoint.sh. Self-hosted example: deploy/compose/. Managed examples: terraform/.
 
 ARG NODE_VERSION=24
 
