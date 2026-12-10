@@ -2,9 +2,12 @@ import type { HttpContext } from '@adonisjs/core/http'
 import AccountRecoveryService from '#services/auth/account_recovery_service'
 
 export default class EmailVerificationController {
-  async notice({ auth, response, inertia }: HttpContext) {
+  async notice({ auth, response, inertia, session }: HttpContext) {
     const user = auth.user!
-    if (user.emailVerifiedAt) return response.redirect().toRoute('home')
+    if (user.emailVerifiedAt) {
+      session.reflash()
+      return response.redirect().toRoute('home')
+    }
     return inertia.render('auth/verify_email', { email: user.email })
   }
 
