@@ -162,6 +162,29 @@ test.group('Portfolio web renderer', () => {
     assert.include(kv[2], sup)
   })
 
+  test('a stat grid uses the same column count as the PDF', async ({ assert }) => {
+    const row = (n: number) => ({
+      type: 'statRow' as const,
+      items: Array.from({ length: n }, (_, i) => ({
+        value: `${i + 1}`,
+        label: `Figure ${i + 1}`,
+        tone: 'neutral' as const,
+        evidence: 'measured' as const,
+        chunks: [],
+      })),
+    })
+    const cols = async (n: number) => {
+      const html = await renderPortfolioWebHtml(
+        input([withContinuations([page('P', { lead: 'L', blocks: [row(n)] })])]),
+        brand
+      )
+      return html.match(/class="stats" style="--n:(\d+)"/)?.[1]
+    }
+    assert.equal(await cols(6), '3')
+    assert.equal(await cols(8), '4')
+    assert.equal(await cols(3), '3')
+  })
+
   test('steps are a numbered table, cards and columns stack, every other block keeps its text', async ({
     assert,
   }) => {

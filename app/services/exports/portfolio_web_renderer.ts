@@ -3,6 +3,7 @@ import {
   metaFields,
   splitLead,
   cardCols,
+  statCols,
   type Block,
   type CalloutBlock,
   type CardsBlock,
@@ -153,8 +154,7 @@ const heading = (value: string | undefined, label?: string) =>
 type Draw = { refs: References; images: WebImage[] }
 
 function stats(b: StatRowBlock, d: Draw) {
-  const n = Math.min(b.items.length, 4)
-  return `<div class="stats" style="--n:${n}">${b.items
+  return `<div class="stats" style="--n:${statCols(b.items.length)}">${b.items
     .map((item) => {
       const tone = (item.tone as StatTone | undefined) ?? 'neutral'
       return `<div class="stat tone-${tone}"><p class="v">${esc(item.value)}</p><p class="c">${esc(item.label)}${d.refs.mark(item.chunks, true)}</p></div>`
