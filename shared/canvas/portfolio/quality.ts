@@ -59,16 +59,16 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number; bloc
   )
   if (!bodies.length) {
     // The blocks start under the header: a second title line or a lead pushes them below CONT.top.
-    const head = sheet.frames.filter((f) => /-entry-lead$|-rule$/.test(f.id))
+    // The header's own frames, by exact id: a block's rule (`<sheet>-blkN-rule`) is not the header.
+    const headIds = new Set([`${sheet.id}-rule`, `${sheet.id}-entry-lead`])
+    const head = sheet.frames.filter((f) => headIds.has(f.id))
     const blocksTop = Math.max(
       CONT.top,
       ...head.map((f) => (f.geo.y + f.geo.h) / PT + PAGE_HEAD.after)
     )
     const top = pt(blocksTop - 1)
     const foot = pt(FOOTER.y - 1)
-    const area = sheet.frames.filter(
-      (f) => f.geo.y >= top && f.geo.y < foot && !/-entry-lead$|-rule$/.test(f.id)
-    )
+    const area = sheet.frames.filter((f) => f.geo.y >= top && f.geo.y < foot && !headIds.has(f.id))
     if (!area.length) return { fill: 0, rows: 0, blocks: true }
     const bottom = Math.max(...area.map((f) => f.geo.y + f.geo.h))
     const numbers = new Set(
