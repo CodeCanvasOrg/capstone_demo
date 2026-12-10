@@ -2,6 +2,7 @@ import { Exception } from '@adonisjs/core/exceptions'
 import encryption from '@adonisjs/core/services/encryption'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
+import AccountRecoveryService from '#services/auth/account_recovery_service'
 import UserCredential from '#models/user_credential'
 import {
   findProvider,
@@ -47,8 +48,12 @@ export default class UserSettingsService {
       const taken = await User.query().where('email', input.email).whereNot('id', user.id).first()
       if (taken) throw invalid('That address is already used by another account.', 'email')
     }
+    const changed = input.email !== user.email
     user.merge({ fullName: input.fullName || null, email: input.email })
+    // A new address proves nothing yet: it must be verified before the account is trusted again.
+    if (changed) user.emailVerifiedAt = null
     await user.save()
+    if (changed) await new AccountRecoveryService().sendVerification(user)
     return user
   }
 

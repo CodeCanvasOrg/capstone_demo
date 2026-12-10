@@ -20,6 +20,7 @@ test.group('Workspace provisioning', (group) => {
       fullName: 'Alice',
       email: 'ALICE@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     const workspace = await Workspace.findByOrFail('initialForUserId', user.id)
     const membership = await WorkspaceMembership.findByOrFail('workspaceId', workspace.id)
@@ -34,6 +35,7 @@ test.group('Workspace provisioning', (group) => {
         fullName: 'a'.repeat(120),
         email: 'rollback@example.test',
         password: 'test-password-123',
+        emailVerifiedAt: DateTime.utc(),
       })
     )
     assert.isNull(await User.findBy('email', 'rollback@example.test'))
@@ -67,6 +69,7 @@ test.group('Workspace provisioning', (group) => {
     const user = await service.register({
       email: 'more@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     const extra = await service.create(user.id, 'Another workspace')
     assert.isNull(extra.initialForUserId)

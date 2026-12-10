@@ -1,0 +1,350 @@
+import { test } from '@japa/runner'
+import { DateTime } from 'luxon'
+import { createHash } from 'node:crypto'
+import hash from '@adonisjs/core/services/hash'
+import mail from '@adonisjs/mail/services/main'
+import User from '#models/user'
+import UserToken from '#models/user_token'
+import AccountRecoveryService from '#services/auth/account_recovery_service'
+import PasswordResetNotification from '../../app/mails/password_reset_notification.ts'
+import EmailVerificationNotification from '../../app/mails/email_verification_notification.ts'
+import { reset } from '../helpers/workspaces.ts'
+import WorkspaceService from '#services/workspaces/workspace_service'
+
+const PASSWORD = 'test-password-123'
+const FORGOT_FLASH = 'If an account exists for that address, we sent a link to reset the password.'
+
+const register = (email = 'reset@example.test', verified = true) =>
+  new WorkspaceService().register({
+    email,
+    password: PASSWORD,
+    emailVerifiedAt: verified ? DateTime.utc() : null,
+  })
+
+type Fake = ReturnType<typeof mail.fake>['mails']
+
+/** The raw token from the newest mail of a kind, as the recipient would see it in the link. */
+function tokenFrom(
+  mails: Fake,
+  kind: typeof PasswordResetNotification | typeof EmailVerificationNotification
+) {
+  const sent = mails.sent((m) => m instanceof kind) as (
+    PasswordResetNotification | EmailVerificationNotification
+  )[]
+  const token = sent.at(-1)?.url.split('/').pop()
+  if (!token) throw new Error('no mail was sent')
+  return token
+}
+
+const rowFor = (token: string) =>
+  UserToken.query()
+    .where('tokenHash', createHash('sha256').update(token).digest('hex'))
+    .firstOrFail()
+
+const inertia = <T extends { header(key: string, value: string): T }>(request: T) =>
+  request.header('x-inertia', 'true').header('x-inertia-version', 'tenancy-test')
+
+test.group('Password reset', (group) => {
+  group.each.setup(reset)
+  group.each.teardown(() => mail.restore())
+
+  test('known and unknown addresses get the same answer; only the account is mailed', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register()
+    const known = await client
+      .post('/forgot-password')
+      .withCsrfToken()
+      .redirects(0)
+      .form({ email: 'RESET@example.test' })
+    const unknown = await client
+      .post('/forgot-password')
+      .withCsrfToken()
+      .redirects(0)
+      .form({ email: 'nobody@example.test' })
+    known.assertStatus(302)
+    unknown.assertStatus(302)
+    known.assertFlashMessage('success', FORGOT_FLASH)
+    unknown.assertFlashMessage('success', FORGOT_FLASH)
+    mails.assertSentCount(1)
+    mails.assertSent(PasswordResetNotification, (m) => {
+      return m.recipient === user.email && /\/reset-password\/[a-f0-9]{64}$/.test(m.url)
+    })
+    const sent = mails.sent()[0] as PasswordResetNotification
+    await sent.prepare()
+    assert.include(sent.message.toJSON().message.text as string, '60 minutes')
+    const rows = await UserToken.query().where('userId', user.id)
+    assert.lengthOf(rows, 1)
+    assert.isNull(rows[0].deliveryTokenEncrypted)
+  })
+
+  test('a valid link changes the password, signs out other sessions and works once', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register('reset@example.test', false)
+    await new AccountRecoveryService().requestPasswordReset(user.email)
+    const token = tokenFrom(mails, PasswordResetNotification)
+    await user.refresh()
+    const epoch = user.authEpoch
+
+    const page = await inertia(client.get(`/reset-password/${token}`))
+    page.assertStatus(200)
+    assert.equal(page.body().component, 'auth/reset_password')
+    assert.deepInclude(page.body().props, { token, valid: true })
+    assert.notInclude(JSON.stringify(page.body().props), 'reset@example.test')
+
+    const form = { password: 'brand-new-password', passwordConfirmation: 'brand-new-password' }
+    const mismatch = await client
+      .post(`/reset-password/${token}`)
+      .withCsrfToken()
+      .redirects(0)
+      .form({ ...form, passwordConfirmation: 'different-password' })
+    mismatch.assertStatus(302)
+    await user.refresh()
+    assert.equal(user.authEpoch, epoch)
+
+    const ok = await client.post(`/reset-password/${token}`).withCsrfToken().redirects(0).form(form)
+    ok.assertStatus(302)
+    ok.assertHeader('location', '/login')
+    ok.assertFlashMessage('success', 'Your password was reset. Sign in with your new password.')
+    await user.refresh()
+    assert.isTrue(await hash.verify(user.password, 'brand-new-password'))
+    assert.equal(user.authEpoch, epoch + 1)
+    assert.isNotNull(user.emailVerifiedAt)
+
+    const again = await client
+      .post(`/reset-password/${token}`)
+      .withCsrfToken()
+      .redirects(0)
+      .form({ password: 'another-password-1', passwordConfirmation: 'another-password-1' })
+    again.assertHeader('location', '/forgot-password')
+    again.assertFlashMessage(
+      'error',
+      'This reset link expired or was already used. Request a new one.'
+    )
+    await user.refresh()
+    assert.isTrue(await hash.verify(user.password, 'brand-new-password'))
+    const used = await inertia(client.get(`/reset-password/${token}`))
+    assert.isFalse(used.body().props.valid)
+  })
+
+  test('expired, malformed, superseded and address-mismatched tokens are rejected', async ({
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register()
+    await service.requestPasswordReset(user.email)
+    const first = tokenFrom(mails, PasswordResetNotification)
+    await service.requestPasswordReset(user.email)
+    const second = tokenFrom(mails, PasswordResetNotification)
+    assert.notEqual(first, second)
+    await assert.rejects(() => service.resetPassword(first, 'whatever-pass-1'), /expired/)
+    await assert.rejects(() => service.resetPassword('not-a-token', 'whatever-pass-1'), /expired/)
+
+    const secondRow = await rowFor(second)
+    await UserToken.query()
+      .where('id', secondRow.id)
+      .update({ expiresAt: DateTime.utc().minus({ minutes: 1 }) })
+    await assert.rejects(() => service.resetPassword(second, 'whatever-pass-1'), /expired/)
+
+    await service.requestPasswordReset(user.email)
+    const third = tokenFrom(mails, PasswordResetNotification)
+    await User.query().where('id', user.id).update({ email: 'moved@example.test' })
+    await assert.rejects(() => service.resetPassword(third, 'whatever-pass-1'), /expired/)
+    assert.isFalse(await service.passwordResetUsable(third))
+  })
+
+  test('a reset token cannot verify an address', async ({ assert }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('plain@example.test', false)
+    await service.requestPasswordReset(user.email)
+    await assert.rejects(() => service.verifyEmail(tokenFrom(mails, PasswordResetNotification)))
+  })
+})
+
+test.group('Email verification', (group) => {
+  group.each.setup(reset)
+  group.each.teardown(() => mail.restore())
+
+  test('signup mails a link, signs in and lands on the notice', async ({ client, assert }) => {
+    const mails = mail.fake().mails
+    const response = await client.post('/signup').withCsrfToken().redirects(0).form({
+      fullName: 'New Person',
+      email: 'new@example.test',
+      password: PASSWORD,
+      passwordConfirmation: PASSWORD,
+    })
+    response.assertStatus(302)
+    response.assertHeader('location', '/verify-email')
+    mails.assertSent(EmailVerificationNotification, (m) => {
+      return m.recipient === 'new@example.test' && /\/verify-email\/[a-f0-9]{64}$/.test(m.url)
+    })
+    const user = await User.findByOrFail('email', 'new@example.test')
+    assert.isNull(user.emailVerifiedAt)
+    const sent = mails.sent()[0] as EmailVerificationNotification
+    await sent.prepare()
+    assert.include(sent.message.toJSON().message.text as string, '24 hours')
+  })
+
+  test('unverified users are redirected from gated pages and refused JSON', async ({ client }) => {
+    mail.fake()
+    const user = await register('unverified@example.test', false)
+    const page = await client.get('/workspaces').loginAs(user).redirects(0)
+    page.assertStatus(302)
+    page.assertHeader('location', '/verify-email')
+    const home = await client.get('/').loginAs(user).redirects(0)
+    home.assertHeader('location', '/verify-email')
+    const json = await client.get('/workspaces').loginAs(user).accept('json')
+    json.assertStatus(403)
+    json.assertBodyContains({
+      error: {
+        code: 'E_EMAIL_NOT_VERIFIED',
+        message: 'Verify your email address to continue.',
+        retryable: false,
+      },
+    })
+  })
+
+  test('settings, the notice and logout stay reachable while unverified', async ({
+    client,
+    assert,
+  }) => {
+    mail.fake()
+    const user = await register('unverified@example.test', false)
+    const settings = await client.get('/settings').loginAs(user).accept('json')
+    settings.assertStatus(200)
+    const notice = await inertia(client.get('/verify-email').loginAs(user))
+    notice.assertStatus(200)
+    assert.equal(notice.body().component, 'auth/verify_email')
+    assert.equal(notice.body().props.email, 'unverified@example.test')
+    assert.isFalse(notice.body().props.user.emailVerified)
+    const logout = await client.post('/logout').loginAs(user).withCsrfToken().redirects(0)
+    logout.assertStatus(302)
+  })
+
+  test('verified users are sent away from the notice', async ({ client }) => {
+    const user = await register()
+    const response = await client.get('/verify-email').loginAs(user).redirects(0)
+    response.assertHeader('location', '/')
+  })
+
+  test('resend mails a fresh link and retires the old one', async ({ client, assert }) => {
+    const mails = mail.fake().mails
+    const user = await register('unverified@example.test', false)
+    const service = new AccountRecoveryService()
+    await service.sendVerification(user)
+    const old = tokenFrom(mails, EmailVerificationNotification)
+    const response = await client
+      .post('/verify-email/resend')
+      .loginAs(user)
+      .withCsrfToken()
+      .redirects(0)
+    response.assertStatus(302)
+    response.assertFlashMessage('success', 'We sent a new verification link. Check your inbox.')
+    mails.assertSentCount(EmailVerificationNotification, 2)
+    assert.notEqual(tokenFrom(mails, EmailVerificationNotification), old)
+    await assert.rejects(() => service.verifyEmail(old))
+  })
+
+  test('the link verifies the address once, logged in or not', async ({ client, assert }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('unverified@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+
+    const anon = await client.get(`/verify-email/${token}`).redirects(0)
+    anon.assertHeader('location', '/login')
+    anon.assertFlashMessage('success', 'Your email address is verified.')
+    await user.refresh()
+    assert.isNotNull(user.emailVerifiedAt)
+
+    const reused = await client.get(`/verify-email/${token}`).redirects(0)
+    reused.assertHeader('location', '/login')
+    reused.assertFlashMessage('error', 'This verification link expired or was already used.')
+
+    const other = await register('other@example.test', false)
+    await service.sendVerification(other)
+    const next = tokenFrom(mails, EmailVerificationNotification)
+    const signedIn = await client.get(`/verify-email/${next}`).loginAs(other).redirects(0)
+    signedIn.assertHeader('location', '/')
+    const stale = await client.get(`/verify-email/${next}`).loginAs(other).redirects(0)
+    stale.assertHeader('location', '/verify-email')
+    stale.assertFlashMessage('error', 'This verification link expired or was already used.')
+  })
+
+  test('an expired link does not verify', async ({ assert }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('unverified@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+    const tokenRow = await rowFor(token)
+    await UserToken.query()
+      .where('id', tokenRow.id)
+      .update({ expiresAt: DateTime.utc().minus({ minutes: 1 }) })
+    await assert.rejects(() => service.verifyEmail(token))
+    await user.refresh()
+    assert.isNull(user.emailVerifiedAt)
+  })
+
+  test('changing the email resets verification and mails the new address', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register()
+    const response = await client
+      .patch('/settings/profile')
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+      .json({ fullName: 'Ada', email: 'new-address@example.test', currentPassword: PASSWORD })
+    response.assertStatus(200)
+    await user.refresh()
+    assert.isNull(user.emailVerifiedAt)
+    mails.assertSent(
+      EmailVerificationNotification,
+      (m) => m.recipient === 'new-address@example.test'
+    )
+    const gated = await client.get('/workspaces').loginAs(user).accept('json')
+    gated.assertStatus(403)
+
+    // Keeping the same address does not unverify.
+    const verified = await register('keeper@example.test')
+    await client
+      .patch('/settings/profile')
+      .loginAs(verified)
+      .withCsrfToken()
+      .accept('json')
+      .json({ fullName: 'Kept', email: 'keeper@example.test' })
+    await verified.refresh()
+    assert.isNotNull(verified.emailVerifiedAt)
+  })
+
+  test('accepting an invitation requires a verified address', async ({ client, assert }) => {
+    mail.fake()
+    const user = await register('unverified@example.test', false)
+    const token = 'a'.repeat(64)
+    const response = await client
+      .post(`/invitations/${token}/accept`)
+      .loginAs(user)
+      .withCsrfToken()
+      .redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/verify-email')
+    const json = await client
+      .post(`/invitations/${token}/accept`)
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+    json.assertStatus(403)
+    assert.equal(json.body().error.code, 'E_EMAIL_NOT_VERIFIED')
+  })
+})

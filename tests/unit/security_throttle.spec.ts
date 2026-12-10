@@ -38,8 +38,9 @@ test.group('Throttle policy', () => {
 
   test('the 429 message says how long to wait', ({ assert }) => {
     assert.include(throttleMessage(30, 'AI generation requests'), '30 seconds')
-    assert.include(throttleMessage(0, 'x'), '1 seconds')
+    assert.include(throttleMessage(0, 'x'), '1 second')
     assert.include(throttleMessage(600, 'x'), '10 minutes')
+    assert.notInclude(throttleMessage(1, 'x'), '1 seconds')
   })
 })
 

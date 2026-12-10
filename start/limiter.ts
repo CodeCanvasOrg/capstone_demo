@@ -21,9 +21,12 @@ import {
   limitFrom,
   loginIpKey,
   loginKey,
+  passwordResetIpKey,
+  passwordResetKey,
   renderKey,
   signupKey,
   throttleMessage,
+  verificationResendKey,
 } from '#services/security/throttle_policy'
 
 // LimitersList is an interface, which does not satisfy the service's Record<string, ...>
@@ -36,7 +39,7 @@ const limiter = limiterService as unknown as LimiterManager<any>
  * clients still receive the 429 with the message through the exception handler.
  */
 const friendly = (action: string) => (error: ThrottleException) => {
-  error.setMessage(throttleMessage(error.response.availableIn / 1000, action))
+  error.setMessage(throttleMessage(error.response.availableIn, action))
   const original = error.handle.bind(error)
   error.handle = async (self: ThrottleException, ctx: HttpContext) => {
     if (ctx.request.header('X-Inertia')) {
@@ -53,6 +56,7 @@ const userId = (ctx: HttpContext) => ctx.auth?.user?.id
 const loginAttempts = limitFrom(env.get('LOGIN_RATE_LIMIT'), 10)
 const loginIpAttempts = limitFrom(env.get('LOGIN_IP_RATE_LIMIT'), 50)
 const signupAttempts = limitFrom(env.get('SIGNUP_RATE_LIMIT'), 5)
+const passwordResetAttempts = limitFrom(env.get('PASSWORD_RESET_RATE_LIMIT'), 5)
 const aiRequests = limitFrom(env.get('AI_RATE_LIMIT'), 20)
 const renderRequests = limitFrom(env.get('RENDER_RATE_LIMIT'), 30)
 
@@ -100,4 +104,31 @@ export const renderThrottle = limiter.define('render', (ctx) =>
     .every('10 minutes')
     .usingKey(renderKey(userId(ctx), ip(ctx)))
     .limitExceeded(friendly('preview or export requests'))
+)
+
+/** Per IP and email: stops one address from being flooded with reset mails. */
+export const passwordResetThrottle = limiter.define('passwordReset', (ctx) =>
+  limiter
+    .allowRequests(passwordResetAttempts)
+    .every('1 hour')
+    .usingKey(passwordResetKey(ip(ctx), ctx.request.input('email')))
+    .limitExceeded(friendly('password reset requests'))
+)
+
+/** Per IP: caps reset requests and reset attempts from one address across all emails or tokens. */
+export const passwordResetIpThrottle = limiter.define('passwordResetIp', (ctx) =>
+  limiter
+    .allowRequests(passwordResetAttempts * 4)
+    .every('1 hour')
+    .usingKey(passwordResetIpKey(ip(ctx)))
+    .limitExceeded(friendly('password reset requests'))
+)
+
+/** Per user: 3 verification mails per 15 minutes. */
+export const verificationResendThrottle = limiter.define('verificationResend', (ctx) =>
+  limiter
+    .allowRequests(3)
+    .every('15 minutes')
+    .usingKey(verificationResendKey(userId(ctx), ip(ctx)))
+    .limitExceeded(friendly('verification emails'))
 )

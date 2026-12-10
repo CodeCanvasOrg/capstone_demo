@@ -1,3 +1,4 @@
+import type { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
 import User from '#models/user'
@@ -27,7 +28,12 @@ export default class WorkspaceService {
         .update({ lastWorkspaceId: context.workspaceId })
     })
   }
-  async register(payload: { fullName?: string | null; email: string; password: string }) {
+  async register(payload: {
+    fullName?: string | null
+    email: string
+    password: string
+    emailVerifiedAt?: DateTime | null
+  }) {
     return db.transaction(async (trx) => {
       const user = await User.create(
         { ...payload, email: payload.email.trim().toLowerCase() },

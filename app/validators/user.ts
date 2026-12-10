@@ -22,6 +22,19 @@ export const signupValidator = vine.create({
   passwordConfirmation: vine.string(),
 })
 
+/** Validator for requesting a password reset link. */
+export const forgotPasswordValidator = vine.create({
+  email: email(),
+})
+
+/** Validator for choosing a new password from a reset link. */
+export const resetPasswordValidator = vine.create({
+  password: password().confirmed({
+    confirmationField: 'passwordConfirmation',
+  }),
+  passwordConfirmation: vine.string(),
+})
+
 /**
  * Validator to use when logging in an existing user
  */

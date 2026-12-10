@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
 import { randomUUID } from 'node:crypto'
@@ -13,7 +14,11 @@ export async function reset() {
   await db.rawQuery('TRUNCATE users CASCADE')
 }
 export async function account(email = 'alice@example.test') {
-  const user = await new WorkspaceService().register({ email, password: 'test-password-123' })
+  const user = await new WorkspaceService().register({
+    email,
+    password: 'test-password-123',
+    emailVerifiedAt: DateTime.utc(),
+  })
   const access = await new AccessService().resolve(user.id, user.lastWorkspaceId!)
   const document = await new DocumentService().create(
     access.context,
