@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import encryption from '@adonisjs/core/services/encryption'
@@ -9,7 +10,11 @@ import { DEFAULT_PREFERENCES } from '../../shared/settings.ts'
 import { AUTH_EPOCH_KEY } from '#services/security/auth_epoch'
 
 const register = (email = 'settings@example.test') =>
-  new WorkspaceService().register({ email, password: 'test-password-123' })
+  new WorkspaceService().register({
+    email,
+    password: 'test-password-123',
+    emailVerifiedAt: DateTime.utc(),
+  })
 
 test.group('User settings', (group) => {
   group.each.setup(reset)

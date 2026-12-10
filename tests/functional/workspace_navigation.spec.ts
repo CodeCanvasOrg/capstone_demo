@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -21,6 +22,7 @@ test.group('Workspace navigation', (group) => {
     const user = await service.register({
       email: 'root@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     const initial = user.lastWorkspaceId
     const additional = await service.create(user.id, 'Second')
@@ -29,6 +31,7 @@ test.group('Workspace navigation', (group) => {
     const other = await service.register({
       email: 'other@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     user.lastWorkspaceId = other.lastWorkspaceId
     await user.save()
@@ -42,6 +45,7 @@ test.group('Workspace navigation', (group) => {
     const user = await service.register({
       email: 'legacy@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     const context = await new AccessService().resolve(user.id, user.lastWorkspaceId!)
     const document = await new DocumentService().create(context.context, { title: 'Canonical' }, [])
@@ -59,6 +63,7 @@ test.group('Workspace navigation', (group) => {
     const stranger = await service.register({
       email: 'stranger@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
     const denied = await client.get(`/documents/${document.id}/edit`).loginAs(stranger).redirects(0)
     denied.assertStatus(404)

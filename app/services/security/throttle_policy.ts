@@ -18,6 +18,13 @@ export function normalizeEmail(raw: unknown): string {
 export const loginKey = (ip: string, email: unknown) => `login_${ip}_${normalizeEmail(email)}`
 export const loginIpKey = (ip: string) => `login_ip_${ip}`
 export const signupKey = (ip: string) => `signup_${ip}`
+export const passwordResetKey = (ip: string, email: unknown) =>
+  `password_reset_${ip}_${normalizeEmail(email)}`
+export const passwordResetIpKey = (ip: string) => `password_reset_ip_${ip}`
+export const verificationResendKey = (userId: number | string | undefined, ip: string) =>
+  userId === undefined ? `verification_resend_ip_${ip}` : `verification_resend_${userId}`
+export const emailChangeKey = (userId: number | string | undefined, ip: string) =>
+  userId === undefined ? `email_change_ip_${ip}` : `email_change_${userId}`
 export const aiKey = (userId: number | string | undefined, ip: string) =>
   userId === undefined ? `ai_ip_${ip}` : `ai_${userId}`
 export const renderKey = (userId: number | string | undefined, ip: string) =>
@@ -26,6 +33,10 @@ export const renderKey = (userId: number | string | undefined, ip: string) =>
 /** The friendly sentence shown (flash or JSON) when a throttle trips. */
 export function throttleMessage(availableInSeconds: number, action: string): string {
   const seconds = Math.max(1, Math.ceil(availableInSeconds))
-  const wait = seconds < 90 ? `${seconds} seconds` : `${Math.ceil(seconds / 60)} minutes`
+  const minutes = Math.ceil(seconds / 60)
+  const wait =
+    seconds < 90
+      ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`
+      : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
   return `Too many ${action}. Please wait about ${wait} and try again.`
 }

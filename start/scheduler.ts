@@ -19,6 +19,9 @@ import app from '@adonisjs/core/services/app'
 import logger from '@adonisjs/core/services/logger'
 import TaskService from '#services/workspaces/task_service'
 import TaskDispatchService from '#services/workspaces/task_dispatch_service'
+import AccountRecoveryService from '#services/auth/account_recovery_service'
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 // Deliver committed intents outside request handling, including the development sync adapter.
 // The lease protocol fences duplicate deliveries across web processes and Redis workers.
@@ -48,4 +51,24 @@ await app.ready(() => {
   }, 2000)
   interval.unref()
   app.terminating(() => clearInterval(interval))
+
+  // Daily: drop password-reset and verification rows that expired more than a week ago.
+  // Runs once at boot too, so a host that restarts more often than daily still prunes.
+  let pruning = false
+  const prune = async () => {
+    if (pruning) return
+    pruning = true
+    try {
+      const deleted = await new AccountRecoveryService().pruneExpiredTokens()
+      logger.info({ deleted }, 'Pruned expired account tokens')
+    } catch (error) {
+      logger.error({ err: error }, 'Expired account token pruning failed')
+    } finally {
+      pruning = false
+    }
+  }
+  void prune()
+  const pruneInterval = setInterval(prune, DAY_MS)
+  pruneInterval.unref()
+  app.terminating(() => clearInterval(pruneInterval))
 })

@@ -19,7 +19,23 @@ export class ApiError extends Error {
   }
 }
 
+const throttleMessage =
+  /^Too many [\w -]{1,60}\. Please wait about \d{1,4} (?:seconds?|minutes?) and try again\.$/
+
+const fixedMessages = [
+  'If an account exists for that address, we sent a link to reset the password.',
+  'Your password was reset. Sign in with your new password.',
+  'This reset link expired or was already used. Request a new one.',
+  'We sent a new verification link. Check your inbox.',
+  'We could not send the email right now. Try again in a few minutes.',
+  'Your email address is verified.',
+  'That address is verified. You are still signed in with your own account.',
+  'This verification link expired or was already used.',
+  'Verify your email address to continue.',
+]
+
 const knownMessages: Record<string, string> = {
+  ...Object.fromEntries(fixedMessages.map((message) => [message, message])),
   'That address is already used by another account.':
     'That address is already used by another account.',
   'Your current password is incorrect.': 'Your current password is incorrect.',
@@ -117,9 +133,9 @@ function record(value: unknown): Record<string, unknown> {
 }
 
 export function safeMessage(value: unknown, fallback: string) {
-  return typeof value === 'string' && Object.hasOwn(knownMessages, value)
-    ? knownMessages[value]
-    : fallback
+  if (typeof value !== 'string') return fallback
+  if (Object.hasOwn(knownMessages, value)) return knownMessages[value]
+  return throttleMessage.test(value) ? value : fallback
 }
 
 function fieldMessage(message: unknown) {
@@ -209,7 +225,12 @@ export async function requestJson<T = unknown>(
     throw new ApiError('Connection lost. Check your internet and try again.', 0)
   })
   const json: unknown = await response.json().catch(() => null)
-  if (!response.ok) throw responseError(response.status, json)
+  if (!response.ok) {
+    const error = responseError(response.status, json)
+    if (error.code === 'E_EMAIL_NOT_VERIFIED' && typeof window !== 'undefined')
+      window.location.assign('/verify-email')
+    throw error
+  }
   if (response.redirected && new URL(response.url).pathname.includes('/login'))
     throw responseError(401, null)
   if (json === null || typeof json !== 'object' || Array.isArray(json))

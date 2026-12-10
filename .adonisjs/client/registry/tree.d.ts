@@ -6,6 +6,10 @@ export interface ApiDefinition {
     show: typeof routes['invitationAcceptances.show']
     store: typeof routes['invitationAcceptances.store']
   }
+  healthChecks: {
+    live: typeof routes['health_checks.live']
+    ready: typeof routes['health_checks.ready']
+  }
   home: typeof routes['home']
   newAccount: {
     create: typeof routes['new_account.create']
@@ -15,6 +19,17 @@ export interface ApiDefinition {
     create: typeof routes['session.create']
     store: typeof routes['session.store']
     destroy: typeof routes['session.destroy']
+  }
+  passwordReset: {
+    create: typeof routes['password_reset.create']
+    store: typeof routes['password_reset.store']
+    edit: typeof routes['password_reset.edit']
+    update: typeof routes['password_reset.update']
+  }
+  emailVerification: {
+    verify: typeof routes['email_verification.verify']
+    notice: typeof routes['email_verification.notice']
+    resend: typeof routes['email_verification.resend']
   }
   settings: {
     show: typeof routes['settings.show']

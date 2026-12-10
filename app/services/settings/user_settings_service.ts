@@ -2,6 +2,7 @@ import { Exception } from '@adonisjs/core/exceptions'
 import encryption from '@adonisjs/core/services/encryption'
 import hash from '@adonisjs/core/services/hash'
 import User from '#models/user'
+import AccountRecoveryService from '#services/auth/account_recovery_service'
 import UserCredential from '#models/user_credential'
 import {
   findProvider,
@@ -47,8 +48,17 @@ export default class UserSettingsService {
       const taken = await User.query().where('email', input.email).whereNot('id', user.id).first()
       if (taken) throw invalid('That address is already used by another account.', 'email')
     }
+    const changed = input.email !== user.email
     user.merge({ fullName: input.fullName || null, email: input.email })
+    // A new address proves nothing yet: it must be verified before the account is trusted again.
+    if (changed) user.emailVerifiedAt = null
     await user.save()
+    if (changed) {
+      // A reset link is bound to the address it was mailed to; retire it so an A→B→A change cannot revive it.
+      const recovery = new AccountRecoveryService()
+      await recovery.revokeResetTokens(user.id)
+      await recovery.sendVerification(user)
+    }
     return user
   }
 
@@ -72,6 +82,8 @@ export default class UserSettingsService {
     // Ends every other session; the controller re-stamps the current one.
     user.authEpoch += 1
     await user.save()
+    // A reset link mailed before this change must not set the password again.
+    await new AccountRecoveryService().revokeResetTokens(user.id)
   }
 
   async saveCredential(

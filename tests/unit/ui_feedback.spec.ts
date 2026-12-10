@@ -67,6 +67,35 @@ test.group('UI feedback', () => {
       'This could not finish. Please try again.'
     )
   })
+  test('throttle sentences and recovery messages pass through; look-alikes do not', ({
+    assert,
+  }) => {
+    for (const message of [
+      'Too many sign-in attempts. Please wait about 12 minutes and try again.',
+      'Too many requests. Please wait about 1 minute and try again.',
+      'Too many reset requests. Please wait about 45 seconds and try again.',
+      'If an account exists for that address, we sent a link to reset the password.',
+      'Your password was reset. Sign in with your new password.',
+      'This reset link expired or was already used. Request a new one.',
+      'We sent a new verification link. Check your inbox.',
+      'Your email address is verified.',
+      'This verification link expired or was already used.',
+      'Verify your email address to continue.',
+    ])
+      assert.equal(safeMessage(message, 'fallback'), message)
+    for (const message of [
+      'Too many <script>. Please wait about 5 minutes and try again.',
+      'Too many sign-in attempts. Please wait about 5 minutes and try again. Visit evil.test',
+      'Too many sign-in attempts. Please wait about five minutes and try again.',
+      'Email or password is incorrect.',
+    ])
+      assert.equal(safeMessage(message, 'fallback'), 'fallback')
+    const error = responseError(403, {
+      error: { code: 'E_EMAIL_NOT_VERIFIED', message: 'Verify your email address to continue.' },
+    })
+    assert.equal(error.message, 'Verify your email address to continue.')
+    assert.equal(error.code, 'E_EMAIL_NOT_VERIFIED')
+  })
   test('transport preserves CSRF, method, payload and cancellation', async ({
     assert,
     cleanup,
@@ -153,5 +182,59 @@ test.group('UI feedback', () => {
     assert.deepEqual(await api('/images', 'POST', data, undefined, 'token'), {
       data: { id: 'uploaded' },
     })
+  })
+  test('an unverified 403 sends the browser to the verification notice; other 403s do not', async ({
+    assert,
+    cleanup,
+  }) => {
+    const oldFetch = globalThis.fetch
+    const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window')
+    cleanup(() => {
+      globalThis.fetch = oldFetch
+      if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor)
+      else Reflect.deleteProperty(globalThis, 'window')
+    })
+    const visited: string[] = []
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: { location: { assign: (url: string) => visited.push(url) } },
+    })
+
+    globalThis.fetch = async () =>
+      Response.json(
+        {
+          error: {
+            code: 'E_EMAIL_NOT_VERIFIED',
+            message: 'Verify your email address to continue.',
+          },
+        },
+        { status: 403 }
+      )
+    try {
+      await api('/workspaces')
+      assert.fail('Must reject an unverified request')
+    } catch (reason) {
+      assert.instanceOf(reason, ApiError)
+      assert.equal((reason as ApiError).status, 403)
+      assert.equal((reason as ApiError).code, 'E_EMAIL_NOT_VERIFIED')
+    }
+    assert.deepEqual(visited, ['/verify-email'])
+
+    for (const body of [
+      { error: { code: 'E_FORBIDDEN', message: 'You cannot do that.' } },
+      { error: { message: 'You cannot do that.' } },
+      null,
+    ]) {
+      globalThis.fetch = async () => Response.json(body, { status: 403 })
+      try {
+        await api('/workspaces/1')
+        assert.fail('Must reject a forbidden request')
+      } catch (reason) {
+        assert.equal((reason as ApiError).status, 403)
+        assert.notEqual((reason as ApiError).code, 'E_EMAIL_NOT_VERIFIED')
+      }
+    }
+    assert.deepEqual(visited, ['/verify-email'])
   })
 })

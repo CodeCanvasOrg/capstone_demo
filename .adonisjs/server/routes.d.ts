@@ -6,12 +6,21 @@ export type ScannedRoutes = {
   ALL: {
     'invitationAcceptances.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'invitationAcceptances.store': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'health_checks.live': { paramsTuple?: []; params?: {} }
+    'health_checks.ready': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'new_account.create': { paramsTuple?: []; params?: {} }
     'new_account.store': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
     'session.store': { paramsTuple?: []; params?: {} }
+    'password_reset.create': { paramsTuple?: []; params?: {} }
+    'password_reset.store': { paramsTuple?: []; params?: {} }
+    'password_reset.edit': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'password_reset.update': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'email_verification.verify': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'session.destroy': { paramsTuple?: []; params?: {} }
+    'email_verification.notice': { paramsTuple?: []; params?: {} }
+    'email_verification.resend': { paramsTuple?: []; params?: {} }
     'settings.show': { paramsTuple?: []; params?: {} }
     'settings.profile': { paramsTuple?: []; params?: {} }
     'settings.preferences': { paramsTuple?: []; params?: {} }
@@ -123,9 +132,15 @@ export type ScannedRoutes = {
   }
   GET: {
     'invitationAcceptances.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'health_checks.live': { paramsTuple?: []; params?: {} }
+    'health_checks.ready': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'new_account.create': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
+    'password_reset.create': { paramsTuple?: []; params?: {} }
+    'password_reset.edit': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'email_verification.verify': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'email_verification.notice': { paramsTuple?: []; params?: {} }
     'settings.show': { paramsTuple?: []; params?: {} }
     'workspaces.index': { paramsTuple?: []; params?: {} }
     'workspaces.show': { paramsTuple: [ParamValue]; params: {'workspaceId': ParamValue} }
@@ -177,9 +192,15 @@ export type ScannedRoutes = {
   }
   HEAD: {
     'invitationAcceptances.show': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'health_checks.live': { paramsTuple?: []; params?: {} }
+    'health_checks.ready': { paramsTuple?: []; params?: {} }
     'home': { paramsTuple?: []; params?: {} }
     'new_account.create': { paramsTuple?: []; params?: {} }
     'session.create': { paramsTuple?: []; params?: {} }
+    'password_reset.create': { paramsTuple?: []; params?: {} }
+    'password_reset.edit': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'email_verification.verify': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
+    'email_verification.notice': { paramsTuple?: []; params?: {} }
     'settings.show': { paramsTuple?: []; params?: {} }
     'workspaces.index': { paramsTuple?: []; params?: {} }
     'workspaces.show': { paramsTuple: [ParamValue]; params: {'workspaceId': ParamValue} }
@@ -233,7 +254,10 @@ export type ScannedRoutes = {
     'invitationAcceptances.store': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'new_account.store': { paramsTuple?: []; params?: {} }
     'session.store': { paramsTuple?: []; params?: {} }
+    'password_reset.store': { paramsTuple?: []; params?: {} }
+    'password_reset.update': { paramsTuple: [ParamValue]; params: {'token': ParamValue} }
     'session.destroy': { paramsTuple?: []; params?: {} }
+    'email_verification.resend': { paramsTuple?: []; params?: {} }
     'workspaces.store': { paramsTuple?: []; params?: {} }
     'workspaces.select': { paramsTuple: [ParamValue]; params: {'workspaceId': ParamValue} }
     'workspaceInvitations.store': { paramsTuple: [ParamValue]; params: {'workspaceId': ParamValue} }

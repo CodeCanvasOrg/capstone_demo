@@ -103,6 +103,9 @@ export default function Signup() {
               )}
             </div>
 
+            <p className="text-sm text-muted-foreground">
+              We&apos;ll send a link to confirm your address.
+            </p>
             <Button type="submit" size="lg" disabled={processing}>
               {processing ? 'Creating account…' : 'Create account'}
               <ArrowUpRight aria-hidden="true" className="size-4" />

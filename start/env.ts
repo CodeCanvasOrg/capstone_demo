@@ -150,6 +150,7 @@ const env = await Env.create(new URL('../', import.meta.url), {
   LOGIN_RATE_LIMIT: Env.schema.number.optional(), // per IP+email, per 15 min
   LOGIN_IP_RATE_LIMIT: Env.schema.number.optional(), // per IP, per 15 min
   SIGNUP_RATE_LIMIT: Env.schema.number.optional(), // per IP, per hour
+  PASSWORD_RESET_RATE_LIMIT: Env.schema.number.optional(), // per IP+email, per hour
   AI_RATE_LIMIT: Env.schema.number.optional(), // per user, per hour
   RENDER_RATE_LIMIT: Env.schema.number.optional(), // per user, per 10 min
 })
