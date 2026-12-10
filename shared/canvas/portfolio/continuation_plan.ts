@@ -9,6 +9,7 @@ import {
   type Block,
   type BlockType,
 } from './blocks.ts'
+import { appendixPageCount } from './compose.ts'
 import { continuationFill, MAX_CONTINUATION_PAGES, type ContinuationPage } from './content.ts'
 import { CONT } from './tokens.ts'
 
@@ -73,6 +74,24 @@ export function continuationPageBudget(input: PageBudgetInput): number {
     requested === undefined ? Number.POSITIVE_INFINITY : Math.max(requested, 0),
   ]
   return Math.max(Math.min(...caps), 0)
+}
+
+/**
+ * Sheets the sources appendix will take, estimated before any page is written: `filesByEntry` lists
+ * the source files each entry retrieved, in entry order, and every file counts under the first entry
+ * that has it, as the appendix groups them. Retrieval is wider than what the text cites, so this can
+ * overestimate by a sheet, which only leaves fewer continuation pages, never more than the count.
+ */
+export function estimateAppendixSheets(filesByEntry: readonly (readonly string[])[]): number {
+  const seen = new Set<string>()
+  const groups = filesByEntry.map((files) => ({
+    refs: [...new Set(files)].filter((file) => {
+      if (seen.has(file)) return false
+      seen.add(file)
+      return true
+    }),
+  }))
+  return appendixPageCount(groups)
 }
 
 /**

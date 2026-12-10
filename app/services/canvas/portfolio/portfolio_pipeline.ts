@@ -29,6 +29,7 @@ import {
 import {
   allocateContinuationPages,
   continuationPageBudget,
+  estimateAppendixSheets,
 } from '../../../../shared/canvas/portfolio/continuation_plan.ts'
 import { getBrandKit } from '../../../../shared/layout/brand.ts'
 import { anchor } from '../generation/page_queries.ts'
@@ -214,9 +215,19 @@ export default class PortfolioPipeline {
         requested: entry.continuationPages ?? 0,
       })
     )
+    // The sources appendix is as many sheets as its citations need, so it is estimated from the
+    // files retrieved for each entry before any page is written.
     const pagesFor =
       typeof options.pages === 'number'
-        ? allocateContinuationPages(budgets, options.pages - 1 - entries.length - 1)
+        ? allocateContinuationPages(
+            budgets,
+            options.pages -
+              1 -
+              entries.length -
+              estimateAppendixSheets(
+                entries.map((_, i) => (evidence.get(i)?.chunks ?? []).map((c) => c.fileName))
+              )
+          )
         : budgets
     entries.forEach((entry, i) => {
       entry.continuationPages = pagesFor[i]

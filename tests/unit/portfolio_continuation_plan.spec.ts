@@ -6,6 +6,7 @@ import {
   MIN_CHUNKS_PER_PAGE,
   allocateContinuationPages,
   continuationPageBudget,
+  estimateAppendixSheets,
   keepContinuation,
   mergeContinuations,
   partitionChunks,
@@ -17,6 +18,7 @@ import {
   type ContinuationPage,
 } from '../../shared/canvas/portfolio/content.ts'
 import {
+  APPENDIX,
   composePortfolio,
   pagePlan,
   pageTotal,
@@ -106,6 +108,22 @@ test.group('continuation page budget', () => {
     assert.deepEqual(allocateContinuationPages([2, 3, 1], 0), [0, 0, 0])
     assert.deepEqual(allocateContinuationPages([2, 2], -3), [0, 0])
     assert.deepEqual(allocateContinuationPages([], 3), [])
+  })
+
+  test('a fixed page count leaves room for a two-page sources appendix', ({ assert }) => {
+    // Rows one sheet holds under the group heading; one more document makes the appendix two sheets.
+    const rows = Math.floor(
+      (APPENDIX.bottom - APPENDIX.top - APPENDIX.groupHead) / APPENDIX.rowPitch
+    )
+    const oneEntryFiles = Array.from({ length: rows + 1 }, (_, n) => `file-${n}.pdf`)
+    assert.equal(estimateAppendixSheets([oneEntryFiles]), 2)
+    assert.equal(estimateAppendixSheets([['a.pdf']]), 1)
+    // Cover, two briefs and two appendix sheets take five of the pages; the rest are continuation pages.
+    const appendix = estimateAppendixSheets([oneEntryFiles])
+    const available = (pages: number) => pages - 1 - 2 - appendix
+    assert.deepEqual(allocateContinuationPages([2, 3], available(10)), [2, 3])
+    assert.deepEqual(allocateContinuationPages([2, 3], available(9)), [2, 2])
+    assert.deepEqual(allocateContinuationPages([2, 3], available(7)), [1, 1])
   })
 })
 
