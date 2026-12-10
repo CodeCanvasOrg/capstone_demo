@@ -4,16 +4,26 @@ import {
   renderPortfolioWebHtml,
   type PortfolioWebInput,
 } from '#services/exports/portfolio_web_renderer'
-import { coverFromCanvas } from '#services/exports/portfolio_web_content'
+import { coverFromCanvas, editedExceptCover } from '#services/exports/portfolio_web_content'
 import {
   SAMPLE,
   SAMPLE_CONTINUATION,
   SAMPLE_SOURCES,
 } from '../../shared/canvas/portfolio/sample.ts'
 import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
+import { walkNodes, type CanvasDocument } from '../../shared/canvas/model.ts'
 import { STAT_TONE_COLOR, COLORS } from '../../shared/canvas/portfolio/tokens.ts'
 import type { ContinuationPage } from '../../shared/canvas/portfolio/content.ts'
 import { getBrandKit } from '../../shared/layout/brand.ts'
+
+/** Adds a word to the first text frame of a sheet, in place. */
+function retext(sheet: CanvasDocument['sheets'][number]) {
+  const frame = sheet.frames.find((f) => f.kind === 'text') as { doc: unknown[] }
+  walkNodes(frame.doc, (node) => {
+    const text = node as { type: string; text?: string }
+    if (text.type === 'text') text.text = `${text.text} (edited)`
+  })
+}
 
 const brand = getBrandKit('portfolio')!
 const entry = { page: SAMPLE.entries[0].page }
@@ -173,16 +183,12 @@ test.group('Portfolio web renderer', () => {
   })
 
   test('the draft banner is for previews only', async ({ assert }) => {
-    const final = await renderPortfolioWebHtml(input([withContinuations([])]), brand, {
-      notice: 'only in a preview',
-    })
+    const final = await renderPortfolioWebHtml(input([withContinuations([])]), brand)
     assert.notInclude(final, 'PREVIEW')
-    assert.notInclude(final, 'only in a preview')
     const draft = await renderPortfolioWebHtml(input([withContinuations([])]), brand, {
       preview: true,
-      notice: 'only in a preview',
     })
-    assert.include(draft, 'only in a preview')
+    assert.include(draft, 'PREVIEW · NOT APPROVED FOR FINAL EXPORT')
   })
 
   test('text from the model is escaped', async ({ assert }) => {
@@ -306,5 +312,21 @@ test.group('Portfolio web renderer', () => {
     const empty = coverFromCanvas({ ...canvas, sheets: [] }, { title: 'Stored', subtitle: 'S' })
     assert.equal(empty.title, 'Stored')
     assert.deepEqual(empty.meta, [])
+  })
+
+  test('a canvas edited only on the cover is not edited beyond it; a body change is', async ({
+    assert,
+  }) => {
+    const generated = composePortfolio(SAMPLE)
+    assert.isFalse(editedExceptCover(generated, structuredClone(generated)))
+
+    const cover = structuredClone(generated)
+    retext(cover.sheets[0])
+    assert.notDeepEqual(cover, generated)
+    assert.isFalse(editedExceptCover(cover, generated))
+
+    const body = structuredClone(generated)
+    retext(body.sheets[1])
+    assert.isTrue(editedExceptCover(body, generated))
   })
 })

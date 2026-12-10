@@ -68,8 +68,6 @@ export type PortfolioWebInput = {
 export type PortfolioWebOptions = {
   /** Draft banner: the page is not approved for final export. */
   preview?: boolean
-  /** A short line under the banner of a preview (for example, that the canvas was edited). */
-  notice?: string
   /** The page `<title>`; the cover title by default. */
   title?: string
 }
@@ -393,7 +391,6 @@ a{color:inherit}
 .wrap{max-width:68rem;margin:0 auto;padding-inline:var(--pad)}
 .display,h1,h2,h3,.v,.rv,.kv{font-family:"${display ?? sans}","${sans}",system-ui,Arial,sans-serif}
 .preview{position:sticky;top:0;z-index:20;margin:0;padding:.4rem var(--pad);background:#b42318;color:#fff;font-size:.75rem;font-weight:700;letter-spacing:.06em;text-align:center}
-.notice{margin:0;padding:.5rem var(--pad);background:var(--paper);color:var(--ink2);font-size:.8125rem;text-align:center}
 
 /* navigation */
 .top{position:sticky;top:0;z-index:10;background:var(--navy);color:#fff}
@@ -557,7 +554,7 @@ ${tones}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 @media print{
-.top,.preview,.notice{display:none}
+.top,.preview{display:none}
 body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .cont,.callout,.stat,.card,.steps li{break-inside:avoid}
 }
@@ -570,7 +567,7 @@ body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 export async function renderPortfolioWebHtml(
   input: PortfolioWebInput,
   brand: BrandKit,
-  { preview = false, notice, title }: PortfolioWebOptions = {}
+  { preview = false, title }: PortfolioWebOptions = {}
 ) {
   const refs = new References(input.sources)
   const name = oneLine(title || input.cover.title) || brand.name
@@ -633,7 +630,7 @@ export async function renderPortfolioWebHtml(
 <style>${await fontFaces(brand)}${css(brand)}</style>
 </head>
 <body data-brand="${esc(brand.id)}@${brand.version}">
-${preview ? '<p class="preview">PREVIEW · NOT APPROVED FOR FINAL EXPORT</p>' : ''}${preview && notice ? `<p class="notice">${esc(notice)}</p>` : ''}
+${preview ? '<p class="preview">PREVIEW · NOT APPROVED FOR FINAL EXPORT</p>' : ''}
 <nav class="top" aria-label="Entries"><div class="wrap"><a class="brand" href="#top">${esc(name)}</a>${
     nav.length
       ? `<ul>${nav.map((n) => `<li><a href="#${n.id}"><b>${esc(n.number)}</b>${esc(n.label)}</a></li>`).join('')}</ul>`
