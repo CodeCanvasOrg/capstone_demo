@@ -78,6 +78,15 @@ test.group('canvas overview', () => {
     assert.equal(summary.pages[4].words, 4)
   })
 
+  test('counts an entry with several continuation pages once', ({ assert }) => {
+    const count = (designs: string[]) =>
+      summarizeCanvas(canvas(designs.map((_, i) => sheet(`s${i}`, [text(`t${i}`, 'a')]))), designs)
+        .entries
+    assert.equal(count(['cover', 'brief', 'entry', 'entry', 'sources']), 1)
+    assert.equal(count(['cover', 'brief', 'entry', 'brief', 'sources']), 2)
+    assert.equal(count(['cover', 'entry', 'entry']), 2)
+  })
+
   test('ignores designs that no longer match the sheets', ({ assert }) => {
     const summary = summarizeCanvas(canvas([sheet('s1', [text('a', 'x')])]), ['cover', 'brief'])
     assert.equal(summary.pages[0].label, 'Page 1')
