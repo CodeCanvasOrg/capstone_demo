@@ -351,6 +351,18 @@ test.group('Document canvases', (group) => {
       templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
     })
     await doc.save()
+    // Canvas-only takes the brochure outline and a sign the canvas pipeline laid it out: a run.
+    await CanvasGenerationRun.create({
+      workspaceId: a.workspace.id,
+      documentId: a.document.id,
+      profile: 'informative',
+      depth: 'standard',
+      templateSet: 'portfolio',
+      plannerModel: 'test-planner',
+      writerModel: 'test-writer',
+      pipelineVersion: 'test',
+      status: 'ready',
+    })
     const view = await client
       .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
       .loginAs(a.user)
@@ -371,9 +383,13 @@ test.group('Document canvases', (group) => {
       .header('x-inertia', 'true')
       .header('x-inertia-version', 'tenancy-test')
     assert.isFalse(page.body().props.textEditing)
-    const res = await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)
+    const res = await client
+      .post(url(a, '/disable'))
+      .header('accept', 'application/json')
+      .withCsrfToken()
+      .loginAs(a.user)
     res.assertStatus(409)
-    assert.equal(res.body().message ?? res.body().errors?.[0]?.message, CANVAS_ONLY_MESSAGE)
+    assert.equal(res.body().error.message, CANVAS_ONLY_MESSAGE)
     assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'canvas')
   })
 
