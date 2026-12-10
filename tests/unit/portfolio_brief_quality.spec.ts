@@ -12,7 +12,9 @@ import {
   briefCitedChunks,
   sanitizeBrief,
   validateBrief,
+  entrySheetFill,
 } from '../../shared/canvas/portfolio/quality.ts'
+import { composeContinuation, layoutFor } from '../../shared/canvas/portfolio/compose_blocks.ts'
 import {
   BRIEF_FILL_TARGET,
   CONTINUATION_MIN_FILL,
@@ -305,5 +307,51 @@ test.group('expand trigger and continuation keep rule', () => {
 
   test('empty optional slots are named for the expand call', ({ assert }) => {
     assert.deepEqual(emptySlots(brief()), ['results', 'steps', 'capabilities', 'roadmap', 'cta'])
+  })
+})
+
+test.group('entry sheet fill of a continuation', () => {
+  test('a plain abstract rule does not push the blocks down and under-report the fill', ({
+    assert,
+  }) => {
+    const para =
+      'The study compared assisted and manual processing across five moderated sessions with declarants and found fewer errors and faster completion overall in every group tested.'
+    const page: ContinuationPage = {
+      title: 'How the design was tested, and what the sessions taught the team',
+      category: 'Research',
+      lead: 'A lead paragraph that says what this page adds to the brief.',
+      summary: 'Testing results.',
+      reviewer_notes: [],
+      blocks: [
+        { type: 'sectionHeader', title: 'Evaluation' },
+        {
+          type: 'statRow',
+          items: [
+            {
+              value: '4 of 5',
+              label: 'participants completed the task unaided',
+              evidence: 'measured',
+              chunks: [],
+            },
+            { value: '5', label: 'moderated sessions', evidence: 'measured', chunks: [] },
+            { value: '0', label: 'live declarations', evidence: 'measured', chunks: [] },
+          ],
+        },
+        { type: 'plainAbstract', text: para, chunks: [] },
+        { type: 'sectionHeader', title: 'What the team changed' },
+        { type: 'plainAbstract', text: para, chunks: [] },
+      ],
+    }
+    const sheet = composeContinuation(page, {
+      sheetId: 's3',
+      index: 1,
+      sources: new Map(),
+      reps: new Map(),
+      footer: 'x',
+      page: 3,
+      total: 5,
+    })
+    const { fill } = entrySheetFill(sheet)
+    assert.closeTo(fill, layoutFor(page).fill, 0.05)
   })
 })
