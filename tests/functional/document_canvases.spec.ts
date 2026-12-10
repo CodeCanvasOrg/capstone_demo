@@ -6,6 +6,10 @@ import Document from '#models/document'
 import DocumentCanvas from '#models/document_canvas'
 import DocumentCanvasDraft from '#models/document_canvas_draft'
 import DocumentVersion from '#models/document_version'
+import CanvasGenerationPage from '#models/canvas_generation_page'
+import CanvasGenerationRun from '#models/canvas_generation_run'
+import CanvasService from '#services/canvas/canvas_service'
+import { CANVAS_ONLY_MESSAGE } from '../../shared/canvas/canvas_only.ts'
 import VersionService from '#services/documents/version_service'
 import LayoutSelectionService from '#services/layout/layout_selection_service'
 import { DEFAULT_TEMPLATE_ID } from '../../shared/layout/templates.ts'
@@ -335,5 +339,163 @@ test.group('Document canvases', (group) => {
       .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/preview`)
       .loginAs(a.user)
     assert.notInclude(flow.text(), 'cv-sheet')
+  })
+  test('a canvas case study has no text editing: overview props, and going back is refused', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    await enabled(client, a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    // Canvas-only takes the brochure outline and a sign the canvas pipeline laid it out: a run.
+    await CanvasGenerationRun.create({
+      workspaceId: a.workspace.id,
+      documentId: a.document.id,
+      profile: 'informative',
+      depth: 'standard',
+      templateSet: 'portfolio',
+      plannerModel: 'test-planner',
+      writerModel: 'test-writer',
+      pipelineVersion: 'test',
+      status: 'ready',
+    })
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    const { canvas } = view.body().props
+    assert.isFalse(canvas.textEditing)
+    assert.equal(canvas.mode, 'canvas')
+    assert.equal(canvas.overview.state, 'ready')
+    assert.lengthOf(canvas.overview.pages, DESIGNS.length)
+    assert.isAbove(canvas.overview.words, 0)
+    assert.deepEqual(canvas.overview.sources, { cited: 0, selected: 0 })
+    assert.isString(canvas.overview.savedAt)
+    const page = await client
+      .get(url(a))
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    assert.isFalse(page.body().props.textEditing)
+    const res = await client
+      .post(url(a, '/disable'))
+      .header('accept', 'application/json')
+      .withCsrfToken()
+      .loginAs(a.user)
+    res.assertStatus(409)
+    assert.equal(res.body().error.message, CANVAS_ONLY_MESSAGE)
+    assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'canvas')
+  })
+
+  test('a brochure case study made while canvas generation was off keeps its text editor', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    // The brochure outline, but no canvas options and no generation run: created in flow mode.
+    await brochure(a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    assert.deepInclude(view.body().props.canvas, {
+      mode: 'flow',
+      textEditing: true,
+      overview: null,
+    })
+    const res = await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)
+    res.assertStatus(200)
+    assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'flow')
+  })
+
+  test('a failed later run keeps the labels, entries and generated time of the last ready run', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    await enabled(client, a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    const base = {
+      workspaceId: a.workspace.id,
+      documentId: a.document.id,
+      profile: 'informative',
+      depth: 'standard',
+      templateSet: 'portfolio',
+      plannerModel: 'test-planner',
+      writerModel: 'test-writer',
+      pipelineVersion: 'test',
+    }
+    const ready = await CanvasGenerationRun.create({ ...base, status: 'ready' })
+    const designs = ['cover', 'brief', 'entry'] as const
+    for (const [pageIndex, designId] of designs.entries()) {
+      await CanvasGenerationPage.create({
+        runId: ready.id,
+        workspaceId: a.workspace.id,
+        pageIndex,
+        designId,
+        status: 'fitted',
+        purpose: 'test',
+        queries: [],
+        fillRatio: '0.5',
+      })
+    }
+    await CanvasGenerationRun.create({ ...base, status: 'failed', error: 'Regenerate failed' })
+
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    const { overview } = view.body().props.canvas
+    assert.isTrue(overview.lastRunFailed)
+    assert.equal(overview.state, 'ready')
+    assert.isFalse(overview.pages.some((page: { label: string }) => /^Page \d/.test(page.label)))
+    assert.deepEqual(
+      overview.pages.map((page: { label: string }) => page.label),
+      ['Cover', 'Entry 1', 'Entry 1 · continued']
+    )
+    assert.equal(overview.entries, 1)
+    assert.isString(overview.generatedAt)
+  })
+
+  test('a plain text document keeps the text editor and the switch', async ({ client, assert }) => {
+    const a = await account()
+    const view = async () =>
+      (
+        await client
+          .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+          .loginAs(a.user)
+          .header('x-inertia', 'true')
+          .header('x-inertia-version', 'tenancy-test')
+      ).body().props.canvas
+    assert.deepInclude(await view(), { enabled: true, mode: 'flow', textEditing: true })
+    assert.isNull((await view()).overview)
+    // Laid out in the canvas later, it can still go back to text.
+    const state = await enabled(client, a)
+    assert.equal(state.mode, 'canvas')
+    assert.deepInclude(await view(), { mode: 'canvas', textEditing: true })
+    // No overview yet for a plain text document, so the page takes the notice branch, not the text editor.
+    const canvasView = await view()
+    assert.equal(canvasView.mode, 'canvas')
+    assert.isNull(canvasView.overview)
+    ;(await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)).assertStatus(200)
   })
 })

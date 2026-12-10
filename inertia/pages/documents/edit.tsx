@@ -50,6 +50,8 @@ import DocumentEditor from '@/components/documents/editor'
 import { DocumentInspector, MetadataForm, type Action } from '@/components/documents/inspector'
 import { StatusBadge } from '@/components/documents/status'
 import { EditorModeSwitch } from '@/components/canvas/editor_mode_switch'
+import { CanvasOverview } from '@/components/canvas/canvas_overview'
+import type { CanvasOverview as CanvasOverviewData } from '../../../shared/canvas/overview.ts'
 
 type ExportFormat = 'pdf' | 'web'
 type Task = {
@@ -69,7 +71,13 @@ export default function Edit({
   canvas,
 }: {
   /** The canvas editor pilot: shown only when it is on. */
-  canvas?: { enabled: boolean; mode: 'flow' | 'canvas' }
+  canvas?: {
+    enabled: boolean
+    mode: 'flow' | 'canvas'
+    /** True only for a plain text document; a canvas case study has no text editor. */
+    textEditing: boolean
+    overview: CanvasOverviewData | null
+  }
   document: Data.Document
   workflow: Data.DocumentWorkflow
   availableFiles: Data.File[]
@@ -303,7 +311,7 @@ export default function Edit({
             {document.title}
           </h1>
           <StatusBadge status={document.status} />
-          {canvas?.enabled && (
+          {canvas?.enabled && canvas.textEditing && (
             <EditorModeSwitch
               workspaceId={workspaceId}
               documentId={document.id}
@@ -650,7 +658,19 @@ export default function Edit({
         </div>
       )}
       <div className="flex min-w-0 flex-col items-start xl:flex-row">
-        {canvas?.enabled && canvas.mode === 'canvas' ? (
+        {canvas?.overview ? (
+          <CanvasOverview
+            overview={canvas.overview}
+            workspaceId={workspaceId}
+            documentId={document.id}
+            status={document.status}
+            generationStatus={document.generationStatus}
+            openIssues={issues.filter((issue) => issue.state === 'open').length}
+            blockingIssues={
+              issues.filter((issue) => issue.state === 'open' && issue.blocking).length
+            }
+          />
+        ) : canvas?.enabled && canvas.mode === 'canvas' ? (
           <CanvasModeNotice workspaceId={workspaceId} documentId={document.id} />
         ) : (
           <DocumentEditor

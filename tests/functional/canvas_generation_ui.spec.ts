@@ -55,7 +55,7 @@ test.group('Portfolio template gallery and image text', (group) => {
     assert.isNull(brief.previewUrl)
     assert.deepInclude(brief.slots.brief.images, { max: 1 })
     assert.deepInclude(portfolio.find((t: any) => t.designId === 'entry').slots.entry.perEntry, {
-      max: 1,
+      max: 4,
     })
     assert.notProperty(brief, 'project')
     // No academic page design is offered any more.

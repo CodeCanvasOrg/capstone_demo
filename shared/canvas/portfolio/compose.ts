@@ -12,7 +12,13 @@ import { citationNumbers } from './citations.ts'
 import { composeBrief } from './compose_brief.ts'
 import { blocksChunks } from './blocks.ts'
 import { composeContinuation } from './compose_blocks.ts'
-import type { BriefPage, ContinuationPage, CoverMeta, EntryPage } from './content.ts'
+import {
+  continuationsOf,
+  type BriefPage,
+  type ContinuationPage,
+  type CoverMeta,
+  type EntryPage,
+} from './content.ts'
 import { balanceLines, lineCount, wrap } from './measure.ts'
 import {
   COLORS,
@@ -37,7 +43,7 @@ import {
 
 /**
  * Lays the navy and gold portfolio out as canvas sheets: a cover, then for each entry its brief
- * page and at most one continuation page, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
+ * page and its continuation pages, then one sources appendix for the whole document. Every frame sits where `tokens.json` puts its slot, in
  * the canvas unit, with exact type metrics, so the editor and the export draw the design.
  * Deterministic and browser-safe: nothing here reads the clock, a font file or the network.
  */
@@ -312,7 +318,7 @@ export function entryChunks(page: EntryPage): string[] {
     for (const id of chunks) if (!out.includes(id)) out.push(id)
   }
   add(briefChunks(page))
-  if (page.continuation) add(continuationChunks(page.continuation))
+  for (const continuation of continuationsOf(page)) add(continuationChunks(continuation))
   return out
 }
 
@@ -690,8 +696,7 @@ export const pageTotal = (plan: PagePlan) =>
   1 + plan.entries.reduce((n, e) => n + e.brief + e.continuation, 0) + plan.appendix
 
 /**
- * The pages of the document, from the content alone: per entry one brief and its continuation page
- * (at most one), plus the appendix, whose length follows from how many documents each entry
+ * The pages of the document, from the content alone: per entry one brief and its continuation pages, plus the appendix, whose length follows from how many documents each entry
  * is first to cite.
  */
 export function pagePlan(
@@ -700,7 +705,7 @@ export function pagePlan(
 ): PagePlan {
   const docs = documentsByEntry(entries, sources)
   return {
-    entries: entries.map((e) => ({ brief: 1, continuation: e.page.continuation ? 1 : 0 })),
+    entries: entries.map((e) => ({ brief: 1, continuation: continuationsOf(e.page).length })),
     appendix: appendixPageCount(
       docs.map((files, k) => ({ index: k + 1, title: entries[k].page.title, refs: files }))
     ),
@@ -732,14 +737,16 @@ export function composePortfolio(input: PortfolioInput): CanvasDocument {
         total,
       })
       sheets.push(composeBrief(entry, ctx()))
-      if (entry.page.continuation)
+      // Only the first continuation page draws the entry's spare pictures: later pages have no figure.
+      continuationsOf(entry.page).forEach((continuation, n) =>
         sheets.push(
-          composeContinuation(entry.page.continuation, {
+          composeContinuation(continuation, {
             ...ctx(),
-            images: continuationImages(entry),
+            images: n === 0 ? continuationImages(entry) : [],
             sampleFigure: entry.sampleFigure,
           })
         )
+      )
     })
     const groups = sourcesGroups(input.entries, sheets, input.sources, reps)
     const appendix = composeSourcesAppendix(groups, {

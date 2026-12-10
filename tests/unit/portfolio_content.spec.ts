@@ -6,6 +6,9 @@ import {
   continuationFill,
   continuationOverBudget,
   entryPageSchema,
+  continuationsOf,
+  MAX_CONTINUATION_PAGES,
+  normaliseEntryPage,
   fitCover,
   fitContinuation,
   citedChunks,
@@ -110,8 +113,8 @@ test.group('portfolio quality', () => {
     const entry = SAMPLE.entries[0]
     const figure = { type: 'figure' as const, caption: 'The review screen as tested' }
     const continuation = {
-      ...entry.page.continuation!,
-      blocks: [...entry.page.continuation!.blocks.slice(0, 4), figure],
+      ...entry.page.continuations![0],
+      blocks: [...entry.page.continuations![0].blocks.slice(0, 4), figure],
     }
     const withFigure = (continuationImages: { imageId: string; alt: string }[]) =>
       composePortfolio({
@@ -119,7 +122,7 @@ test.group('portfolio quality', () => {
         entries: [
           {
             ...entry,
-            page: { ...entry.page, continuation },
+            page: { ...entry.page, continuations: [continuation] },
             sampleFigure: false,
             continuationImages,
           },
@@ -159,25 +162,58 @@ test.group('portfolio content: brief and continuation contract', () => {
     )
   })
 
-  test('an entry page is a brief with at most one continuation page', ({ assert }) => {
-    assert.isUndefined(entryPageSchema.parse(brief()).continuation)
-    const withOne = { ...brief(), continuation: SAMPLE_CONTINUATION }
-    assert.equal(entryPageSchema.parse(withOne).continuation?.blocks.length, 7)
-    assert.isFalse(
-      entryPageSchema.safeParse({ ...brief(), continuation: [SAMPLE_CONTINUATION] }).success
-    )
+  test('an entry page is a brief with its continuation pages, in order', ({ assert }) => {
+    assert.deepEqual(entryPageSchema.parse(brief()).continuations, [])
+    const two = { ...brief(), continuations: [SAMPLE_CONTINUATION, SAMPLE_CONTINUATION] }
+    assert.equal(entryPageSchema.parse(two).continuations.length, 2)
+    const tooMany = Array.from({ length: MAX_CONTINUATION_PAGES + 1 }, () => SAMPLE_CONTINUATION)
+    assert.isFalse(entryPageSchema.safeParse({ ...brief(), continuations: tooMany }).success)
+    assert.isFalse(entryPageSchema.safeParse({ ...brief(), continuations: 'x' }).success)
   })
 
-  test('the plan flags a continuation page, false by default', ({ assert }) => {
+  test('an entry stored with the single continuation page is read as a list of one', ({
+    assert,
+  }) => {
+    const old = { ...brief(), continuation: SAMPLE_CONTINUATION }
+    const parsed = entryPageSchema.parse(old)
+    assert.equal(parsed.continuations.length, 1)
+    assert.equal(parsed.continuations[0].blocks.length, SAMPLE_CONTINUATION.blocks.length)
+    assert.notProperty(parsed, 'continuation')
+    assert.deepEqual(entryPageSchema.parse({ ...brief(), continuation: null }).continuations, [])
+    // Stored content that is not validated is normalised the same way.
+    assert.deepEqual(continuationsOf(normaliseEntryPage(old)), [SAMPLE_CONTINUATION])
+    assert.deepEqual(continuationsOf(normaliseEntryPage(brief())), [])
+    const again = normaliseEntryPage({ ...brief(), continuations: [SAMPLE_CONTINUATION] })
+    assert.equal(again.continuations?.length, 1)
+    assert.notProperty(again, 'continuation')
+  })
+
+  test('the plan counts continuation pages, zero by default, and reads the old flag', ({
+    assert,
+  }) => {
     const planned = {
       title: 'A',
       category: 'B',
       purpose: 'P',
       questions: ['one?', 'two?'],
     }
-    assert.isFalse(planEntrySchema.parse(planned).continuation)
-    assert.isTrue(planEntrySchema.parse({ ...planned, continuation: true }).continuation)
-    assert.isFalse(planEntrySchema.safeParse({ ...planned, continuation: 2 }).success)
+    assert.equal(planEntrySchema.parse(planned).continuationPages, 0)
+    assert.equal(planEntrySchema.parse({ ...planned, continuationPages: 3 }).continuationPages, 3)
+    // More than the most there can be is held to the most, not refused.
+    assert.equal(
+      planEntrySchema.parse({ ...planned, continuationPages: 9 }).continuationPages,
+      MAX_CONTINUATION_PAGES
+    )
+    assert.isFalse(planEntrySchema.safeParse({ ...planned, continuationPages: -1 }).success)
+    // A plan stored with the boolean flag: true is one page, false none.
+    assert.equal(planEntrySchema.parse({ ...planned, continuation: true }).continuationPages, 1)
+    assert.equal(planEntrySchema.parse({ ...planned, continuation: false }).continuationPages, 0)
+    assert.equal(
+      planEntrySchema.parse({ ...planned, continuation: true, continuationPages: 2 })
+        .continuationPages,
+      2
+    )
+    assert.notProperty(planEntrySchema.parse({ ...planned, continuation: true }), 'continuation')
   })
 
   test('bad briefs are rejected', ({ assert }) => {
@@ -200,7 +236,8 @@ test.group('portfolio content: brief and continuation contract', () => {
     const stat = SAMPLE_CONTINUATION.blocks.find((b) => b.type === 'statRow')!
     const one = (stat as { items: unknown[] }).items[0]
     assert.isFalse(bad((p) => ({ ...p, blocks: [statRow([one])] })))
-    assert.isFalse(bad((p) => ({ ...p, blocks: [statRow(Array(5).fill(one))] })))
+    assert.isTrue(bad((p) => ({ ...p, blocks: [statRow(Array(8).fill(one))] })))
+    assert.isFalse(bad((p) => ({ ...p, blocks: [statRow(Array(9).fill(one))] })))
     assert.isTrue(bad((p) => ({ ...p, blocks: [statRow([one, one])] })))
     assert.isFalse(
       bad((p) => ({ ...p, blocks: [{ type: 'callout', text: 'x'.repeat(231), chunks: [] }] }))

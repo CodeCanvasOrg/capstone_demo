@@ -32,13 +32,13 @@ const contents = [
     title: 'Entry A',
     category: 'Service design',
     summary: 'A summary.',
-    continuation: continuation('A continued'),
+    continuations: [continuation('A continued')],
   },
   {
     title: 'Entry B',
     category: 'Research',
     summary: 'B summary.',
-    continuation: continuation('B continued'),
+    continuations: [continuation('B continued'), continuation('B continued again')],
   },
 ] as unknown as EntryPage[]
 
@@ -95,16 +95,22 @@ test.group('entryToRegenerate', () => {
     assert.equal(entry.purpose, 'Planned purpose B.')
   })
 
-  test('continuation comes from the plan when it is planned', ({ assert }) => {
-    assert.isTrue(entryToRegenerate(stored, plan, contents, 1).entry.continuation)
+  test('continuation pages come from the plan when it is planned', ({ assert }) => {
+    // A plan stored with the old boolean flag is read as one page.
+    assert.equal(entryToRegenerate(stored, plan, contents, 1).entry.continuationPages, 1)
+    const counted = {
+      ...plan,
+      pages: [{ ...plan.pages[0], continuation: undefined, continuationPages: 3 }, plan.pages[1]],
+    } as unknown as StoredPlan
+    assert.equal(entryToRegenerate(stored, counted, contents, 1).entry.continuationPages, 3)
   })
 
-  test('continuation falls back to whether a continuation page is stored', ({ assert }) => {
-    assert.isTrue(entryToRegenerate(stored, plan, contents, 3).entry.continuation)
+  test('continuation pages fall back to how many are stored', ({ assert }) => {
+    assert.equal(entryToRegenerate(stored, plan, contents, 3).entry.continuationPages, 2)
     const bare = { ...plan, pages: [] } as unknown as StoredPlan
-    assert.isTrue(entryToRegenerate(stored, bare, contents, 1).entry.continuation)
-    const none = [{ ...contents[0], continuation: undefined }, contents[1]] as EntryPage[]
-    assert.isFalse(entryToRegenerate(stored, bare, none, 1).entry.continuation)
+    assert.equal(entryToRegenerate(stored, bare, contents, 1).entry.continuationPages, 1)
+    const none = [{ ...contents[0], continuations: [] }, contents[1]] as EntryPage[]
+    assert.equal(entryToRegenerate(stored, bare, none, 1).entry.continuationPages, 0)
   })
 })
 
@@ -114,6 +120,14 @@ test.group('olderLayout', () => {
   test('the current layout is not older', ({ assert }) => {
     assert.isFalse(olderLayout(rows('cover', 'brief', 'entry', 'sources')))
     assert.isFalse(olderLayout(rows('cover', 'brief', 'sources')))
+  })
+
+  test('several continuation rows after a brief are the current layout', ({ assert }) => {
+    assert.isFalse(
+      olderLayout(rows('cover', 'brief', 'entry', 'entry', 'entry', 'brief', 'entry', 'sources'))
+    )
+    // A run of entry rows with no brief before it is older, wherever it is.
+    assert.isTrue(olderLayout(rows('cover', 'brief', 'sources', 'entry', 'entry')))
   })
 
   test('an entry row without a brief before it is an older layout', ({ assert }) => {

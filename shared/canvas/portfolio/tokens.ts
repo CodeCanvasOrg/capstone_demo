@@ -55,6 +55,14 @@ export const BRAND: Record<string, CanvasColor> = {
 /** A colour as the style value: the brand reference when there is one, otherwise plain hex. */
 export const tone = (name: keyof typeof COLORS): CanvasColor => BRAND[name] ?? COLORS[name]
 
+/** Sentiment of a stat: navy for a neutral figure, red for a problem, green for a positive outcome. */
+export type StatTone = 'neutral' | 'negative' | 'positive'
+export const STAT_TONE_COLOR: Record<StatTone, keyof typeof COLORS> = {
+  neutral: 'navy',
+  negative: 'red',
+  positive: 'green',
+}
+
 // ----------------------------------------------------------------------- type
 
 export type TypeSpec = {
@@ -433,12 +441,13 @@ export function briefStyle(role: BriefRole, extra: FrameStyle = {}): FrameStyle 
 
 /**
  * The continuation page's block system (design id `entry`): a compact header, then an ordered list
- * of typed blocks chosen by the writer from a fixed library. Points. Every text is black; text on a
- * navy fill is white. Blocks stack from `top`; leftover space goes into the gaps (capped) and then
+ * of typed blocks chosen by the writer from a fixed library. Points. Body text is black; headings and
+ * figures are navy; text on a navy fill is white. Blocks stack from `top`; leftover space goes into the gaps (capped) and then
  * into each block's own padding, so the stack ends at `bottom`.
  */
 export const CONT = {
-  top: 136,
+  /** Top of the blocks under a one-line title with no lead; `pageTop` adds a second title line and the lead. */
+  top: 141,
   /** The last point the stack may reach: the footer is at FOOTER.y, with 24 pt above it. */
   bottom: 795,
   gap: 16,
@@ -450,11 +459,11 @@ export const CONT = {
   maxBlocks: 9,
   /** A kept page fills at least this share of the space between `top` and `bottom`. */
   fillTarget: 0.9,
-  statRow: { gap: 12, pad: 10, bar: 3, tagH: 15, tagGap: 7, labelLines: 3, valueGap: 2 },
+  statRow: { gap: 14, rowGap: 14, rule: 1.5, padTop: 7, labelLines: 3, valueGap: 2, perRow: 4 },
   twoColumn: { gap: 24, rule: 2, ruleGap: 7, labelGap: 5, bodyLines: 7 },
-  steps: { rail: 30, circle: 20, gap: 10, bodyLines: 2, titleGap: 2, minItem: 22 },
+  steps: { numberW: 28, titleW: 168, padY: 8, bodyLines: 3, titleLines: 2 },
   cards: { gap: 12, pad: 9, radius: 5, titleGap: 3, bodyLines: 5 },
-  callout: { pad: 16, radius: 6, labelGap: 5, textLines: 4, attrGap: 6 },
+  callout: { padX: 16, padY: 14, bar: 3, radius: 3, labelGap: 6, textLines: 5, attrGap: 6 },
   comparison: { headH: 22, rowPad: 7, cellPad: 6, cellLines: 3, firstCol: [0.4, 0.28] as const },
   list: { bullet: 4, indent: 14, gap: 5, itemLines: 2 },
   figure: { h: 150, gap: 12, captionGap: 5, captionLines: 2 },
@@ -462,35 +471,52 @@ export const CONT = {
   cta: { h: 36, radius: 5, padX: 14, buttonH: 20, buttonPadX: 12, buttonMaxW: 168, gap: 12 },
   abstract: { lines: 6 },
   meta: { pad: 10, radius: 5, labelGap: 3, lines: 2 },
-  keyFigure: { pad: 16, radius: 6, gap: 18, labelLines: 3, tagGap: 8, tagH: 15 },
+  keyFigure: { pad: 16, bar: 3, radius: 3, gap: 18, labelLines: 3, tagGap: 8, tagH: 15 },
   metric: { pad: 14, radius: 6, gap: 6, tagGap: 7, tagH: 15 },
   news: { bar: 3, indent: 12, lines: 5, labelGap: 5 },
-  header: { band: 8, padX: 14, bandRadius: 5, leadGap: 8, leadLines: 2, labelGap: 2 },
+  /** A section heading: plain bold text, an optional small eyebrow above and a lead below. */
+  header: { labelGap: 2, leadGap: 4, leadLines: 2 },
+} as const
+
+/**
+ * The continuation page's own header: number chip and eyebrow, a headline of up to two lines, the
+ * gold rule and an optional lead paragraph. The blocks start under it (`pageTop`).
+ */
+export const PAGE_HEAD = {
+  title: { y: 76, line: 30, maxLines: 2 },
+  ruleGap: 10,
+  rule: { w: 79.5, h: 3 },
+  leadGap: 14,
+  leadLines: 4,
+  /** Space between the header and the first block. */
+  after: 22,
 } as const
 
 /** Text roles of the continuation blocks. Colours are black, or white for text on navy. */
 export const BLOCK_TYPE = {
-  bandTitle: { size: 13, line: 17, weight: 700, tracking: -0.2, color: 'white', display: true },
-  bandLabel: { size: 7.5, line: 11, weight: 700, tracking: 1.1, color: 'white', caps: true },
+  pageTitle: { size: 26, line: 30, weight: 700, tracking: -0.8, color: 'navy', display: true },
+  heading: { size: 13.5, line: 18, weight: 700, tracking: -0.2, color: 'navy', display: true },
+  eyebrow: { size: 7.5, line: 11, weight: 700, tracking: 1.1, color: 'goldDark', caps: true },
+  pageLead: { size: 11, line: 16.5, weight: 400, color: 'black' },
   lead: { size: 9.5, line: 14, weight: 400, color: 'black' },
-  label: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'black', caps: true },
-  statValue: { size: 22, line: 26, weight: 700, tracking: -0.5, color: 'black', display: true },
-  statLabel: { size: 9, line: 12.5, weight: 600, color: 'black' },
+  label: { size: 8, line: 12, weight: 700, tracking: 1.15, color: 'navy', caps: true },
+  statValue: { size: 22, line: 26, weight: 700, tracking: -0.5, color: 'navy', display: true },
+  statLabel: { size: 8.3, line: 11.5, weight: 400, color: 'muted' },
   tag: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'black', caps: true },
   body: { size: 9.2, line: 13.2, weight: 400, color: 'black' },
-  itemTitle: { size: 10, line: 14, weight: 700, color: 'black' },
+  itemTitle: { size: 9.5, line: 13.5, weight: 700, color: 'navy' },
   small: { size: 8.6, line: 12, weight: 400, color: 'black' },
-  step: { size: 9, line: 12, weight: 700, color: 'white' },
-  quote: { size: 13, line: 19, weight: 700, tracking: -0.2, color: 'black', display: true },
-  quoteNavy: { size: 13, line: 19, weight: 700, tracking: -0.2, color: 'white', display: true },
+  stepNumber: { size: 9, line: 13.5, weight: 700, color: 'navy' },
+  calloutLabel: { size: 7.5, line: 11, weight: 700, tracking: 1.3, color: 'navy', caps: true },
+  calloutText: { size: 10, line: 15, weight: 400, color: 'black' },
+  quote: { size: 11, line: 16.5, weight: 600, color: 'black' },
   attribution: { size: 8.3, line: 12, weight: 600, color: 'black' },
-  attributionNavy: { size: 8.3, line: 12, weight: 600, color: 'white' },
-  tableHead: { size: 7.5, line: 11, weight: 700, tracking: 0.9, color: 'black', caps: true },
+  tableHead: { size: 7.5, line: 11, weight: 700, tracking: 0.9, color: 'navy', caps: true },
   tableCell: { size: 8.8, line: 12.5, weight: 400, color: 'black' },
-  tableFirst: { size: 8.8, line: 12.5, weight: 700, color: 'black' },
+  tableFirst: { size: 8.8, line: 12.5, weight: 700, color: 'navy' },
   caption: { size: 8.3, line: 11.6, weight: 400, color: 'black' },
-  keyValue: { size: 30, line: 34, weight: 700, tracking: -0.8, color: 'white', display: true },
-  keyLabel: { size: 11, line: 15, weight: 600, color: 'white' },
+  keyValue: { size: 30, line: 34, weight: 700, tracking: -0.8, color: 'navy', display: true },
+  keyLabel: { size: 10, line: 15, weight: 600, color: 'black' },
   tagWhite: { size: 6.8, line: 10, weight: 700, tracking: 0.75, color: 'white', caps: true },
   ctaText: { size: 11, line: 15, weight: 700, color: 'white' },
   ctaButton: { size: 8.8, line: 12, weight: 700, color: 'black' },
