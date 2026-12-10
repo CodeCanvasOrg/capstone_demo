@@ -5,6 +5,7 @@ import {
   type PortfolioWebInput,
 } from '#services/exports/portfolio_web_renderer'
 import { coverFromCanvas, editedExceptCover } from '#services/exports/portfolio_web_content'
+import { runningFooter } from '#services/canvas/portfolio/portfolio_regenerate'
 import {
   SAMPLE,
   SAMPLE_CONTINUATION,
@@ -395,6 +396,17 @@ test.group('Portfolio web renderer', () => {
     const body = structuredClone(generated)
     retext(body.sheets[1])
     assert.isTrue(editedExceptCover(body, generated))
+  })
+
+  test('a cover-only edit keeps the structured page and the running footer the PDF prints', ({
+    assert,
+  }) => {
+    const generated = composePortfolio(SAMPLE)
+    assert.equal(runningFooter(generated), SAMPLE.footer)
+    const cover = structuredClone(generated)
+    retext(cover.sheets[0])
+    assert.isFalse(editedExceptCover(cover, generated))
+    assert.equal(runningFooter(cover), SAMPLE.footer)
   })
 
   test('the footer shows the title once without a running footer, and both with one', async ({

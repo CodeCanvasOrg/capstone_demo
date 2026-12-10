@@ -87,6 +87,27 @@ test.group('canvas overview', () => {
     assert.equal(count(['cover', 'entry', 'entry']), 2)
   })
 
+  test('labels several continuation pages as one entry, and the count agrees', ({ assert }) => {
+    const designs = ['cover', 'brief', 'entry', 'entry', 'entry', 'brief', 'entry', 'sources']
+    const summary = summarizeCanvas(
+      canvas(designs.map((_, i) => sheet(`s${i}`, [text(`t${i}`, 'a')]))),
+      designs
+    )
+    const labels = summary.pages.map((p) => p.label)
+    assert.deepEqual(labels, [
+      'Cover',
+      'Entry 1',
+      'Entry 1 · continued',
+      'Entry 1 · continued (2)',
+      'Entry 1 · continued (3)',
+      'Entry 2',
+      'Entry 2 · continued',
+      'Sources',
+    ])
+    const numbered = new Set(labels.flatMap((l) => l.match(/^Entry (\d+)/)?.[1] ?? []))
+    assert.equal(summary.entries, numbered.size)
+  })
+
   test('ignores designs that no longer match the sheets', ({ assert }) => {
     const summary = summarizeCanvas(canvas([sheet('s1', [text('a', 'x')])]), ['cover', 'brief'])
     assert.equal(summary.pages[0].label, 'Page 1')

@@ -7,7 +7,7 @@ import { pageLabel } from './page_labels.ts'
 
 export type OverviewPage = {
   index: number
-  /** `Cover`, `Entry 2`, `Entry 2 · continued`, `Sources`, or `Page n` when the designs are unknown. */
+  /** `pageLabel`: `Cover`, `Entry 2`, `Entry 2 · continued (2)`, `Sources`; `Page n` when the designs are unknown. */
   label: string
   design: string | null
   words: number
