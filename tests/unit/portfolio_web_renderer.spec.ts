@@ -396,4 +396,27 @@ test.group('Portfolio web renderer', () => {
     retext(body.sheets[1])
     assert.isTrue(editedExceptCover(body, generated))
   })
+
+  test('the footer shows the title once without a running footer, and both with one', async ({
+    assert,
+  }) => {
+    const title = SAMPLE.cover.title.replaceAll('\n', ' ')
+    const foot = (html: string) =>
+      html.match(/<footer class="foot">([\s\S]*?)<\/footer>/)?.[1] ?? ''
+    const bare = {
+      cover: SAMPLE.cover,
+      entries: [withContinuations([])],
+      sources: SAMPLE_SOURCES,
+    }
+    const without = await renderPortfolioWebHtml(bare, brand)
+    assert.equal(foot(without).split(title).length - 1, 1)
+    assert.notInclude(foot(without), SAMPLE.footer)
+
+    const withFooter = await renderPortfolioWebHtml(input([withContinuations([])]), brand)
+    assert.include(foot(withFooter), `<span>${SAMPLE.footer}</span>`)
+    assert.include(foot(withFooter), `<span>${title}</span>`)
+
+    const same = await renderPortfolioWebHtml({ ...bare, footer: title }, brand)
+    assert.equal(foot(same).split(title).length - 1, 1)
+  })
 })

@@ -641,7 +641,9 @@ ${hero}
 ${entries}
 ${sources}
 </main>
-<footer class="foot"><div class="wrap"><span>${esc(input.footer ?? name)}</span><span>${esc(name)}</span></div></footer>
+<footer class="foot"><div class="wrap">${
+    input.footer && input.footer !== name ? `<span>${esc(input.footer)}</span>` : ''
+  }<span>${esc(name)}</span></div></footer>
 </body>
 </html>`
 }

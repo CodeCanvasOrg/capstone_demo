@@ -45,6 +45,20 @@ const unusable = (message: string) =>
   Object.assign(new Error(message), { status: 422, unusableOutput: true })
 
 /**
+ * The running footer title the canvas prints on its brief, entry and sources pages: the title the
+ * PDF was composed with. Undefined when the canvas has no such page.
+ */
+export function runningFooter(canvas: CanvasDocument): string | undefined {
+  for (const sheet of canvas.sheets)
+    for (const frame of sheet.frames)
+      if (frame.kind === 'text' && /-(brief|entry|sources)-doctitle$/.test(frame.id)) {
+        const node = frame.doc[0] as { content?: { text?: string }[] }
+        if (node.content?.[0]?.text) return node.content[0].text
+      }
+  return undefined
+}
+
+/**
  * True for a canvas written before the current layout: a `detail` row (v1), or an `entry` row that is not
  * directly after its `brief` row (pre-v1, which has only entry rows).
  */
@@ -384,13 +398,7 @@ export default class PortfolioRegenerate {
 
   /** The footer title the portfolio was generated with, read from the current canvas. */
   private footerOf(canvas: CanvasDocument) {
-    for (const sheet of canvas.sheets)
-      for (const frame of sheet.frames)
-        if (frame.kind === 'text' && /-(brief|entry|sources)-doctitle$/.test(frame.id)) {
-          const node = frame.doc[0] as { content?: { text?: string }[] }
-          if (node.content?.[0]?.text) return node.content[0].text
-        }
-    return 'Portfolio'
+    return runningFooter(canvas) ?? 'Portfolio'
   }
 
   /**

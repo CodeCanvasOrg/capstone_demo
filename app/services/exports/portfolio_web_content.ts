@@ -5,7 +5,7 @@ import type Document from '#models/document'
 import DocumentCanvas from '#models/document_canvas'
 import DocumentImage from '#models/document_image'
 import DocumentImageService from '#services/documents/document_image_service'
-import { olderLayout } from '#services/canvas/portfolio/portfolio_regenerate'
+import { olderLayout, runningFooter } from '#services/canvas/portfolio/portfolio_regenerate'
 import type { StoredPlan } from '#services/canvas/portfolio/portfolio_pipeline'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
 import type {
@@ -158,6 +158,8 @@ export default class PortfolioWebContent {
         cover: coverFromCanvas(saved.project, cover.content as CoverPage),
         entries,
         sources,
+        // The same running footer the PDF prints, read from the saved canvas's own footer frames.
+        footer: runningFooter(saved.project),
       },
       edited: editedExceptCover(saved.project, generated.project),
     }
