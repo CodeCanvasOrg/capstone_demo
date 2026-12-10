@@ -166,6 +166,20 @@ test.group('Password reset', (group) => {
     await service.requestPasswordReset(user.email)
     await assert.rejects(() => service.verifyEmail(tokenFrom(mails, PasswordResetNotification)))
   })
+
+  test('concurrent reset requests leave exactly one live token', async ({ assert }) => {
+    mail.fake()
+    const user = await register()
+    const service = new AccountRecoveryService()
+    await Promise.all([
+      service.requestPasswordReset(user.email),
+      service.requestPasswordReset(user.email),
+    ])
+    const live = await UserToken.query()
+      .where({ userId: user.id, purpose: 'password_reset' })
+      .whereNull('usedAt')
+    assert.lengthOf(live, 1)
+  })
 })
 
 test.group('Email verification', (group) => {
