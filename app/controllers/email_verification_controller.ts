@@ -14,7 +14,9 @@ export default class EmailVerificationController {
     return response.redirect().back()
   }
 
-  async verify({ params, auth, response, session }: HttpContext) {
+  async verify({ params, auth, request, response, session }: HttpContext) {
+    // Link scanners send HEAD (router.get also serves it); it must not consume the token.
+    if (request.method() === 'HEAD') return response.noContent()
     try {
       await new AccountRecoveryService().verifyEmail(params.token)
     } catch (error) {

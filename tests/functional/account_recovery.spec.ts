@@ -281,7 +281,7 @@ test.group('Email verification', (group) => {
     await assert.rejects(() => service.verifyEmail(old))
   })
 
-  test('the link verifies the address once, logged in or not', async ({ client, assert }) => {
+  test('the link verifies the address, logged in or not', async ({ client, assert }) => {
     const mails = mail.fake().mails
     const service = new AccountRecoveryService()
     const user = await register('unverified@example.test', false)
@@ -296,16 +296,63 @@ test.group('Email verification', (group) => {
 
     const reused = await client.get(`/verify-email/${token}`).redirects(0)
     reused.assertHeader('location', '/login')
-    reused.assertFlashMessage('error', 'This verification link expired or was already used.')
+    reused.assertFlashMessage('success', 'Your email address is verified.')
 
     const other = await register('other@example.test', false)
     await service.sendVerification(other)
     const next = tokenFrom(mails, EmailVerificationNotification)
     const signedIn = await client.get(`/verify-email/${next}`).loginAs(other).redirects(0)
     signedIn.assertHeader('location', '/')
-    const stale = await client.get(`/verify-email/${next}`).loginAs(other).redirects(0)
-    stale.assertHeader('location', '/verify-email')
-    stale.assertFlashMessage('error', 'This verification link expired or was already used.')
+    const again = await client.get(`/verify-email/${next}`).loginAs(other).redirects(0)
+    again.assertHeader('location', '/')
+    again.assertFlashMessage('success', 'Your email address is verified.')
+  })
+
+  test('a repeated click on a verification link shows the same success as the first', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('repeat@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+
+    const first = await client.get(`/verify-email/${token}`).redirects(0)
+    first.assertStatus(302)
+    first.assertHeader('location', '/login')
+    first.assertFlashMessage('success', 'Your email address is verified.')
+
+    const second = await client.get(`/verify-email/${token}`).redirects(0)
+    second.assertStatus(302)
+    second.assertHeader('location', '/login')
+    second.assertFlashMessage('success', 'Your email address is verified.')
+    await user.refresh()
+    assert.isNotNull(user.emailVerifiedAt)
+  })
+
+  test('a HEAD request from a link scanner leaves the verification link usable', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('scanner@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+
+    const scan = await client.head(`/verify-email/${token}`).redirects(0)
+    scan.assertStatus(204)
+    await user.refresh()
+    assert.isNull(user.emailVerifiedAt)
+    const row = await rowFor(token)
+    assert.isNull(row.usedAt)
+
+    const click = await client.get(`/verify-email/${token}`).redirects(0)
+    click.assertHeader('location', '/login')
+    click.assertFlashMessage('success', 'Your email address is verified.')
+    await user.refresh()
+    assert.isNotNull(user.emailVerifiedAt)
   })
 
   test('an expired link does not verify', async ({ assert }) => {

@@ -79,9 +79,19 @@ export default class AccountRecoveryService {
   async verifyEmail(token: string) {
     if (!TOKEN_FORMAT.test(token ?? '')) throw gone()
     return db.transaction(async (trx) => {
-      const row = await this.lockUsable(token, 'email_verification', trx)
+      const row = await UserToken.query({ client: trx })
+        .where({ tokenHash: tokenHash(token.toLowerCase()), purpose: 'email_verification' })
+        .forUpdate()
+        .first()
+      if (!row || row.expiresAt <= DateTime.utc()) throw gone()
       const user = await User.query({ client: trx }).where('id', row.userId).forUpdate().first()
       if (!user || user.email !== row.email) throw gone()
+      // Mail scanners open the link before the person does. A repeat of a link that already
+      // verified this address succeeds again; any other used link is still gone.
+      if (row.usedAt) {
+        if (user.emailVerifiedAt) return user
+        throw gone()
+      }
       const now = DateTime.utc()
       if (!user.emailVerifiedAt) {
         user.emailVerifiedAt = now
