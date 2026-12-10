@@ -30,6 +30,8 @@ import {
   blockTexts,
   correctOrder,
   heightOverrun,
+  pageTop,
+  splitLead,
   type Block,
   type BriefFacts,
 } from '../../../../shared/canvas/portfolio/blocks.ts'
@@ -687,7 +689,7 @@ export default class PortfolioWriter {
     let tokens = first.tokens
     const notes = [...first.notes]
     const over = continuationOverBudget(page)
-    const tall = heightOverrun(page.blocks, figures)
+    const tall = heightOverrun(splitLead(page).blocks, figures, pageTop(page))
     if (over.length || tall) {
       const types = page.blocks.map((b) => b.type)
       const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, scope, [
@@ -704,7 +706,7 @@ export default class PortfolioWriter {
       if (
         made.page &&
         continuationOverBudget(made.page).length +
-          (heightOverrun(made.page.blocks, figures) ? 1 : 0) <
+          (heightOverrun(splitLead(made.page).blocks, figures, pageTop(made.page)) ? 1 : 0) <
           over.length + (tall ? 1 : 0)
       )
         page = made.page

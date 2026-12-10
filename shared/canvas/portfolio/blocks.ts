@@ -749,11 +749,22 @@ export function pageHead(title: string, lead?: string) {
   const leadLines = lead?.trim()
     ? Math.min(lc(lead, CONTENT_W, 'pageLead'), PAGE_HEAD.leadLines)
     : 0
+  return { titleLines, leadLines, ...headGeometry(titleLines, leadLines) }
+}
+
+/** Where the rule, the lead and the blocks of a header with the given line counts sit. */
+function headGeometry(titleLines: number, leadLines: number) {
   const ruleY = PAGE_HEAD.title.y + titleLines * PAGE_HEAD.title.line + PAGE_HEAD.ruleGap
   const leadY = ruleY + PAGE_HEAD.rule.h + PAGE_HEAD.leadGap
   const bottom = leadLines ? leadY + leadLines * line('pageLead') : ruleY + PAGE_HEAD.rule.h
-  return { titleLines, leadLines, ruleY, leadY, top: bottom + PAGE_HEAD.after }
+  return { ruleY, leadY, top: bottom + PAGE_HEAD.after }
 }
+
+/**
+ * Points between the blocks' top and the bottom of the stack under a one-line title and a two-line
+ * lead: the space a continuation page's prompt quotes, since the model writes a headline and a lead.
+ */
+export const CONT_SPACE_WITH_LEAD = CONT.bottom - headGeometry(1, 2).top
 
 /**
  * The lead of a page and the blocks that follow it. A page without its own `lead` takes the lead of
