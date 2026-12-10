@@ -23,6 +23,7 @@ import {
   type EntryInput,
 } from '../../shared/canvas/portfolio/compose.ts'
 import { SAMPLE, SAMPLE_CONTINUATION } from '../../shared/canvas/portfolio/sample.ts'
+import { heightOverrun, pageTop, type Block } from '../../shared/canvas/portfolio/blocks.ts'
 import { parseCanvas, walkNodes, type Frame } from '../../shared/canvas/model.ts'
 import { pageLabel } from '../../shared/canvas/page_labels.ts'
 import { mockContinuationBlocks } from '../helpers/continuation_blocks.ts'
@@ -266,6 +267,44 @@ test.group('fill, merge and drop', () => {
   test('merging never leaves a page that is not full or taller than the page', ({ assert }) => {
     assert.isNull(mergeContinuations(full('One'), sparse()))
     assert.isNull(mergeContinuations(full('One'), { ...sparse(), blocks: [] }))
+  })
+
+  test('two seven-block pages do not merge into a page past the nine blocks that print', ({
+    assert,
+  }) => {
+    const one = full('One')
+    const two = full('Two')
+    assert.lengthOf(one.blocks, 7)
+    assert.lengthOf(two.blocks, 7)
+    // The second page adds callout, twoColumn and bulletList: ten blocks, and only nine print.
+    assert.isNull(mergeContinuations(one, two))
+  })
+
+  test("a merge is measured under the merged page's own top, not the default top", ({ assert }) => {
+    const base = mockContinuationBlocks(['c1'], 'Base')
+    const lead =
+      'A lead paragraph that is fairly long and wraps over several lines of the page head, so the blocks start lower.'
+    const longTitle =
+      'A very long title that wraps onto a second line of the heading area, with more words to wrap around'
+    const steps: Block = {
+      type: 'steps',
+      items: [1, 2, 3].map((n) => ({ title: `Step ${n}`, body: 'Short finding.', chunks: [] })),
+    }
+    const previous: ContinuationPage = { ...base, title: 'Base', blocks: base.blocks.slice(0, 6) }
+    const next: ContinuationPage = {
+      ...base,
+      title: 'Next',
+      blocks: [{ type: 'sectionHeader', title: 'More', lead: 'Left out.' }, steps],
+    }
+    const mergedBlocks = [...previous.blocks, steps]
+    // The merged blocks fit a page whose blocks start at the default top ...
+    assert.equal(heightOverrun(mergedBlocks, 0, 141), 0)
+    // ... and the short-titled merge is kept ...
+    assert.isNotNull(mergeContinuations(previous, next))
+    // ... but under the real top of a two-line title with a lead, they run off the foot of the page.
+    const longPrevious: ContinuationPage = { ...previous, title: longTitle, lead }
+    assert.isAbove(heightOverrun(mergedBlocks, 0, pageTop(longPrevious)), 0)
+    assert.isNull(mergeContinuations(longPrevious, next))
   })
 
   test('no settled page is ever under the keep threshold', ({ assert }) => {
