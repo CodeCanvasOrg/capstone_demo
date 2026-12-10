@@ -13,7 +13,13 @@ export default class EmailVerificationController {
   }
 
   async resend({ auth, response, session }: HttpContext) {
-    await new AccountRecoveryService().sendVerification(auth.user!)
+    const user = auth.user!
+    if (user.emailVerifiedAt) return response.redirect().toRoute('home')
+    const sent = await new AccountRecoveryService().sendVerification(user)
+    if (!sent) {
+      session.flash('error', 'We could not send the email right now. Try again in a few minutes.')
+      return response.redirect().back()
+    }
     session.flash('success', 'We sent a new verification link. Check your inbox.')
     return response.redirect().back()
   }

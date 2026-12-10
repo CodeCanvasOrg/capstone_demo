@@ -283,6 +283,21 @@ test.group('Email verification', (group) => {
     await assert.rejects(() => service.verifyEmail(old))
   })
 
+  test('resend for a verified user redirects home and mails nothing', async ({ client }) => {
+    const mails = mail.fake().mails
+    const user = await register()
+    const response = await client
+      .post('/verify-email/resend')
+      .loginAs(user)
+      .withCsrfToken()
+      .redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/')
+    response.assertFlashMissing('success')
+    response.assertFlashMissing('error')
+    mails.assertSentCount(EmailVerificationNotification, 0)
+  })
+
   test('the link verifies the address, logged in or not', async ({ client, assert }) => {
     const mails = mail.fake().mails
     const service = new AccountRecoveryService()

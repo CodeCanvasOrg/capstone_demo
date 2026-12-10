@@ -70,10 +70,13 @@ export default class AccountRecoveryService {
     })
   }
 
-  /** Issues (or reissues) a verification link for the user's current address. */
-  async sendVerification(user: User) {
-    if (user.emailVerifiedAt) return
-    await this.issue(user, 'email_verification')
+  /**
+   * Issues (or reissues) a verification link for the user's current address.
+   * False when nothing was sent: the account is already verified or the job could not be queued.
+   */
+  async sendVerification(user: User): Promise<boolean> {
+    if (user.emailVerifiedAt) return false
+    return this.issue(user, 'email_verification')
   }
 
   async verifyEmail(token: string) {
@@ -119,7 +122,8 @@ export default class AccountRecoveryService {
     await UserToken.query().where({ id, tokenHash: hash }).update({ deliveryTokenEncrypted: null })
   }
 
-  private async issue(user: User, purpose: UserTokenPurpose) {
+  /** True when the delivery job was queued; false when queuing failed (logged, never thrown). */
+  private async issue(user: User, purpose: UserTokenPurpose): Promise<boolean> {
     const token = randomBytes(32).toString('hex')
     const row = await db.transaction(async (trx) => {
       await this.invalidate(user.id, purpose, trx, DateTime.utc())
@@ -137,9 +141,11 @@ export default class AccountRecoveryService {
     })
     try {
       await SendAccountEmail.dispatch({ tokenId: row.id, tokenHash: row.tokenHash })
+      return true
     } catch (error) {
-      // Never surfaced: the response must not depend on whether delivery could be queued.
+      // Not rethrown: password reset must answer the same whether or not delivery was queued.
       logger.error({ err: error, purpose }, 'could not queue account email')
+      return false
     }
   }
 

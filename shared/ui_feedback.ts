@@ -27,6 +27,7 @@ const fixedMessages = [
   'Your password was reset. Sign in with your new password.',
   'This reset link expired or was already used. Request a new one.',
   'We sent a new verification link. Check your inbox.',
+  'We could not send the email right now. Try again in a few minutes.',
   'Your email address is verified.',
   'That address is verified. You are still signed in with your own account.',
   'This verification link expired or was already used.',
