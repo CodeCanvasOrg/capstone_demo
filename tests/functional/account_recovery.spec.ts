@@ -370,6 +370,31 @@ test.group('Email verification', (group) => {
     assert.isNull(user.emailVerifiedAt)
   })
 
+  test('a signed-in verification keeps its success flash through the redirects', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('signed-in@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+
+    const verify = await client.get(`/verify-email/${token}`).loginAs(user).redirects(0)
+    verify.assertHeader('location', '/')
+    let cookie = verify.cookie('adonis-session')?.value
+
+    const entry = await client.get('/').cookie('adonis-session', cookie).redirects(0)
+    entry.assertStatus(302)
+    const workspace = entry.header('location') ?? ''
+    assert.match(workspace, /^\/workspaces\//)
+    cookie = entry.cookie('adonis-session')?.value ?? cookie
+
+    const page = await inertia(client.get(workspace).cookie('adonis-session', cookie))
+    page.assertStatus(200)
+    assert.equal(page.body().flash.success, 'Your email address is verified.')
+  })
+
   test('changing the email resets verification and mails the new address', async ({
     client,
     assert,
