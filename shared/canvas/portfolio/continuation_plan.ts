@@ -3,6 +3,8 @@ import type { Depth } from '../options.ts'
 import {
   heightOverrun,
   MAX_PER_TYPE,
+  pageTop,
+  splitLead,
   structureProblems,
   type Block,
   type BlockType,
@@ -186,13 +188,17 @@ export function mergeContinuations(
   const last = previous.blocks.at(-1)
   const body = last?.type === 'cta' ? previous.blocks.slice(0, -1) : previous.blocks
   const blocks = [...body, ...extra, ...(last?.type === 'cta' ? [last] : [])]
-  if (heightOverrun(blocks, imageCount) > 0) return null
+  // A printed page holds at most CONT.maxBlocks blocks; more would be cut at print time.
+  if (blocks.length > CONT.maxBlocks) return null
   const merged: ContinuationPage = {
     ...previous,
     blocks,
     summary: clip(`${previous.summary} ${next.summary}`.trim(), 300),
     reviewer_notes: [...new Set([...previous.reviewer_notes, ...next.reviewer_notes])].slice(0, 8),
   }
+  // Measured as the page prints: its lead is hoisted into the header, and the blocks start under the
+  // merged page's own top (a longer title or a lead pushes them down).
+  if (heightOverrun(splitLead(merged).blocks, imageCount, pageTop(merged)) > 0) return null
   return keepContinuation(merged, imageCount) ? merged : null
 }
 
