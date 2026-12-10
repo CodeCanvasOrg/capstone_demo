@@ -4,15 +4,30 @@
 export const CANVAS_ONLY_MESSAGE =
   'This case study was created in the canvas. Its pages are edited there, not as plain text.'
 
-/**
- * Whether a case study was created as a canvas one ("Use a template" or "Let AI choose"), as
- * opposed to a plain text document. The creation form stores the brochure outline in
- * `templateSetup` for the first two and none for the plain text document, and nothing rewrites it
- * later, so it tells how the case study was born even after its editor mode changes. A plain text
- * document that is later laid out in the canvas keeps no such outline and can still go back to text.
- */
-export function createdAsCanvas(templateSetup: unknown) {
+/** Whether the document's outline is the brochure one (`brochure_entry`), set for every brochure document. */
+export function hasBrochureOutline(templateSetup: unknown) {
   const outline = (templateSetup as { outline?: { definition?: { format?: unknown } } } | null)
     ?.outline
   return outline?.definition?.format === 'brochure_entry'
+}
+
+/**
+ * Whether a case study is canvas-only: it has the brochure outline AND the canvas pipeline
+ * actually generated or laid it out. That is shown by canvas generation options stored on its
+ * layout at creation (`options.canvas`, written only when canvas generation is on) or by a
+ * canvas generation run for the document. The outline alone is not enough: every brochure
+ * document has it, including ones made while canvas generation was off, and those keep their
+ * text editor. Documents without the outline are never canvas-only. Data-driven, so no
+ * migration is needed; the caller loads `layoutOptions` and `hasRuns` (see `CanvasService`).
+ */
+export function canvasOnly(input: {
+  templateSetup: unknown
+  /** The document's layout `options` JSON, or null when it has no layout row. */
+  layoutOptions: unknown
+  /** Whether a canvas generation run exists for the document. */
+  hasRuns: boolean
+}) {
+  if (!hasBrochureOutline(input.templateSetup)) return false
+  const canvas = (input.layoutOptions as { canvas?: unknown } | null)?.canvas
+  return (canvas !== undefined && canvas !== null) || input.hasRuns
 }
