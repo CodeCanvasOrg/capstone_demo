@@ -5,7 +5,7 @@
 # on workers and when migrations run as a separate one-off task.
 set -e
 if [ "${APP_ROLE:-}" = "worker" ]; then
-  set -- node ace queue:work --queue=documents
+  set -- node ace queue:work --queue=documents,mail
 fi
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
   echo "Running database migrations..."

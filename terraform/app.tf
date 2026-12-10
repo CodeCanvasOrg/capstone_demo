@@ -151,7 +151,7 @@ locals {
   # role -> sizing + command override (null = image default CMD, i.e. the web server)
   roles = {
     web     = { cpu = var.web_cpu, memory = var.web_memory, command = null }
-    worker  = { cpu = var.worker_cpu, memory = var.worker_memory, command = ["node", "ace", "queue:work", "--queue=documents"] }
+    worker  = { cpu = var.worker_cpu, memory = var.worker_memory, command = ["node", "ace", "queue:work", "--queue=documents,mail"] }
     migrate = { cpu = 512, memory = 1024, command = ["node", "ace", "migration:run", "--force"] }
   }
 }

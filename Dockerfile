@@ -2,7 +2,7 @@
 #
 # One image, three roles (same build, different command); any container runtime can run it:
 #   web    : node bin/server.js                         (default CMD)
-#   worker : node ace queue:work --queue=documents      (APP_ROLE=worker, or override the command)
+#   worker : node ace queue:work --queue=documents,mail      (APP_ROLE=worker, or override the command)
 #   migrate: node ace migration:run --force             (one-off; RUN_MIGRATIONS=true also works)
 # See docker/entrypoint.sh. Self-hosted example: deploy/compose/. Managed examples: terraform/.
 

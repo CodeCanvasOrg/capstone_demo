@@ -6,11 +6,11 @@
 
 Deploys the app as one container image running in three roles on **ECS Fargate**:
 
-| Role      | Command                                   | Notes                                  |
-| --------- | ----------------------------------------- | -------------------------------------- |
-| `web`     | image default (`node bin/server.js`)      | behind an ALB, port 3333               |
-| `worker`  | `node ace queue:work --queue=documents`   | indexing, generation, PDF export jobs  |
-| `migrate` | `node ace migration:run --force`          | one-off task, run on each release      |
+| Role      | Command                                      | Notes                                                           |
+| --------- | -------------------------------------------- | --------------------------------------------------------------- |
+| `web`     | image default (`node bin/server.js`)         | behind an ALB, port 3333                                        |
+| `worker`  | `node ace queue:work --queue=documents,mail` | indexing, generation, PDF export, verification/reset/invite email |
+| `migrate` | `node ace migration:run --force`             | one-off task, run on each release                               |
 
 Backing services: RDS Postgres 17 (pgvector), ElastiCache Redis 7, private S3 bucket, ECR,
 Secrets Manager (all secret env vars in one JSON secret), CloudWatch Logs, VPC with public/private
