@@ -53,7 +53,12 @@ export default class UserSettingsService {
     // A new address proves nothing yet: it must be verified before the account is trusted again.
     if (changed) user.emailVerifiedAt = null
     await user.save()
-    if (changed) await new AccountRecoveryService().sendVerification(user)
+    if (changed) {
+      // A reset link is bound to the address it was mailed to; retire it so an A→B→A change cannot revive it.
+      const recovery = new AccountRecoveryService()
+      await recovery.revokeResetTokens(user.id)
+      await recovery.sendVerification(user)
+    }
     return user
   }
 
@@ -77,6 +82,8 @@ export default class UserSettingsService {
     // Ends every other session; the controller re-stamps the current one.
     user.authEpoch += 1
     await user.save()
+    // A reset link mailed before this change must not set the password again.
+    await new AccountRecoveryService().revokeResetTokens(user.id)
   }
 
   async saveCredential(

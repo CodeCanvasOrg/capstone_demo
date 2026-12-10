@@ -190,6 +190,63 @@ test.group('Password reset', (group) => {
     assert.isFalse(await service.passwordResetUsable(third))
   })
 
+  test('changing the password in Settings retires an outstanding reset link', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register()
+    await new AccountRecoveryService().requestPasswordReset(user.email)
+    const token = tokenFrom(mails, PasswordResetNotification)
+
+    const changed = await client
+      .put('/settings/password')
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+      .json({
+        currentPassword: PASSWORD,
+        password: 'settings-changed-1',
+        passwordConfirmation: 'settings-changed-1',
+      })
+    changed.assertStatus(200)
+
+    const reused = await client
+      .post(`/reset-password/${token}`)
+      .withCsrfToken()
+      .redirects(0)
+      .form({ password: 'reset-after-change-1', passwordConfirmation: 'reset-after-change-1' })
+    reused.assertHeader('location', '/forgot-password')
+    reused.assertFlashMessage(
+      'error',
+      'This reset link expired or was already used. Request a new one.'
+    )
+    await user.refresh()
+    assert.isTrue(await hash.verify(user.password, 'settings-changed-1'))
+  })
+
+  test('a reset link from before an A→B→A email change stays dead', async ({ client, assert }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('first@example.test')
+    await service.requestPasswordReset(user.email)
+    const token = tokenFrom(mails, PasswordResetNotification)
+
+    for (const email of ['second@example.test', 'first@example.test']) {
+      const response = await client
+        .patch('/settings/profile')
+        .loginAs(user)
+        .withCsrfToken()
+        .accept('json')
+        .json({ fullName: 'Ada', email, currentPassword: PASSWORD })
+      response.assertStatus(200)
+    }
+    await user.refresh()
+    assert.equal(user.email, 'first@example.test')
+    await assert.rejects(() => service.resetPassword(token, 'revived-password-1'), /expired/)
+    assert.isTrue(await hash.verify(user.password, PASSWORD))
+  })
+
   test('a reset token cannot verify an address', async ({ assert }) => {
     const mails = mail.fake().mails
     const service = new AccountRecoveryService()

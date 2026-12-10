@@ -70,6 +70,11 @@ export default class AccountRecoveryService {
     })
   }
 
+  /** Retires every unused reset link, e.g. after the password or address was changed in Settings. */
+  async revokeResetTokens(userId: number) {
+    await db.transaction((trx) => this.invalidate(userId, 'password_reset', trx, DateTime.utc()))
+  }
+
   /**
    * Issues (or reissues) a verification link for the user's current address.
    * False when nothing was sent: the account is already verified or the job could not be queued.
