@@ -25,6 +25,16 @@ export type CanvasSummary = {
   citedChunkIds: string[]
 }
 
+/**
+ * An `entry` page continues a brief when the nearest page before it that is not an `entry` is a
+ * `brief`. An entry can run to several continuation pages, so the walk goes past them.
+ */
+function continuesBrief(designs: readonly string[], index: number) {
+  let before = index - 1
+  while (before >= 0 && designs[before] === 'entry') before -= 1
+  return designs[before] === 'brief'
+}
+
 /** What a saved canvas holds. `designs` are the page designs of the run that wrote it, when known. */
 export function summarizeCanvas(
   canvas: Pick<CanvasDocument, 'sheets'>,
@@ -52,7 +62,7 @@ export function summarizeCanvas(
     words: pages.reduce((sum, page) => sum + (page.design === 'sources' ? 0 : page.words), 0),
     images: pages.reduce((sum, page) => sum + page.images, 0),
     entries: known
-      ? known.filter((d, i) => d === 'brief' || (d === 'entry' && known[i - 1] !== 'brief')).length
+      ? known.filter((d, i) => d === 'brief' || (d === 'entry' && !continuesBrief(known, i))).length
       : null,
     citedChunkIds: [...citationNumbers(canvas).keys()],
   }
