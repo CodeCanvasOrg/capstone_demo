@@ -5,6 +5,7 @@ import PortfolioWriter, {
 } from '../../app/services/canvas/portfolio/portfolio_writer.ts'
 import type { SourceChunk } from '../../app/services/documents/chunk_metadata_service.ts'
 import { briefPageSchema, type ContinuationPage } from '../../shared/canvas/portfolio/content.ts'
+import { heightOverrun, pageTop, splitLead } from '../../shared/canvas/portfolio/blocks.ts'
 import { canvasOptionsSchema } from '../../shared/canvas/options.ts'
 import { mockContinuationBlocks } from '../helpers/continuation_blocks.ts'
 
@@ -40,7 +41,7 @@ const brief = () =>
     summary: 'Brief summary.',
   })
 
-function setup(figures = 0) {
+function setup(figures = 0, shape?: (ids: string[], corrections: string[]) => ContinuationPage) {
   const calls: { sources: string[]; payload: any; system: string; corrections: string[] }[] = []
   const provider = {
     async writeCaseStudyBrief(input: { user: string }) {
@@ -67,7 +68,9 @@ function setup(figures = 0) {
         system: input.system,
         corrections: input.corrections ?? [],
       })
-      const page = mockContinuationBlocks(ids.slice(0, 1), `Page ${calls.length}`)
+      const page = shape
+        ? shape(ids, input.corrections ?? [])
+        : mockContinuationBlocks(ids.slice(0, 1), `Page ${calls.length}`)
       return { ...page, summary: `Summary of page ${calls.length}.` } as ContinuationPage
     },
   }
@@ -162,6 +165,63 @@ test.group('writer: continuation pages in turn', () => {
     assert.include(system, 'one callout')
     assert.include(system, 'This page leans towards')
     assert.include(system, 'page 1 of ')
+  })
+})
+
+/**
+ * A page whose blocks fit from the default top (141) but not from the top its own header needs: a
+ * two-line title and a lead. The number of extra bullets is searched, so the case is asserted, not assumed.
+ */
+function pageBetweenTops(ids: string[]): ContinuationPage {
+  const base = mockContinuationBlocks(
+    ids,
+    'How the cooling was checked against the baseline in every district'
+  )
+  for (let extra = 0; extra < 12; extra++) {
+    const blocks = base.blocks.map((b) =>
+      b.type === 'bulletList'
+        ? {
+            ...b,
+            items: [
+              ...b.items,
+              ...Array.from(
+                { length: extra },
+                () => 'Keep the sensors where they are so each year is comparable.'
+              ),
+            ],
+          }
+        : b
+    )
+    const page = { ...base, blocks } as ContinuationPage
+    if (
+      heightOverrun(page.blocks) === 0 &&
+      heightOverrun(splitLead(page).blocks, 0, pageTop(page)) > 0
+    )
+      return page
+  }
+  throw new Error('no test page fits the default top but not its own top')
+}
+
+test.group('writer: header height is measured from the page top', () => {
+  test('a page that fits from 141 but not under its own two-line header is condensed', async ({
+    assert,
+  }) => {
+    const { calls, ctx, writer } = setup(0, (ids, corrections) =>
+      corrections.length
+        ? mockContinuationBlocks(ids.slice(0, 1), 'Condensed')
+        : pageBetweenTops(ids)
+    )
+    await writer.write(
+      ctx,
+      { ...plan, continuationPages: 2 },
+      0,
+      Array.from({ length: 8 }, (_, i) => chunk(i)),
+      []
+    )
+    const condense = calls.filter((c) =>
+      c.corrections.some((m) => /points taller than the page/.test(m))
+    )
+    assert.isAtLeast(condense.length, 1)
   })
 })
 

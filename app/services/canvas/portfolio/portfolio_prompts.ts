@@ -7,6 +7,7 @@ import {
 import {
   BRIEF_SEQUENCE,
   CONT_SPACE,
+  CONT_SPACE_WITH_LEAD,
   MAX_PER_TYPE,
 } from '../../../../shared/canvas/portfolio/blocks.ts'
 import { CONT } from '../../../../shared/canvas/portfolio/tokens.ts'
@@ -177,7 +178,7 @@ Design the page, do not fill a template. This page must not look like the brief,
 - Choose the blocks from what the sources are strongest in. Evaluation, testing or measurement: a comparison table with a statRow of the evidence. A process or phases: steps as a timeline. Lessons or findings: a callout with a bulletList. Research and constraints: twoColumn with cards. Options or trade-offs: a comparison.
 - Short copy. No inline citations, no bracketed numbers; superscripts come from "chunks". A number must appear in a chunk the block cites.${figures ? `\n- ${figures} real ${figures === 1 ? 'picture is' : 'pictures are'} available: you may add one figure block.` : '\n- No pictures are available: do not use a figure block.'}
 
-The page must be full. It is one printed page of ${Math.round(CONT_SPACE)} points below the header; the blocks stack to its foot and the application only closes small gaps (up to ${CONT.gapCap} points). A page that fills less than ${Math.round(CONT.fillTarget * 100)}% is thrown away (merged into the page before it when it fits there), and one that is too tall loses its last blocks.
+The page must be full. It is one printed page of ${Math.round(CONT_SPACE_WITH_LEAD)} points below a one-line title and a two-line lead (${Math.round(CONT_SPACE)} points under a title with no lead); the blocks stack to its foot and the application only closes small gaps (up to ${CONT.gapCap} points). A page that fills less than ${Math.round(CONT.fillTarget * 100)}% is thrown away (merged into the page before it when it fits there), and one that is too tall loses its last blocks.
 - Aim at the maximum of every slot (lengths below) and use five or more blocks; a short block leaves a hole.
 - Everything comes from the supplied chunks: where the sources do not support a block, leave it out and add a reviewer note. Filling the page never allows inventing.
 
