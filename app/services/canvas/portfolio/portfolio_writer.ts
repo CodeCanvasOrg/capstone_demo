@@ -835,11 +835,15 @@ export default class PortfolioWriter {
         figures: k === 0 ? figures : 0,
       }
       const old = existing[k]
+      // A page being rewritten keeps the chunks it already cites, even when this count's slice for
+      // it does not hold them: its citations must survive the rewrite.
+      const cited = new Set(old ? citedChunks(old) : [])
+      const own = old ? uniqueChunks([...slice, ...pool.filter((c) => cited.has(c.id))]) : slice
       const made = await this.writePage(
         ctx,
         plan,
         index,
-        slice,
+        own,
         (before) => spareChunks(pool, slices, k, before),
         brief,
         earlier,

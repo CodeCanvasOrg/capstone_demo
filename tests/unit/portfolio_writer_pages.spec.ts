@@ -4,7 +4,11 @@ import PortfolioWriter, {
   type WriteContext,
 } from '../../app/services/canvas/portfolio/portfolio_writer.ts'
 import type { SourceChunk } from '../../app/services/documents/chunk_metadata_service.ts'
-import { briefPageSchema, type ContinuationPage } from '../../shared/canvas/portfolio/content.ts'
+import {
+  briefPageSchema,
+  citedChunks,
+  type ContinuationPage,
+} from '../../shared/canvas/portfolio/content.ts'
 import { heightOverrun, pageTop, splitLead } from '../../shared/canvas/portfolio/blocks.ts'
 import { canvasOptionsSchema } from '../../shared/canvas/options.ts'
 import { mockContinuationBlocks } from '../helpers/continuation_blocks.ts'
@@ -243,5 +247,48 @@ test.group('writer: spare chunks for the expand call', () => {
     const spare = spareChunks(pool, slices, 1, [earlier]).map((c) => c.id)
     assert.notInclude(spare, 'c4')
     assert.notInclude(spare, 'c5')
+  })
+})
+
+test.group('writer: adjust keeps the citations of an existing continuation page', () => {
+  test('a rewritten page keeps the chunks it cited even when another slice holds them', async ({
+    assert,
+  }) => {
+    // The stub hands the page back unchanged, as a model that is told to keep every chunk id would.
+    const provider = {
+      async writeCaseStudyBrief() {
+        return brief()
+      },
+      async writeCaseStudyContinuation(input: { user: string; corrections?: string[] }) {
+        const old = input.corrections?.[0]?.split('The continuation page you wrote:\n')[1]
+        if (old) return JSON.parse(old) as ContinuationPage
+        // Pages with no earlier version (the later slices) get a fresh page from their own sources.
+        const ids = [
+          ...String(JSON.parse(input.user).sources).matchAll(/Source chunk ID: ([^;]+);/g),
+        ]
+        return { ...mockContinuationBlocks([ids[0][1]], 'Fresh'), summary: 'Fresh summary.' }
+      },
+    }
+    const { ctx } = setup()
+    const writer = new PortfolioWriter(provider as never)
+    const pool = Array.from({ length: 9 }, (_, i) => chunk(i))
+    // The existing page cites chunks from the first and the last slice of the pool.
+    const existingPage = {
+      ...mockContinuationBlocks(['c0', 'c7', 'c8'], 'Page 1'),
+      summary: 'Old summary.',
+    } as ContinuationPage
+    const written = {
+      page: { ...brief(), continuations: [existingPage] },
+      attempts: 0,
+      tokens: 0,
+      notes: [] as string[],
+      supplied: pool,
+    }
+    const result = await writer.adjust(ctx, plan, 0, written, [], [], 'expand')
+    const rewritten = result.page.continuations ?? []
+    assert.lengthOf(rewritten, 1)
+    const kept = new Set(citedChunks(rewritten[0]))
+    for (const id of ['c0', 'c7', 'c8']) assert.isTrue(kept.has(id), `${id} was removed`)
+    assert.notInclude(result.notes.join(' '), 'was not supplied')
   })
 })
