@@ -26,6 +26,7 @@ import {
   renderKey,
   signupKey,
   throttleMessage,
+  emailChangeKey,
   verificationResendKey,
 } from '#services/security/throttle_policy'
 
@@ -123,6 +124,18 @@ export const passwordResetIpThrottle = limiter.define('passwordResetIp', (ctx) =
     .usingKey(passwordResetIpKey(ip(ctx)))
     .limitExceeded(friendly('password reset requests'))
 )
+
+/**
+ * Per user: 5 email changes per hour. Each change sends a verification mail to the new address.
+ * Not a middleware: the settings controller consumes it only when the email actually changes.
+ * Pair it with `.throttle('emailChange', ctx)`.
+ */
+export const emailChangeThrottle = (ctx: HttpContext) =>
+  limiter
+    .allowRequests(5)
+    .every('1 hour')
+    .usingKey(emailChangeKey(userId(ctx), ip(ctx)))
+    .limitExceeded(friendly('email changes'))
 
 /** Per user: 3 verification mails per 15 minutes. */
 export const verificationResendThrottle = limiter.define('verificationResend', (ctx) =>
