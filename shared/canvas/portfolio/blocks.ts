@@ -392,7 +392,7 @@ export function statLayout(b: StatRowBlock, extra = 0) {
       1,
       ...b.items
         .slice(r * cols, r * cols + cols)
-        .map((i) => Math.min(lc(i.label, w, 'statLabel'), c.labelLines))
+        .map((i) => Math.min(lc(i.label + markRoom(i.chunks), w, 'statLabel'), c.labelLines))
     )
   )
   const rowH = rowLines.map(
@@ -612,7 +612,7 @@ export function keyFigureLayout(b: KeyFigureBlock, extra = 0) {
   const c = CONT.keyFigure
   const valueW = Math.ceil(textWidth(b.value, spec('keyValue')))
   const labelW = CONTENT_W - c.pad * 2 - c.bar - valueW - c.gap
-  const labelLines = Math.min(lc(b.label, labelW, 'keyLabel'), c.labelLines)
+  const labelLines = Math.min(lc(b.label + markRoom(b.chunks), labelW, 'keyLabel'), c.labelLines)
   const inner = Math.max(line('keyValue'), labelLines * line('keyLabel') + c.tagGap + c.tagH)
   return { valueW, labelW, labelLines, h: c.pad * 2 + inner + extra }
 }
@@ -981,7 +981,15 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
       const { inner } = statLayout(block)
       block.items.forEach((item, k) => {
         add(`items[${k}].value`, item, 'value', inner, 'statValue', 1)
-        add(`items[${k}].label`, item, 'label', inner, 'statLabel', CONT.statRow.labelLines)
+        add(
+          `items[${k}].label`,
+          item,
+          'label',
+          inner,
+          'statLabel',
+          CONT.statRow.labelLines,
+          item.chunks
+        )
       })
       break
     }
@@ -1092,7 +1100,7 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
     case 'keyFigure': {
       const { labelW } = keyFigureLayout(block)
       add('value', block, 'value', CONTENT_W / 2, 'keyValue', 1)
-      add('label', block, 'label', labelW, 'keyLabel', CONT.keyFigure.labelLines)
+      add('label', block, 'label', labelW, 'keyLabel', CONT.keyFigure.labelLines, block.chunks)
       break
     }
     case 'metricVsBaseline': {

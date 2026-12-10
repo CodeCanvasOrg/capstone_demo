@@ -118,6 +118,50 @@ test.group('Portfolio web renderer', () => {
     assert.include(html, 'repeat(2,minmax(0,1fr))')
   })
 
+  test('a citation on a big figure sits in its caption, never in the figure', async ({
+    assert,
+  }) => {
+    const blocks = [
+      {
+        type: 'statRow' as const,
+        items: [
+          {
+            value: '173',
+            label: 'files processed',
+            evidence: 'measured' as const,
+            chunks: ['sample-r01'],
+          },
+          {
+            value: '4 of 5',
+            label: 'completed unaided',
+            evidence: 'measured' as const,
+            chunks: [],
+          },
+        ],
+      },
+      {
+        type: 'keyFigure' as const,
+        value: '97%',
+        label: 'fewer errors',
+        evidence: 'estimated' as const,
+        chunks: ['sample-r01'],
+      },
+    ]
+    const html = await renderPortfolioWebHtml(
+      input([withContinuations([page('P', { lead: 'L', blocks })])]),
+      brand
+    )
+    const sup = 'sup class="ref"'
+    const stats = [...html.matchAll(/<p class="v">([\s\S]*?)<\/p><p class="c">([\s\S]*?)<\/p>/g)]
+    assert.isAtLeast(stats.length, 2)
+    for (const [, value] of stats) assert.notInclude(value, sup)
+    assert.include(stats[0][2], sup)
+    assert.notInclude(stats[1][2], sup)
+    const kv = html.match(/<p class="kv">([\s\S]*?)<\/p><div><p class="kl">([\s\S]*?)<\/p>/)!
+    assert.notInclude(kv[1], sup)
+    assert.include(kv[2], sup)
+  })
+
   test('steps are a numbered table, cards and columns stack, every other block keeps its text', async ({
     assert,
   }) => {

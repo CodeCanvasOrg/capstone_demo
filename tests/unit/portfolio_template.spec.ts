@@ -552,6 +552,29 @@ test.group('portfolio template: continuation page', () => {
     assert.isAbove(ey(5), ey(4))
   })
 
+  test('a stat citation sits on its caption, never on the figure', ({ assert }) => {
+    const canvas = withBlocks({}, [
+      {
+        type: 'statRow',
+        items: [
+          { value: '173', label: 'a caption', evidence: 'measured', chunks: ['sample-r01'] },
+          { value: '4 of 5', label: 'a caption', evidence: 'measured', chunks: [] },
+        ],
+      },
+    ])
+    const cites = (f: Frame | undefined) => {
+      let n = 0
+      if (f?.kind === 'text')
+        walkNodes(f.doc, (node) => {
+          if (node.type === 'sourceCitation') n++
+        })
+      return n
+    }
+    assert.equal(cites(frame(canvas, 2, 'entry.blocks.1.items.1.value')), 0)
+    assert.equal(cites(frame(canvas, 2, 'entry.blocks.1.items.1.label')), 1)
+    assert.equal(cites(frame(canvas, 2, 'entry.blocks.1.items.2.label')), 0)
+  })
+
   test('the callout is a light box with a gold edge, never a navy fill', ({ assert }) => {
     const callout = {
       type: 'callout',

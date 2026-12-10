@@ -157,7 +157,7 @@ function stats(b: StatRowBlock, d: Draw) {
   return `<div class="stats" style="--n:${n}">${b.items
     .map((item) => {
       const tone = (item.tone as StatTone | undefined) ?? 'neutral'
-      return `<div class="stat tone-${tone}"><p class="v">${esc(item.value)}${d.refs.mark(item.chunks, true)}</p><p class="c">${esc(item.label)}</p></div>`
+      return `<div class="stat tone-${tone}"><p class="v">${esc(item.value)}</p><p class="c">${esc(item.label)}${d.refs.mark(item.chunks, true)}</p></div>`
     })
     .join('')}</div>`
 }
@@ -272,9 +272,9 @@ function renderBlock(block: Block, d: Draw): string {
         .join('')}</dl>`
     }
     case 'keyFigure':
-      return `<div class="keyfig"><p class="kv">${esc(block.value)}${d.refs.mark(block.chunks, true)}</p><div><p class="kl">${esc(block.label)}</p>${pill(block.evidence)}</div></div>`
+      return `<div class="keyfig"><p class="kv">${esc(block.value)}</p><div><p class="kl">${esc(block.label)}${d.refs.mark(block.chunks, true)}</p>${pill(block.evidence)}</div></div>`
     case 'metricVsBaseline':
-      return `<div class="metric"><p class="cl">${esc(block.metric)}</p><div class="pair"><div><p class="v">${esc(block.value)}${d.refs.mark(block.chunks, true)}</p><p class="c">This work</p></div><div><p class="v">${esc(block.baseline)}</p><p class="c">${esc(block.baselineLabel ?? 'Baseline')}</p></div></div>${pill(block.evidence)}</div>`
+      return `<div class="metric"><p class="cl">${esc(block.metric)}</p><div class="pair"><div><p class="v">${esc(block.value)}</p><p class="c">This work${d.refs.mark(block.chunks, true)}</p></div><div><p class="v">${esc(block.baseline)}</p><p class="c">${esc(block.baselineLabel ?? 'Baseline')}</p></div></div>${pill(block.evidence)}</div>`
     case 'newsSummary':
       return `<div class="news">${block.date ? `<p class="cl">${esc(block.date)}</p>` : ''}<p>${esc(block.sentences.join(' '))}${d.refs.mark(block.chunks)}</p></div>`
   }
