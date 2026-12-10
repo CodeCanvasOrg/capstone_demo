@@ -43,7 +43,7 @@ export default class DocumentCanvasesController {
       document: { id: doc.id, title: doc.title },
       workspaceId: workspaceAccess!.workspaceId,
       state,
-      textEditing: service.textEditing(doc),
+      textEditing: await service.textEditing(doc),
       brand: brand ? { palette: brand.palette, fonts: brand.fonts.map((f) => f.family) } : null,
       generation: await this.generation(workspaceAccess!, doc.id, selection.options.canvas),
     })

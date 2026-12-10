@@ -1,5 +1,5 @@
 import { test } from '@japa/runner'
-import { createdAsCanvas } from '../../shared/canvas/canvas_only.ts'
+import { canvasOnly } from '../../shared/canvas/canvas_only.ts'
 import { summarizeCanvas } from '../../shared/canvas/overview.ts'
 import type { CanvasDocument } from '../../shared/canvas/model.ts'
 
@@ -90,12 +90,22 @@ test.group('canvas overview', () => {
     assert.deepEqual(summary.citedChunkIds, [])
   })
 
-  test('only the brochure outline marks a case study as created in the canvas', ({ assert }) => {
-    const outline = (format?: string) => ({ outline: { definition: { format } } })
-    assert.isTrue(createdAsCanvas(outline('brochure_entry')))
-    assert.isFalse(createdAsCanvas(outline('branded_entry')))
-    assert.isFalse(createdAsCanvas(outline()))
-    assert.isFalse(createdAsCanvas({ instructions: 'x' }))
-    assert.isFalse(createdAsCanvas(null))
+  test('a brochure case study is canvas-only only when the canvas laid it out', ({ assert }) => {
+    const brochure = { outline: { definition: { format: 'brochure_entry' } } }
+    const canvasOptions = { brochure: null, canvas: { depth: 'standard' } }
+    const rule = (templateSetup: unknown, layoutOptions: unknown = null, hasRuns = false) =>
+      canvasOnly({ templateSetup, layoutOptions, hasRuns })
+    // Stored canvas options or a generation run: canvas-only.
+    assert.isTrue(rule(brochure, canvasOptions))
+    assert.isTrue(rule(brochure, null, true))
+    // Brochure outline without either (created while canvas generation was off): text editing stays.
+    assert.isFalse(rule(brochure))
+    assert.isFalse(rule(brochure, { brochure: { source: 'ai', pages: ['auto'] } }))
+    assert.isFalse(rule(brochure, { canvas: null }))
+    // No brochure outline: never canvas-only, even with canvas options or runs.
+    assert.isFalse(rule({ outline: { definition: { format: 'branded_entry' } } }, canvasOptions))
+    assert.isFalse(rule({ outline: { definition: {} } }, null, true))
+    assert.isFalse(rule({ instructions: 'x' }, canvasOptions, true))
+    assert.isFalse(rule(null, canvasOptions, true))
   })
 })

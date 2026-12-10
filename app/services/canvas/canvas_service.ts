@@ -6,6 +6,7 @@ import DocumentCanvas, { type CanvasSource } from '#models/document_canvas'
 import DocumentCanvasDraft from '#models/document_canvas_draft'
 import DocumentImage from '#models/document_image'
 import DocumentLayout from '#models/document_layout'
+import CanvasGenerationRun from '#models/canvas_generation_run'
 import DocumentVersion from '#models/document_version'
 import VersionService, { type AttachedVersionData } from '#services/documents/version_service'
 import PublicationContentService from '#services/documents/publication_content_service'
@@ -26,7 +27,11 @@ import {
   type CanvasDocument,
   type TipTapBlock,
 } from '../../../shared/canvas/model.ts'
-import { CANVAS_ONLY_MESSAGE, createdAsCanvas } from '../../../shared/canvas/canvas_only.ts'
+import {
+  CANVAS_ONLY_MESSAGE,
+  canvasOnly,
+  hasBrochureOutline,
+} from '../../../shared/canvas/canvas_only.ts'
 import { hashOf } from '../../../shared/layout/hash.ts'
 import type { PublicationDocument } from '../../../shared/publication/content.ts'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -108,11 +113,36 @@ export default class CanvasService {
   }
 
   /**
-   * Whether the text editor is open to this case study: only for a plain text document (or when
-   * the canvas is off). A case study created in the canvas is edited there only.
+   * Whether the case study is canvas-only (see `canvasOnly` in shared/canvas/canvas_only.ts). The
+   * layout and run rows are read only for a brochure outline, so other documents cost no query.
    */
-  textEditing(doc: Pick<Document, 'templateSetup'>) {
-    return !canvasEnabled() || !createdAsCanvas(doc.templateSetup)
+  async isCanvasOnly(doc: Pick<Document, 'id' | 'workspaceId' | 'templateSetup'>) {
+    if (!hasBrochureOutline(doc.templateSetup)) return false
+    const layout = await DocumentLayout.query()
+      .where({ workspaceId: doc.workspaceId, documentId: doc.id })
+      .select('options')
+      .first()
+    // Stored canvas options already say the pipeline laid it out, so the runs are checked only without them.
+    const stored = ((layout?.options as { canvas?: unknown } | undefined)?.canvas ?? null) !== null
+    const hasRuns =
+      !stored &&
+      (await CanvasGenerationRun.query()
+        .where({ workspaceId: doc.workspaceId, documentId: doc.id })
+        .select('id')
+        .first()) !== null
+    return canvasOnly({
+      templateSetup: doc.templateSetup,
+      layoutOptions: layout?.options ?? null,
+      hasRuns,
+    })
+  }
+
+  /**
+   * Whether the text editor is open to this case study: only for a plain text document (or when
+   * the canvas is off). A canvas-only case study is edited in the canvas alone.
+   */
+  async textEditing(doc: Pick<Document, 'id' | 'workspaceId' | 'templateSetup'>) {
+    return !canvasEnabled() || !(await this.isCanvasOnly(doc))
   }
 
   async mode(workspaceId: string, documentId: string, trx?: TransactionClientContract) {
@@ -218,7 +248,7 @@ export default class CanvasService {
   async disable(context: WorkspaceAccessContext, documentId: string) {
     this.assertEnabled()
     const doc = await new AccessService().document(context, documentId)
-    if (createdAsCanvas(doc.templateSetup)) throw conflict(CANVAS_ONLY_MESSAGE)
+    if (await this.isCanvasOnly(doc)) throw conflict(CANVAS_ONLY_MESSAGE)
     await this.setMode(context, documentId, 'flow')
     await DocumentCanvasDraft.query()
       .where({ documentId, workspaceId: context.workspaceId })

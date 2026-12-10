@@ -375,6 +375,34 @@ test.group('Document canvases', (group) => {
     assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'canvas')
   })
 
+  test('a brochure case study made while canvas generation was off keeps its text editor', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    // The brochure outline, but no canvas options and no generation run: created in flow mode.
+    await brochure(a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    assert.deepInclude(view.body().props.canvas, {
+      mode: 'flow',
+      textEditing: true,
+      overview: null,
+    })
+    const res = await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)
+    res.assertStatus(200)
+    assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'flow')
+  })
+
   test('a plain text document keeps the text editor and the switch', async ({ client, assert }) => {
     const a = await account()
     const view = async () =>

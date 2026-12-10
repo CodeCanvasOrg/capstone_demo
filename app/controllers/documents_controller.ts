@@ -126,7 +126,7 @@ export default class DocumentsController {
       .where({ workspaceId: workspaceAccess!.workspaceId, documentId: document.id })
       .orderBy('createdAt', 'desc')
       .limit(20)
-    const textEditing = new CanvasService().textEditing(document)
+    const textEditing = await new CanvasService().textEditing(document)
     const availableFiles = await workspaceFiles(workspaceAccess!.workspaceId, document.projectId)
     return inertia.render('documents/edit', {
       unavailableEvidence,
