@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { EVIDENCE_KINDS, evidenceKind, type SlotBudget } from '../copy_rules.ts'
 import { charsPerLine, hasOverlongWord, lineCount, textWidth, trimToLines } from './measure.ts'
-import { BLOCK_TYPE, CONT, CONTENT_W, type BlockRole, type TypeSpec } from './tokens.ts'
+import { BLOCK_TYPE, CONT, CONTENT_W, PAGE_HEAD, type BlockRole, type TypeSpec } from './tokens.ts'
 
 /**
  * The continuation page's block library. The writer picks an ordered list of blocks from these
@@ -45,10 +45,10 @@ export const evidenceTagSchema = z.preprocess(
 
 export const sectionHeaderSchema = z.object({
   type: z.literal('sectionHeader'),
-  /** Small navy band with the section's title (never a page hero). */
+  /** A plain bold section heading (never a page hero); `label` is a small eyebrow above it. */
   title: text(60),
   label: optional(28),
-  /** One or two lines under the band saying what this page adds. */
+  /** One or two lines under the heading saying what this page adds. */
   lead: optional(170),
 })
 
@@ -59,6 +59,8 @@ export const statRowSchema = z.object({
       z.object({
         value: text(14),
         label: text(70),
+        /** Sentiment colour of the figure: navy (neutral, the default), red for a problem, green for a positive outcome. */
+        tone: z.enum(['neutral', 'negative', 'positive']).optional(),
         evidence: evidenceTagSchema,
         /** How the figure reads: a gain is positive, a cost or a loss negative; absent reads as neutral. */
         tone: z.enum(['neutral', 'negative', 'positive']).optional(),
@@ -66,7 +68,7 @@ export const statRowSchema = z.object({
       })
     )
     .min(2)
-    .max(4),
+    .max(8),
 })
 
 export const twoColumnSchema = z.object({
@@ -103,6 +105,8 @@ export const calloutSchema = z.object({
   type: z.enum(['callout', 'quote']),
   tone: z.enum(['yellow', 'navy']).default('yellow'),
   kind: z.enum(['quote', 'insight']).default('insight'),
+  /** Small uppercase label; by default "Key insight" or "In their words". */
+  label: optional(24),
   text: text(230),
   attribution: optional(60),
   chunks: ids,
@@ -367,28 +371,46 @@ export const markRoom = (chunks: readonly string[]) =>
 
 export function headerLayout(b: SectionHeaderBlock, extra = 0) {
   const c = CONT.header
-  const band =
-    c.band * 2 + (b.label ? line('bandLabel') + c.labelGap : 0) + line('bandTitle') + extra
   const leadLines = b.lead ? Math.min(lc(b.lead, CONTENT_W, 'lead'), c.leadLines) : 0
+  const head = (b.label ? line('eyebrow') + c.labelGap : 0) + line('heading')
   return {
-    band,
+    head,
     leadLines,
-    h: band + (leadLines ? c.leadGap + leadLines * line('lead') : 0),
+    h: head + (leadLines ? c.leadGap + leadLines * line('lead') : 0) + extra,
   }
 }
+
+/** Columns of a stat grid: up to four across, five or six as 3 + 3, seven or eight as 4 + 4. */
+export const statCols = (n: number) => (n <= 4 ? n : n <= 6 ? 3 : 4)
 
 export function statLayout(b: StatRowBlock, extra = 0) {
   const c = CONT.statRow
   const n = b.items.length
-  const w = evenW(n, c.gap)
-  const inner = w - c.pad * 2
-  const labelLines = Math.max(
-    1,
-    ...b.items.map((i) => Math.min(lc(i.label, inner, 'statLabel'), c.labelLines))
+  const cols = statCols(n)
+  const rows = Math.ceil(n / cols)
+  const w = evenW(cols, c.gap)
+  const rowLines = Array.from({ length: rows }, (_, r) =>
+    Math.max(
+      1,
+      ...b.items
+        .slice(r * cols, r * cols + cols)
+        .map((i) => Math.min(lc(i.label, w, 'statLabel'), c.labelLines))
+    )
   )
-  const content =
-    line('statValue') + c.valueGap + labelLines * line('statLabel') + c.tagGap + c.tagH
-  return { n, w, inner, labelLines, h: c.bar + c.pad * 2 + content + extra }
+  const rowH = rowLines.map(
+    (lines) =>
+      c.rule + c.padTop + line('statValue') + c.valueGap + lines * line('statLabel') + extra / rows
+  )
+  return {
+    n,
+    cols,
+    rows,
+    w,
+    inner: w,
+    rowLines,
+    rowH,
+    h: rowH.reduce((a, v) => a + v, 0) + c.rowGap * (rows - 1),
+  }
 }
 
 export function columnsLayout(b: TwoColumnBlock, extra = 0) {
@@ -406,24 +428,25 @@ export function columnsLayout(b: TwoColumnBlock, extra = 0) {
 }
 
 const TITLE_ROOM = 6
-const titleH = (title?: string) => (title ? line('label') + TITLE_ROOM : 0)
+const titleH = (title?: string) => (title ? line('heading') + TITLE_ROOM : 0)
 
+/** A numbered table: number, bold title and description per row, hairlines between rows. */
 export function stepsLayout(b: StepsBlock, extra = 0) {
   const c = CONT.steps
-  const w = CONTENT_W - c.rail
-  const heights = b.items.map((item) => {
-    const lines = Math.min(lc(item.body + markRoom(item.chunks), w, 'small'), c.bodyLines)
-    return Math.max(c.minItem, 3 + line('itemTitle') + c.titleGap + lines * line('small'))
-  })
-  const gap = c.gap + (b.items.length > 1 ? extra / (b.items.length - 1) : 0)
+  const w = CONTENT_W - c.numberW - c.titleW
+  const titleW = c.titleW - 10
+  const lines = b.items.map((item) => ({
+    title: Math.min(lc(item.title, titleW, 'itemTitle'), c.titleLines),
+    body: Math.min(lc(item.body + markRoom(item.chunks), w, 'small'), c.bodyLines),
+  }))
+  const heights = lines.map(
+    (l) =>
+      c.padY * 2 +
+      Math.max(l.title * line('itemTitle'), l.body * line('small')) +
+      extra / b.items.length
+  )
   const head = titleH(b.title)
-  return {
-    w,
-    heights,
-    gap,
-    head,
-    h: head + heights.reduce((a, v) => a + v, 0) + gap * (b.items.length - 1),
-  }
+  return { w, titleW, lines, heights, head, h: head + heights.reduce((a, v) => a + v, 0) }
 }
 
 /** Columns of a card grid: a row for 2 or 3, a 2 by 2 grid for 4, three across for 5 or 6. */
@@ -457,21 +480,22 @@ export function cardsLayout(b: CardsBlock, extra = 0) {
   }
 }
 
-export const calloutRole = (b: Pick<CalloutBlock, 'tone'>): BlockRole =>
-  b.tone === 'navy' ? 'quoteNavy' : 'quote'
+export const calloutRole = (b: Pick<CalloutBlock, 'kind'>): BlockRole =>
+  b.kind === 'quote' ? 'quote' : 'calloutText'
 
-export const calloutLabel = (b: Pick<CalloutBlock, 'kind'>) =>
-  b.kind === 'quote' ? 'In their words' : 'Key insight'
+export const calloutLabel = (b: Pick<CalloutBlock, 'kind' | 'label'>) =>
+  b.label || (b.kind === 'quote' ? 'In their words' : 'Key insight')
 
 export function calloutLayout(b: CalloutBlock, extra = 0) {
   const c = CONT.callout
-  const w = CONTENT_W - c.pad * 2
-  const lines = Math.min(lc(b.text + markRoom(b.chunks), w, calloutRole(b)), c.textLines)
+  const w = CONTENT_W - c.padX * 2 - c.bar
+  const role = calloutRole(b)
+  const lines = Math.min(lc(b.text + markRoom(b.chunks), w, role), c.textLines)
   const h =
-    c.pad * 2 +
-    line('bandLabel') +
+    c.padY * 2 +
+    line('calloutLabel') +
     c.labelGap +
-    lines * BLOCK_TYPE.quote.line +
+    lines * line(role) +
     (b.attribution ? c.attrGap + line('attribution') : 0) +
     extra
   return { w, lines, h }
@@ -589,7 +613,7 @@ export function metaLayout(b: ResearchMetaBlock, extra = 0) {
 export function keyFigureLayout(b: KeyFigureBlock, extra = 0) {
   const c = CONT.keyFigure
   const valueW = Math.ceil(textWidth(b.value, spec('keyValue')))
-  const labelW = CONTENT_W - c.pad * 2 - valueW - c.gap
+  const labelW = CONTENT_W - c.pad * 2 - c.bar - valueW - c.gap
   const labelLines = Math.min(lc(b.label, labelW, 'keyLabel'), c.labelLines)
   const inner = Math.max(line('keyValue'), labelLines * line('keyLabel') + c.tagGap + c.tagH)
   return { valueW, labelW, labelLines, h: c.pad * 2 + inner + extra }
@@ -672,26 +696,26 @@ export function blockHeight(block: Block, extra = 0): number {
 export function maxStretch(block: Block): number {
   switch (block.type) {
     case 'sectionHeader':
-      return 8
+      return 0
     case 'statRow':
-      return 16
+      return 14 * statLayout(block).rows
     case 'twoColumn':
       return 0
     case 'steps':
     case 'howItWorks':
-      return (block.items.length - 1) * 6
+      return block.items.length * 4
     case 'cards':
     case 'audience':
     case 'features':
       return 12 * Math.ceil(block.items.length / cardCols(block.items.length))
     case 'callout':
     case 'quote':
-      return 20
+      return 28
     case 'comparison':
-      return block.rows.length * 4
+      return block.rows.length * 6
     case 'bulletList':
     case 'whatThisEnables':
-      return (block.items.length - 1) * 3
+      return (block.items.length - 1) * 4
     case 'figure':
       return 20
     case 'roadmap':
@@ -712,8 +736,50 @@ export function maxStretch(block: Block): number {
 
 // ---------------------------------------------------------------- page layout
 
-/** Points between the top and the bottom of the stack. */
+/** Points between the top and the bottom of the stack under the shortest header. */
 export const CONT_SPACE = CONT.bottom - CONT.top
+
+/**
+ * The continuation page's header zone: the title takes one or two lines and an optional lead
+ * paragraph up to four more; the blocks start under it, so a longer header leaves less room.
+ */
+export function pageHead(title: string, lead?: string) {
+  const titleLines = Math.min(
+    Math.max(lineCount(title, CONTENT_W, spec('pageTitle')), 1),
+    PAGE_HEAD.title.maxLines
+  )
+  const leadLines = lead?.trim()
+    ? Math.min(lc(lead, CONTENT_W, 'pageLead'), PAGE_HEAD.leadLines)
+    : 0
+  const ruleY = PAGE_HEAD.title.y + titleLines * PAGE_HEAD.title.line + PAGE_HEAD.ruleGap
+  const leadY = ruleY + PAGE_HEAD.rule.h + PAGE_HEAD.leadGap
+  const bottom = leadLines ? leadY + leadLines * line('pageLead') : ruleY + PAGE_HEAD.rule.h
+  return { titleLines, leadLines, ruleY, leadY, top: bottom + PAGE_HEAD.after }
+}
+
+/**
+ * The lead of a page and the blocks that follow it. A page without its own `lead` takes the lead of
+ * a first `sectionHeader` block (the first plain text of the page), which is then printed as a
+ * heading alone.
+ */
+export function splitLead(page: { lead?: string; blocks: readonly Block[] }): {
+  lead?: string
+  blocks: Block[]
+} {
+  const [first, ...rest] = page.blocks
+  if (page.lead?.trim()) return { lead: page.lead, blocks: [...page.blocks] }
+  if (first?.type === 'sectionHeader' && first.lead?.trim()) {
+    const { lead, ...heading } = first
+    return { lead, blocks: [heading as Block, ...rest] }
+  }
+  return { blocks: [...page.blocks] }
+}
+
+/** Top of the blocks of a page, in points. */
+export const pageTop = (page: { title: string; lead?: string; blocks: readonly Block[] }) => {
+  const { lead } = splitLead(page)
+  return pageHead(page.title, lead).top
+}
 
 export type Placed = { block: Block; y: number; h: number; extra: number }
 
@@ -743,7 +809,7 @@ export function normalizeBlocks(blocks: readonly Block[], imageCount = 0): Block
         if (imageCount < 1) continue
         break
       case 'statRow': {
-        block.items = block.items.slice(0, 4)
+        block.items = block.items.slice(0, 8)
         const inner = statLayout(block).inner
         block.items = block.items.filter(
           (i) =>
@@ -816,24 +882,29 @@ const stackHeight = (blocks: readonly Block[]) =>
  * at CONT.gapCap), then as each block's own padding or item spacing, so a slightly short page still
  * ends at the foot of the page instead of leaving white above the footer.
  */
-export function layoutBlocks(blocks: readonly Block[], imageCount = 0): BlockLayout {
+export function layoutBlocks(
+  blocks: readonly Block[],
+  imageCount = 0,
+  top: number = CONT.top
+): BlockLayout {
+  const space = CONT.bottom - top
   let kept = normalizeBlocks(blocks, imageCount)
   const dropped: Block[] = []
-  while (kept.length > 1 && stackHeight(kept) > CONT_SPACE) {
+  while (kept.length > 1 && stackHeight(kept) > space) {
     const type = DROP_ORDER.find((t) => kept.some((b) => b.type === t))!
     const at = kept.map((b) => b.type).lastIndexOf(type)
     dropped.push(kept[at])
     kept = kept.filter((_, i) => i !== at)
   }
   const natural = stackHeight(kept)
-  const slack = Math.max(CONT_SPACE - natural, 0)
+  const slack = Math.max(space - natural, 0)
   const gaps = Math.max(kept.length - 1, 0)
   const gapExtra = gaps ? Math.min(CONT.gapCap, slack / gaps) : 0
   const rest = slack - gapExtra * gaps
   const stretch = kept.map(maxStretch)
   const room = stretch.reduce((a, v) => a + v, 0)
   const f = room > 0 ? Math.min(1, rest / room) : 0
-  let y = CONT.top
+  let y = top
   const placed = kept.map((block, i): Placed => {
     const extra = stretch[i] * f
     const h = blockHeight(block, extra)
@@ -841,15 +912,13 @@ export function layoutBlocks(blocks: readonly Block[], imageCount = 0): BlockLay
     y += h + CONT.gap + gapExtra
     return at
   })
-  const bottom = placed.length
-    ? placed[placed.length - 1].y + placed[placed.length - 1].h
-    : CONT.top
+  const bottom = placed.length ? placed[placed.length - 1].y + placed[placed.length - 1].h : top
   return {
     placed,
     dropped,
     natural,
-    naturalFill: Math.min(natural / CONT_SPACE, 1),
-    fill: Math.min((bottom - CONT.top) / CONT_SPACE, 1),
+    naturalFill: Math.min(natural / space, 1),
+    fill: Math.min((bottom - top) / space, 1),
   }
 }
 
@@ -895,8 +964,8 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
   }
   switch (block.type) {
     case 'sectionHeader':
-      add('title', block, 'title', CONTENT_W - CONT.header.padX * 2, 'bandTitle', 1)
-      add('label', block, 'label', CONTENT_W - CONT.header.padX * 2, 'bandLabel', 1)
+      add('title', block, 'title', CONTENT_W, 'heading', 1)
+      add('label', block, 'label', CONTENT_W, 'eyebrow', 1)
       add('lead', block, 'lead', CONTENT_W, 'lead', CONT.header.leadLines)
       break
     case 'statRow': {
@@ -917,10 +986,10 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
     }
     case 'steps':
     case 'howItWorks': {
-      const { w } = stepsLayout(block)
-      add('title', block, 'title', CONTENT_W, 'label', 1)
+      const { w, titleW } = stepsLayout(block)
+      add('title', block, 'title', CONTENT_W, 'heading', 1)
       block.items.forEach((item, k) => {
-        add(`items[${k}].title`, item, 'title', w, 'itemTitle', 1)
+        add(`items[${k}].title`, item, 'title', titleW, 'itemTitle', CONT.steps.titleLines)
         add(`items[${k}].body`, item, 'body', w, 'small', CONT.steps.bodyLines, item.chunks)
       })
       break
@@ -929,7 +998,7 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
     case 'audience':
     case 'features': {
       const { inner } = cardsLayout(block)
-      add('title', block, 'title', CONTENT_W, 'label', 1)
+      add('title', block, 'title', CONTENT_W, 'heading', 1)
       block.items.forEach((item, k) => {
         add(`items[${k}].title`, item, 'title', inner, 'itemTitle', 1)
         add(`items[${k}].body`, item, 'body', inner, 'small', CONT.cards.bodyLines, item.chunks)
@@ -940,13 +1009,14 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
     case 'quote': {
       const { w } = calloutLayout(block)
       add('text', block, 'text', w, calloutRole(block), CONT.callout.textLines, block.chunks)
+      add('label', block, 'label', w, 'calloutLabel', 1)
       add('attribution', block, 'attribution', w, 'attribution', 1)
       break
     }
     case 'comparison': {
       const widths = comparisonWidths(block.columns.length)
       const cell = CONT.comparison.cellPad * 2
-      add('title', block, 'title', CONTENT_W, 'label', 1)
+      add('title', block, 'title', CONTENT_W, 'heading', 1)
       block.rows.forEach((row, r) =>
         row.cells.forEach((_, k) =>
           add(
@@ -964,7 +1034,7 @@ export function fieldsOf(block: Block, i: number): BlockField[] {
     case 'bulletList':
     case 'whatThisEnables': {
       const { w } = listLayout(block)
-      add('title', block, 'title', CONTENT_W, 'label', 1)
+      add('title', block, 'title', CONTENT_W, 'heading', 1)
       block.items.forEach((_, k) =>
         add(
           `items[${k}]`,
@@ -1064,9 +1134,13 @@ export function blocksOverBudget(blocks: readonly Block[]): BudgetIssue[] {
 }
 
 /** Points by which the page's stack is taller than the page (0 when it fits). */
-export function heightOverrun(blocks: readonly Block[], imageCount = 0): number {
+export function heightOverrun(
+  blocks: readonly Block[],
+  imageCount = 0,
+  top: number = CONT.top
+): number {
   const kept = normalizeBlocks(blocks, imageCount)
-  return Math.max(Math.ceil(stackHeight(kept) - CONT_SPACE), 0)
+  return Math.max(Math.ceil(stackHeight(kept) - (CONT.bottom - top)), 0)
 }
 
 /**
@@ -1076,7 +1150,8 @@ export function heightOverrun(blocks: readonly Block[], imageCount = 0): number 
  */
 export function fitBlocks(
   blocks: readonly Block[],
-  imageCount = 0
+  imageCount = 0,
+  top: number = CONT.top
 ): { blocks: Block[]; notes: string[] } {
   const notes: string[] = []
   const next = normalizeBlocks(blocks, imageCount)
@@ -1094,7 +1169,7 @@ export function fitBlocks(
     }
   })
   const normalized = normalizeBlocks(next, imageCount)
-  const laid = layoutBlocks(normalized, imageCount)
+  const laid = layoutBlocks(normalized, imageCount, top)
   if (laid.dropped.length)
     notes.push(
       `${laid.dropped.map((b) => b.type).join(', ')} ${laid.dropped.length === 1 ? 'block was' : 'blocks were'} dropped: the page was too tall.`
@@ -1108,7 +1183,7 @@ export function blockSlotBudgets(): SlotBudget[] {
   const half = evenW(2, CONT.twoColumn.gap)
   const third = evenW(3, CONT.cards.gap) - CONT.cards.pad * 2
   const card = (evenW(2, CONT.cards.gap) - CONT.cards.pad * 2 + third) / 2
-  const stat = evenW(3, CONT.statRow.gap) - CONT.statRow.pad * 2
+  const stat = evenW(4, CONT.statRow.gap)
   return [
     { name: 'sectionHeader.title', maxChars: 56 },
     {
@@ -1131,7 +1206,7 @@ export function blockSlotBudgets(): SlotBudget[] {
     {
       name: 'steps.items[].body',
       maxLines: CONT.steps.bodyLines,
-      charsPerLine: cpl(CONTENT_W - CONT.steps.rail, 'small') - 2,
+      charsPerLine: cpl(CONTENT_W - CONT.steps.numberW - CONT.steps.titleW, 'small') - 2,
     },
     { name: 'cards.items[].title', maxChars: 34 },
     {
@@ -1142,7 +1217,7 @@ export function blockSlotBudgets(): SlotBudget[] {
     {
       name: 'callout.text',
       maxLines: CONT.callout.textLines,
-      charsPerLine: cpl(CONTENT_W - CONT.callout.pad * 2, 'quote') - 2,
+      charsPerLine: cpl(CONTENT_W - CONT.callout.padX * 2 - CONT.callout.bar, 'calloutText') - 2,
     },
     { name: 'comparison.rows[].cells[]', maxChars: 56 },
     {

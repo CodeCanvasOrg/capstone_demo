@@ -1,4 +1,4 @@
-import type { FrameStyle, Sheet } from '../model.ts'
+import type { Sheet } from '../model.ts'
 import {
   calloutLabel,
   calloutLayout,
@@ -15,6 +15,8 @@ import {
   figureLayout,
   headerLayout,
   layoutBlocks,
+  pageHead,
+  splitLead,
   listLayout,
   roadmapLayout,
   statLayout,
@@ -57,11 +59,14 @@ import {
   HAIRLINE,
   HEADER,
   MARGIN,
+  PAGE_HEAD,
+  STAT_TONE_COLOR,
   blockStyle,
   pt,
   style,
   tone,
   type BlockRole,
+  type StatTone,
 } from './tokens.ts'
 
 /**
@@ -71,10 +76,18 @@ import {
  */
 
 const BLACK = tone('black')
+const NAVY = tone('navy')
 const line = (role: BlockRole) => BLOCK_TYPE[role].line
 
-/** The page header, in the entry design's own slots. */
-function header(b: SheetBuilder, number: string, label: string, title: string) {
+/** The page header, in the entry design's own slots: chip, eyebrow, headline, gold rule, lead. */
+function header(
+  b: SheetBuilder,
+  number: string,
+  label: string,
+  title: string,
+  head: ReturnType<typeof pageHead>,
+  lead?: string
+) {
   b.text(
     'entry.section_number',
     MARGIN,
@@ -97,18 +110,28 @@ function header(b: SheetBuilder, number: string, label: string, title: string) {
     250,
     TYPE_LINE.metaLabel,
     [paragraph(label)],
-    style('tagLabel', { color: BLACK })
+    style('tagLabel')
   )
   b.text(
     'entry.title',
     MARGIN,
-    HEADER.title.y,
-    HEADER.title.w,
-    HEADER.title.h,
+    PAGE_HEAD.title.y,
+    CONTENT_W,
+    head.titleLines * PAGE_HEAD.title.line,
     [paragraph(title)],
-    style('heading', { color: BLACK })
+    blockStyle('pageTitle')
   )
-  b.rect('rule', MARGIN, HEADER.rule.y, HEADER.rule.w, HEADER.rule.h, { fill: tone('gold') })
+  b.rect('rule', MARGIN, head.ruleY, PAGE_HEAD.rule.w, PAGE_HEAD.rule.h, { fill: tone('gold') })
+  if (lead)
+    b.text(
+      'entry.lead',
+      MARGIN,
+      head.leadY,
+      CONTENT_W,
+      head.leadLines * line('pageLead'),
+      [paragraph(lead)],
+      blockStyle('pageLead')
+    )
 }
 
 type Ctx = SheetContext & { images?: PortfolioImage[] }
@@ -126,7 +149,6 @@ type Draw = {
 const slot = (d: Draw, name: string) => `entry.blocks.${d.n}.${name}`
 const role = (d: Draw, name: string) => `blk${d.n}.${name}`
 const dark = { citeColor: BLACK, citeSize: 7 } as const
-const light: FrameStyle = { citeColor: tone('white'), citeSize: 7 }
 
 function sectionTitle(d: Draw, y: number, value: string, name = 'title') {
   d.b.text(
@@ -134,46 +156,34 @@ function sectionTitle(d: Draw, y: number, value: string, name = 'title') {
     MARGIN,
     y,
     CONTENT_W,
-    line('label'),
+    line('heading'),
     [paragraph(value)],
-    blockStyle('label')
+    blockStyle('heading')
   )
 }
 
 function drawHeader(d: Draw, block: SectionHeaderBlock) {
   const c = CONT.header
   const L = headerLayout(block, d.extra)
-  d.b.rect(role(d, 'band'), MARGIN, d.y, CONTENT_W, L.band, {
-    fill: tone('navy'),
-    radius: pt(c.bandRadius),
-  })
-  let y = d.y + c.band + d.extra / 2
+  let y = d.y
   if (block.label) {
     d.b.text(
       slot(d, 'label'),
-      MARGIN + c.padX,
+      MARGIN,
       y,
-      CONTENT_W - c.padX * 2,
-      line('bandLabel'),
+      CONTENT_W,
+      line('eyebrow'),
       [paragraph(block.label)],
-      blockStyle('bandLabel')
+      blockStyle('eyebrow')
     )
-    y += line('bandLabel') + c.labelGap
+    y += line('eyebrow') + c.labelGap
   }
-  d.b.text(
-    slot(d, 'title'),
-    MARGIN + c.padX,
-    y,
-    CONTENT_W - c.padX * 2,
-    line('bandTitle'),
-    [paragraph(block.title)],
-    blockStyle('bandTitle')
-  )
+  sectionTitle(d, y, block.title)
   if (block.lead)
     d.b.text(
       slot(d, 'lead'),
       MARGIN,
-      d.y + L.band + c.leadGap,
+      y + line('heading') + c.leadGap,
       CONTENT_W,
       L.leadLines * line('lead'),
       [paragraph(block.lead)],
@@ -181,51 +191,42 @@ function drawHeader(d: Draw, block: SectionHeaderBlock) {
     )
 }
 
+/** A stat grid: a thin navy rule over each cell, a figure coloured by its tone and a muted caption. */
 function drawStats(d: Draw, block: StatRowBlock) {
   const c = CONT.statRow
   const L = statLayout(block, d.extra)
-  block.items.forEach((item, i) => {
-    const x = MARGIN + i * (L.w + c.gap)
-    const at = (name: string) => slot(d, `items.${i + 1}.${name}`)
-    d.b.rect(role(d, `card${i + 1}`), x, d.y, L.w, L.h, { fill: tone('paper') })
-    d.b.rect(role(d, `bar${i + 1}`), x, d.y, L.w, c.bar, { fill: tone('gold') })
-    const top = d.y + c.bar + c.pad + d.extra / 2
-    d.b.text(
-      at('value'),
-      x + c.pad,
-      top,
-      L.inner,
-      line('statValue'),
-      [paragraph(item.value, ...d.cites(item.chunks, true))],
-      blockStyle('statValue', dark)
-    )
-    const labelY = top + line('statValue') + c.valueGap
-    d.b.text(
-      at('label'),
-      x + c.pad,
-      labelY,
-      L.inner,
-      L.labelLines * line('statLabel'),
-      [paragraph(item.label)],
-      blockStyle('statLabel')
-    )
-    const tag = TAG_LABEL[item.evidence] ?? String(item.evidence)
-    const pill = Math.ceil(textWidth(tag, BLOCK_TYPE.tag)) + 16
-    d.b.text(
-      at('tag'),
-      x + c.pad,
-      labelY + L.labelLines * line('statLabel') + c.tagGap,
-      Math.min(pill, L.inner),
-      c.tagH,
-      [paragraph(tag)],
-      blockStyle('tag', {
-        radius: pt(c.tagH / 2),
-        border: { width: pt(0.75), color: BLACK, style: 'solid' },
-        align: 'center',
-        valign: 'middle',
-      })
-    )
-  })
+  let y = d.y
+  for (let r = 0; r < L.rows; r++) {
+    block.items.slice(r * L.cols, r * L.cols + L.cols).forEach((item, k) => {
+      const i = r * L.cols + k
+      const x = MARGIN + k * (L.w + c.gap)
+      const at = (name: string) => slot(d, `items.${i + 1}.${name}`)
+      d.b.rect(role(d, `rule${i + 1}`), x, y, L.w, c.rule, { fill: NAVY })
+      const top = y + c.rule + c.padTop + d.extra / L.rows
+      d.b.text(
+        at('value'),
+        x,
+        top,
+        L.w,
+        line('statValue'),
+        [paragraph(item.value, ...d.cites(item.chunks, true))],
+        blockStyle('statValue', {
+          ...dark,
+          color: tone(STAT_TONE_COLOR[(item.tone as StatTone | undefined) ?? 'neutral']),
+        })
+      )
+      d.b.text(
+        at('label'),
+        x,
+        top + line('statValue') + c.valueGap,
+        L.w,
+        L.rowLines[r] * line('statLabel'),
+        [paragraph(item.label)],
+        blockStyle('statLabel')
+      )
+    })
+    y += L.rowH[r] + c.rowGap
+  }
 }
 
 function drawColumns(d: Draw, block: TwoColumnBlock) {
@@ -256,6 +257,7 @@ function drawColumns(d: Draw, block: TwoColumnBlock) {
   })
 }
 
+/** A numbered table: number, bold title, description; a hairline under every row. */
 function drawSteps(d: Draw, block: StepsBlock) {
   const c = CONT.steps
   const L = stepsLayout(block, d.extra)
@@ -263,49 +265,36 @@ function drawSteps(d: Draw, block: StepsBlock) {
   let y = d.y + L.head
   block.items.forEach((item, i) => {
     const h = L.heights[i]
-    if (i < block.items.length - 1)
-      d.b.rect(
-        role(d, `rail${i + 1}`),
-        MARGIN + c.circle / 2 - 0.75,
-        y + c.circle,
-        1.5,
-        h + L.gap - c.circle,
-        { fill: tone('gold') }
-      )
+    const top = y + c.padY + d.extra / block.items.length / 2
     d.b.text(
       slot(d, `items.${i + 1}.number`),
       MARGIN,
-      y,
-      c.circle,
-      c.circle,
+      top,
+      c.numberW - 4,
+      line('stepNumber'),
       [paragraph(String(i + 1))],
-      blockStyle('step', {
-        fill: tone('navy'),
-        radius: pt(c.circle / 2),
-        align: 'center',
-        valign: 'middle',
-      })
+      blockStyle('stepNumber')
     )
-    const x = MARGIN + c.rail
     d.b.text(
       slot(d, `items.${i + 1}.title`),
-      x,
-      y + 3,
-      L.w,
-      line('itemTitle'),
+      MARGIN + c.numberW,
+      top,
+      L.titleW,
+      L.lines[i].title * line('itemTitle'),
       [paragraph(item.title)],
       blockStyle('itemTitle')
     )
     d.b.text(
       slot(d, `items.${i + 1}.body`),
-      x,
-      y + 3 + line('itemTitle') + c.titleGap,
+      MARGIN + c.numberW + c.titleW,
+      top,
       L.w,
-      Math.max(h - 3 - line('itemTitle') - c.titleGap, line('small')),
+      L.lines[i].body * line('small'),
       [paragraph(item.body, ...d.cites(item.chunks))],
       blockStyle('small', dark)
     )
-    y += h + L.gap
+    d.b.hairline(role(d, `sep${i + 1}`), MARGIN, y + h - HAIRLINE, CONTENT_W)
+    y += h
   })
 }
 
@@ -344,45 +333,48 @@ function drawCards(d: Draw, block: CardsBlock) {
   }
 }
 
+/** A light callout: warm fill, gold left edge, a small uppercase label and body text. */
 function drawCallout(d: Draw, block: CalloutBlock) {
   const c = CONT.callout
   const L = calloutLayout(block, d.extra)
-  const navy = block.tone === 'navy'
+  const textRole = calloutRole(block)
   d.b.rect(role(d, 'box'), MARGIN, d.y, CONTENT_W, L.h, {
-    fill: tone(navy ? 'navy' : 'gold'),
+    fill: tone('paper'),
     radius: pt(c.radius),
   })
-  let y = d.y + c.pad + d.extra / 2
+  d.b.rect(role(d, 'edge'), MARGIN, d.y, c.bar, L.h, { fill: tone('gold') })
+  const x = MARGIN + c.bar + c.padX
+  let y = d.y + c.padY + d.extra / 2
   d.b.text(
     slot(d, 'label'),
-    MARGIN + c.pad,
+    x,
     y,
     L.w,
-    line('bandLabel'),
+    line('calloutLabel'),
     [paragraph(calloutLabel(block))],
-    blockStyle('bandLabel', navy ? {} : { color: BLACK })
+    blockStyle('calloutLabel')
   )
-  y += line('bandLabel') + c.labelGap
+  y += line('calloutLabel') + c.labelGap
   const quoted =
     block.kind === 'quote' && !/^["“]/.test(block.text) ? `“${block.text}”` : block.text
   d.b.text(
     slot(d, 'text'),
-    MARGIN + c.pad,
+    x,
     y,
     L.w,
-    L.lines * BLOCK_TYPE.quote.line,
+    L.lines * line(textRole),
     [paragraph(quoted, ...d.cites(block.chunks))],
-    blockStyle(calloutRole(block), navy ? light : dark)
+    blockStyle(textRole, dark)
   )
   if (block.attribution)
     d.b.text(
       slot(d, 'attribution'),
-      MARGIN + c.pad,
-      y + L.lines * BLOCK_TYPE.quote.line + c.attrGap,
+      x,
+      y + L.lines * line(textRole) + c.attrGap,
       L.w,
       line('attribution'),
       [paragraph(`— ${block.attribution}`)],
-      blockStyle(navy ? 'attributionNavy' : 'attribution')
+      blockStyle('attribution')
     )
 }
 
@@ -626,20 +618,21 @@ function drawKeyFigure(d: Draw, block: KeyFigureBlock) {
   const c = CONT.keyFigure
   const L = keyFigureLayout(block, d.extra)
   d.b.rect(role(d, 'box'), MARGIN, d.y, CONTENT_W, L.h, {
-    fill: tone('navy'),
+    fill: tone('paper'),
     radius: pt(c.radius),
   })
+  d.b.rect(role(d, 'edge'), MARGIN, d.y, c.bar, L.h, { fill: tone('gold') })
   const top = d.y + c.pad + d.extra / 2
   d.b.text(
     slot(d, 'value'),
-    MARGIN + c.pad,
+    MARGIN + c.bar + c.pad,
     top,
     L.valueW + 4,
     line('keyValue'),
     [paragraph(block.value, ...d.cites(block.chunks, true))],
-    blockStyle('keyValue', light)
+    blockStyle('keyValue', dark)
   )
-  const x = MARGIN + c.pad + L.valueW + c.gap
+  const x = MARGIN + c.bar + c.pad + L.valueW + c.gap
   d.b.text(
     slot(d, 'label'),
     x,
@@ -656,7 +649,7 @@ function drawKeyFigure(d: Draw, block: KeyFigureBlock) {
     top + L.labelLines * line('keyLabel') + c.tagGap,
     L.labelW,
     block.evidence,
-    true,
+    false,
     c.tagH
   )
 }
@@ -794,9 +787,12 @@ function drawBlock(d: Draw, block: Block) {
 
 /** The layout of a page's blocks with the pictures it has: what `composeContinuation` draws. */
 export const layoutFor = (
-  page: Pick<ContinuationPage, 'blocks'>,
+  page: Pick<ContinuationPage, 'blocks' | 'title' | 'lead'>,
   images: readonly PortfolioImage[] = []
-): BlockLayout => layoutBlocks(page.blocks, images.length)
+): BlockLayout => {
+  const { lead, blocks } = splitLead(page)
+  return layoutBlocks(blocks, images.length, pageHead(page.title, lead).top)
+}
 
 /**
  * The continuation page of an entry: header, the blocks stacked to the foot of the page, footer.
@@ -810,7 +806,8 @@ export function composeContinuation(
   const images = (ctx.sampleFigure ? [] : (ctx.images ?? []))
     .filter((i) => !i.generated)
     .slice(0, 2)
-  header(b, two(ctx.index), page.category, page.title)
+  const { lead } = splitLead(page)
+  header(b, two(ctx.index), page.category, page.title, pageHead(page.title, lead), lead)
   const laid = layoutFor(page, images)
   laid.placed.forEach(({ block, y, extra }, i) =>
     drawBlock(

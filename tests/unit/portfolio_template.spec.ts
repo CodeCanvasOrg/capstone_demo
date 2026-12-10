@@ -468,7 +468,10 @@ test.group('portfolio template: continuation page', () => {
     images: imagesOf(n),
   })
 
-  test('every text frame is black, except text on a navy fill, which is white', ({ assert }) => {
+  test('text is black, navy (headings, figures), muted, accent or a tone colour; white on navy', ({
+    assert,
+  }) => {
+    const allowed = ['#000000', 'primary', 'muted', 'accent', 'accentText', '#b23a3a', '#1f7a5a']
     for (const canvas of [sample(), composePortfolio({ ...SAMPLE, entries: [withImages(3)] })]) {
       const sheet = canvas.sheets[2]
       const navy = sheet.frames.filter(
@@ -497,12 +500,86 @@ test.group('portfolio template: continuation page', () => {
           assert.equal(st.fill, 'primary')
         } else if (onNavy(f)) assert.equal(st.color, 'white', f.id)
         else {
-          assert.equal(st.color, '#000000', f.id)
-          if (st.strongColor) assert.equal(st.strongColor, '#000000', f.id)
+          assert.include(allowed, st.color as string, f.id)
+          if (st.strongColor) assert.include(allowed, st.strongColor, f.id)
           if (st.citeColor) assert.equal(st.citeColor, '#000000', f.id)
         }
       }
     }
+  })
+
+  const withBlocks = (extra: Record<string, unknown>, blocks: unknown[]) =>
+    composePortfolio({
+      ...SAMPLE,
+      entries: [
+        {
+          ...SAMPLE.entries[0],
+          page: {
+            ...SAMPLE.entries[0].page,
+            continuation: { ...SAMPLE_CONTINUATION, ...extra, blocks } as never,
+          },
+        },
+      ],
+    })
+
+  test('stat figures take their colour from the tone and wrap to a second row after four', ({
+    assert,
+  }) => {
+    const item = (tone?: string) => ({
+      value: '9',
+      label: 'a caption',
+      ...(tone ? { tone } : {}),
+      evidence: 'measured',
+      chunks: [],
+    })
+    const canvas = withBlocks({}, [
+      { type: 'statRow', items: [item(), item('negative'), item('positive'), item(), item()] },
+    ])
+    const color = (n: number) =>
+      (frame(canvas, 2, `entry.blocks.1.items.${n}.value`)!.style as { color: string }).color
+    assert.equal(color(1), 'primary')
+    assert.equal(color(2), '#b23a3a')
+    assert.equal(color(3), '#1f7a5a')
+    // Five stats are set three across, two rows.
+    const y = (n: number) => frame(canvas, 2, `entry.blocks.1.items.${n}.value`)!.geo.y
+    assert.equal(y(1), y(3))
+    assert.isAbove(y(4), y(3))
+    const eight = withBlocks({}, [
+      { type: 'statRow', items: Array.from({ length: 8 }, () => item()) },
+    ])
+    const ey = (n: number) => frame(eight, 2, `entry.blocks.1.items.${n}.value`)!.geo.y
+    assert.equal(ey(1), ey(4))
+    assert.isAbove(ey(5), ey(4))
+  })
+
+  test('the callout is a light box with a gold edge, never a navy fill', ({ assert }) => {
+    const callout = {
+      type: 'callout',
+      tone: 'navy',
+      kind: 'insight',
+      label: 'An analogy',
+      text: 'x',
+      chunks: [],
+    }
+    const canvas = withBlocks({}, [callout, SAMPLE_CONTINUATION.blocks[1]])
+    const box = canvas.sheets[2].frames.find((f) => f.id.endsWith('blk1-box'))!
+    assert.equal((box.style as { fill: string }).fill, 'surface')
+    const edge = canvas.sheets[2].frames.find((f) => f.id.endsWith('blk1-edge'))!
+    assert.equal((edge.style as { fill: string }).fill, 'accent')
+    assert.equal(textOf(frame(canvas, 2, 'entry.blocks.1.label')!), 'An analogy')
+  })
+
+  test('the page lead is the page lead field, else the first section header lead', ({ assert }) => {
+    const own = withBlocks({ lead: 'Own lead.' }, SAMPLE_CONTINUATION.blocks)
+    assert.equal(textOf(frame(own, 2, 'entry.lead')!), 'Own lead.')
+    const hoisted = sample()
+    assert.equal(
+      textOf(frame(hoisted, 2, 'entry.lead')!),
+      (SAMPLE_CONTINUATION.blocks[0] as { lead: string }).lead
+    )
+    assert.notExists(frame(hoisted, 2, 'entry.blocks.1.lead'))
+    const none = withBlocks({}, SAMPLE_CONTINUATION.blocks.slice(1))
+    assert.notExists(frame(none, 2, 'entry.lead'))
   })
 
   test('the continuation keeps the entry header slots and numbers its blocks', ({ assert }) => {

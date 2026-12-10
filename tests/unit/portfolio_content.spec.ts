@@ -236,7 +236,8 @@ test.group('portfolio content: brief and continuation contract', () => {
     const stat = SAMPLE_CONTINUATION.blocks.find((b) => b.type === 'statRow')!
     const one = (stat as { items: unknown[] }).items[0]
     assert.isFalse(bad((p) => ({ ...p, blocks: [statRow([one])] })))
-    assert.isFalse(bad((p) => ({ ...p, blocks: [statRow(Array(5).fill(one))] })))
+    assert.isTrue(bad((p) => ({ ...p, blocks: [statRow(Array(8).fill(one))] })))
+    assert.isFalse(bad((p) => ({ ...p, blocks: [statRow(Array(9).fill(one))] })))
     assert.isTrue(bad((p) => ({ ...p, blocks: [statRow([one, one])] })))
     assert.isFalse(
       bad((p) => ({ ...p, blocks: [{ type: 'callout', text: 'x'.repeat(231), chunks: [] }] }))
