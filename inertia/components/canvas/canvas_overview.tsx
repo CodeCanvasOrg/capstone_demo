@@ -42,6 +42,7 @@ export function CanvasOverview({
   workspaceId,
   documentId,
   status,
+  generationStatus,
   openIssues,
   blockingIssues,
 }: {
@@ -50,10 +51,15 @@ export function CanvasOverview({
   documentId: string
   /** The case study's review status (`draft`, `in_review`, `approved`...). */
   status: string | null
+  /** The document's generation status; `failed` means the edit page already shows the banner. */
+  generationStatus?: string | null
   openIssues: number
   blockingIssues: number
 }) {
   const generating = overview.state === 'generating'
+  // The edit page shows the failed banner with "Retry generation" above this overview, so the
+  // overview does not repeat it as a second alert.
+  const failedAbove = generationStatus === 'failed'
   useEffect(() => {
     if (!generating) return
     const timer = window.setInterval(() => router.reload({ only: ['canvas', 'document'] }), 5000)
@@ -93,19 +99,26 @@ export function CanvasOverview({
           page; it keeps going.
         </p>
       )}
-      {overview.state === 'failed' && (
+      {overview.state === 'failed' && !failedAbove && (
         <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
           <AlertTriangle aria-hidden="true" className="size-4" />
-          The pages could not be generated. Your brief and sources are saved; open the canvas to try
-          again.
+          The pages could not be generated. Your brief and sources are saved.
         </p>
       )}
-      {overview.lastRunFailed && !generating && (
-        <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
-          <AlertTriangle aria-hidden="true" className="size-4" />
-          The latest generation did not finish. The saved pages below are unchanged.
-        </p>
-      )}
+      {overview.lastRunFailed &&
+        !generating &&
+        (failedAbove ? (
+          <p className="flex items-center gap-2 text-sm text-destructive">
+            <AlertTriangle aria-hidden="true" className="size-4" />
+            The latest generation did not finish. The saved pages below are unchanged. Use Retry
+            generation above.
+          </p>
+        ) : (
+          <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
+            <AlertTriangle aria-hidden="true" className="size-4" />
+            The latest generation did not finish. The saved pages below are unchanged.
+          </p>
+        ))}
       {overview.state === 'not_laid_out' && (
         <p className="text-sm text-muted-foreground">
           This case study has no pages yet. Open the canvas to lay it out.

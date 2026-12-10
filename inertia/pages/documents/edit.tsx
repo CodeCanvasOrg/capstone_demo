@@ -664,6 +664,7 @@ export default function Edit({
             workspaceId={workspaceId}
             documentId={document.id}
             status={document.status}
+            generationStatus={document.generationStatus}
             openIssues={issues.filter((issue) => issue.state === 'open').length}
             blockingIssues={
               issues.filter((issue) => issue.state === 'open' && issue.blocking).length
