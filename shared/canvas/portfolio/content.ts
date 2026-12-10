@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { charsPerLine, lineCount, trimToLines } from './measure.ts'
-import { COVER, type TYPE } from './tokens.ts'
+import { BLOCK_TYPE, CONTENT_W, COVER, PAGE_HEAD, type TYPE } from './tokens.ts'
 import {
   blockSchema,
   blocksChunks,
@@ -8,7 +8,10 @@ import {
   evidenceTagSchema,
   fitBlocks,
   layoutBlocks,
+  pageHead,
+  pageTop,
   sanitizeBlocks,
+  splitLead,
   validateBlocks,
   blockSlotBudgets,
   type BlockProblem,
@@ -143,6 +146,8 @@ export const continuationPageSchema = z.object({
   category: text(40),
   /** What the entry is, classified by the writer from the sources; the page follows that type's sections. */
   contentType: z.enum(CONTENT_TYPES).optional(),
+  /** The paragraph under the headline; without it a first section header's `lead` takes its place. */
+  lead: optional(260),
   blocks: z.array(blockSchema).min(1).max(12),
   /** One line for the entries written after this one; never part of the layout. */
   summary: text(300),
@@ -264,8 +269,16 @@ export function fitContinuation(
   page: ContinuationPage,
   imageCount = 0
 ): { page: ContinuationPage; notes: string[] } {
-  const fitted = fitBlocks(page.blocks, imageCount)
-  return { page: { ...page, blocks: fitted.blocks }, notes: fitted.notes }
+  const { lead, blocks } = splitLead(page)
+  const fitted = fitBlocks(blocks, imageCount, pageHead(page.title, lead).top)
+  const notes = fitted.notes
+  let kept = lead
+  if (lead) {
+    const cut = trimToLines(lead, CONTENT_W, BLOCK_TYPE.pageLead, PAGE_HEAD.leadLines)
+    kept = cut.text
+    if (cut.cut) notes.push('lead was shortened to fit its space.')
+  }
+  return { page: { ...page, ...(kept ? { lead: kept } : {}), blocks: fitted.blocks }, notes }
 }
 
 /** Drops chunk ids the application never supplied: the model may choose among ids, never create one. */
@@ -291,8 +304,14 @@ export function validateContinuation(
  * their natural gaps; `fill` is the share after leftover space has been handed out between and
  * inside the blocks (capped), which is what prints. A page is kept at `fill` of 0.9 or more.
  */
-export function continuationFill(page: Pick<ContinuationPage, 'blocks'>, imageCount = 0) {
-  const laid = layoutBlocks(page.blocks, imageCount)
+export function continuationFill(
+  page: Pick<ContinuationPage, 'blocks'> & Partial<Pick<ContinuationPage, 'title' | 'lead'>>,
+  imageCount = 0
+) {
+  const laid =
+    page.title === undefined
+      ? layoutBlocks(page.blocks, imageCount)
+      : layoutBlocks(splitLead(page).blocks, imageCount, pageTop({ ...page, title: page.title }))
   return {
     natural: Number(laid.naturalFill.toFixed(3)),
     fill: Number(laid.fill.toFixed(3)),

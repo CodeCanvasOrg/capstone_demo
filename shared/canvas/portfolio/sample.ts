@@ -179,6 +179,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
         {
           value: '4 of 5',
           label: 'participants completed the task unaided',
+          tone: 'positive',
           evidence: 'measured',
           chunks: ['sample-t01'],
         },
@@ -191,6 +192,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
         {
           value: '0',
           label: 'live declarations processed in the study',
+          tone: 'negative',
           evidence: 'design_target',
           chunks: ['sample-a01'],
         },
@@ -241,6 +243,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
         'Show the extracted value beside the scanned original, not in a separate list.',
         'Flag low-confidence fields; reviewers trust the tool more when it admits doubt.',
         'Keep the queue simple: one place for new files, one for corrections.',
+        'Let reviewers correct a field in place; a separate edit screen slowed every session.',
       ],
       chunks: ['sample-t05'],
     },

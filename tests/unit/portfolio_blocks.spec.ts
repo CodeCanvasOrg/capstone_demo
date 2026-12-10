@@ -61,8 +61,17 @@ test.group('blocks: schemas', () => {
     const ok = (b: unknown) => blockSchema.safeParse(b).success
     const stat = (of('statRow') as { items: unknown[] }).items[0]
     assert.isFalse(ok({ type: 'statRow', items: [stat] }))
-    assert.isFalse(ok({ type: 'statRow', items: Array(5).fill(stat) }))
+    assert.isFalse(ok({ type: 'statRow', items: Array(9).fill(stat) }))
     assert.isTrue(ok({ type: 'statRow', items: Array(4).fill(stat) }))
+    assert.isTrue(ok({ type: 'statRow', items: Array(8).fill(stat) }))
+    // `tone` is optional (neutral) and limited to neutral, negative and positive.
+    const toned = (tone: string) => ({
+      type: 'statRow',
+      items: [{ ...(stat as object), tone }, stat],
+    })
+    assert.isTrue(ok(toned('negative')))
+    assert.isTrue(ok(toned('positive')))
+    assert.isFalse(ok(toned('purple')))
     assert.isFalse(ok({ type: 'bulletList', items: ['a', 'b'] }))
     assert.isFalse(ok({ type: 'callout', text: 'x'.repeat(231) }))
     assert.isFalse(ok({ type: 'twoColumn', columns: [{ label: 'a', text: 'b' }] }))

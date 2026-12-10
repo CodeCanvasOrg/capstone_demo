@@ -11,6 +11,8 @@ import {
   CONTENT_W,
   ENTRY,
   FOOTER,
+  PAGE_HEAD,
+  PT,
   TEMPLATE_ID,
   pt,
   rowLines,
@@ -56,9 +58,17 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number; bloc
     (f): f is TextFrame => f.kind === 'text' && /-entry-rows-\d+-body$/.test(f.id)
   )
   if (!bodies.length) {
-    const top = pt(CONT.top - 1)
+    // The blocks start under the header: a second title line or a lead pushes them below CONT.top.
+    const head = sheet.frames.filter((f) => /-entry-lead$|-rule$/.test(f.id))
+    const blocksTop = Math.max(
+      CONT.top,
+      ...head.map((f) => (f.geo.y + f.geo.h) / PT + PAGE_HEAD.after)
+    )
+    const top = pt(blocksTop - 1)
     const foot = pt(FOOTER.y - 1)
-    const area = sheet.frames.filter((f) => f.geo.y >= top && f.geo.y < foot)
+    const area = sheet.frames.filter(
+      (f) => f.geo.y >= top && f.geo.y < foot && !/-entry-lead$|-rule$/.test(f.id)
+    )
     if (!area.length) return { fill: 0, rows: 0, blocks: true }
     const bottom = Math.max(...area.map((f) => f.geo.y + f.geo.h))
     const numbers = new Set(
@@ -69,7 +79,7 @@ export function entrySheetFill(sheet: Sheet): { fill: number; rows: number; bloc
     )
     return {
       fill: Number(
-        Math.min(Math.max((bottom - pt(CONT.top)) / pt(CONT.bottom - CONT.top), 0), 1).toFixed(3)
+        Math.min(Math.max((bottom - pt(blocksTop)) / pt(CONT.bottom - blocksTop), 0), 1).toFixed(3)
       ),
       rows: numbers.size,
       blocks: true,
