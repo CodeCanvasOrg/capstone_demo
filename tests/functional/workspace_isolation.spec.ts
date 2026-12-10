@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon'
 import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import env from '#start/env'
@@ -23,8 +24,13 @@ test.group('Workspace isolation', (group) => {
     const alice = await service.register({
       email: 'alice@example.test',
       password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
     })
-    const bob = await service.register({ email: 'bob@example.test', password: 'test-password-123' })
+    const bob = await service.register({
+      email: 'bob@example.test',
+      password: 'test-password-123',
+      emailVerifiedAt: DateTime.utc(),
+    })
     const a = await new AccessService().resolve(alice.id, alice.lastWorkspaceId!)
     const b = await new AccessService().resolve(bob.id, bob.lastWorkspaceId!)
     const document = await new DocumentService().create(a.context, { title: 'Private A' }, [])

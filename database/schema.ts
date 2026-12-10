@@ -1653,11 +1653,45 @@ export class UserCredentialSchema extends BaseModel {
   declare userId: number
 }
 
+export class UserTokenSchema extends BaseModel {
+  static $columns = [
+    'createdAt',
+    'deliveryTokenEncrypted',
+    'email',
+    'expiresAt',
+    'id',
+    'purpose',
+    'tokenHash',
+    'usedAt',
+    'userId',
+  ] as const
+  $columns = UserTokenSchema.$columns
+  @column.dateTime({ autoCreate: true })
+  declare createdAt: DateTime
+  @column()
+  declare deliveryTokenEncrypted: string | null
+  @column()
+  declare email: string
+  @column.dateTime()
+  declare expiresAt: DateTime
+  @column({ isPrimary: true })
+  declare id: string
+  @column()
+  declare purpose: string
+  @column()
+  declare tokenHash: string
+  @column.dateTime()
+  declare usedAt: DateTime | null
+  @column()
+  declare userId: number
+}
+
 export class UserSchema extends BaseModel {
   static $columns = [
     'authEpoch',
     'createdAt',
     'email',
+    'emailVerifiedAt',
     'fullName',
     'id',
     'lastWorkspaceId',
@@ -1672,6 +1706,8 @@ export class UserSchema extends BaseModel {
   declare createdAt: DateTime
   @column()
   declare email: string
+  @column.dateTime()
+  declare emailVerifiedAt: DateTime | null
   @column()
   declare fullName: string | null
   @column({ isPrimary: true })

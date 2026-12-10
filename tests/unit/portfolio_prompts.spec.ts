@@ -131,10 +131,13 @@ test.group('portfolio prompts', () => {
     assert.include(plannerSystem({ depth: 'standard', entries: 'auto' }), 'at most 40 characters')
   })
 
-  test('the planner asks for a continuation flag and defaults to false', ({ assert }) => {
+  test('the planner asks for a number of continuation pages, up to the most there can be', ({
+    assert,
+  }) => {
     const prompt = plannerSystem({ depth: 'standard', entries: 'auto' })
-    assert.include(prompt, 'continuation: true or false')
-    assert.include(prompt, 'most case studies do')
+    assert.include(prompt, 'continuationPages: a whole number from 0 to 4')
+    assert.include(prompt, 'most case studies need at least 1')
+    assert.include(prompt, 'about 500 words of source material of its own')
   })
 
   test('the cover prompt asks for three composed lines and a short subtitle', ({ assert }) => {

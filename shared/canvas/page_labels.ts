@@ -18,14 +18,25 @@ export function pageLabel(pages: readonly { design: string }[], index: number) {
   if (design === 'brief') return `Entry ${count('brief') + standalone(before)}`
   if (design === 'detail') return `Entry ${count('brief') + standalone(before)} · detail`
   if (design === 'entry') {
-    if (pages[index - 1]?.design === 'brief')
-      return `Entry ${count('brief') + standalone(before)} · continued`
+    const run = continuationRun(pages, index)
+    if (run > 0)
+      return `Entry ${count('brief') + standalone(before)} · continued${run > 1 ? ` (${run})` : ''}`
     return `Entry ${count('brief') + standalone(before)}`
   }
   return (design ?? '').replaceAll('_', ' ')
 }
 
-/** Entry pages with no brief right before them: whole entries of an older canvas. */
+/**
+ * Which continuation of its brief an `entry` page is: 1 for the one right after a brief, 2 for the
+ * `entry` page after that, and so on; 0 for an `entry` page with no brief before its run (an older canvas).
+ */
+function continuationRun(pages: readonly { design: string }[], index: number) {
+  let run = 0
+  for (let i = index; pages[i]?.design === 'entry'; i--) run++
+  return pages[index - run]?.design === 'brief' ? run : 0
+}
+
+/** Entry pages with no brief before their run: whole entries of an older canvas. */
 function standalone(pages: readonly { design: string }[]) {
-  return pages.filter((p, i) => p.design === 'entry' && pages[i - 1]?.design !== 'brief').length
+  return pages.filter((p, i) => p.design === 'entry' && continuationRun(pages, i) === 0).length
 }

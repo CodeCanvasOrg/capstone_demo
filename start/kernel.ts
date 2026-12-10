@@ -51,4 +51,5 @@ export const middleware = router.named({
   resolveWorkspace: () => import('#middleware/resolve_workspace_middleware'),
   guest: () => import('#middleware/guest_middleware'),
   auth: () => import('#middleware/auth_middleware'),
+  verified: () => import('#middleware/verified_middleware'),
 })

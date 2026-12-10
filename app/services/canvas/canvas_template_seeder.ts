@@ -8,6 +8,7 @@ import PortfolioRenderService, {
 import {
   coverSlotBudgets,
   continuationSlotBudgets,
+  MAX_CONTINUATION_PAGES,
 } from '../../../shared/canvas/portfolio/content.ts'
 import { briefSlotBudgets } from '../../../shared/canvas/portfolio/compose_brief.ts'
 import { APPENDIX } from '../../../shared/canvas/portfolio/compose.ts'
@@ -64,7 +65,7 @@ function slotsOf(design: 'portfolio' | PortfolioDesign) {
       ? { brief: { images: { max: 1 }, budgets: briefSlotBudgets() } }
       : {}),
     ...(design === 'entry' || design === 'portfolio'
-      ? { entry: { perEntry: { max: 1 }, budgets: continuationSlotBudgets() } }
+      ? { entry: { perEntry: { max: MAX_CONTINUATION_PAGES }, budgets: continuationSlotBudgets() } }
       : {}),
     ...(design === 'sources' || design === 'portfolio'
       ? {

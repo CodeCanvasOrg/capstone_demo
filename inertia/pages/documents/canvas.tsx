@@ -45,6 +45,8 @@ type Props = {
     revision: number
     baseVersionId: string | null
   }
+  /** True only for a plain text document: the switch back to Text is hidden for a canvas case study. */
+  textEditing: boolean
   brand: { palette: BrandKit['palette']; fonts: string[] } | null
   /** Portfolio page generation: off, or the last options, the picture count and the latest run. */
   generation:
@@ -193,6 +195,7 @@ function Editor({
   state,
   brand,
   generation,
+  textEditing,
 }: Props & { state: { project: CanvasDocument } }) {
   const palette = brand?.palette ?? FALLBACK_PALETTE
   const { setContainer, ...canvas } = useCanvasEditor({
@@ -282,14 +285,16 @@ function Editor({
           </Link>
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold">{document.title}</h1>
-        <EditorModeSwitch
-          workspaceId={workspaceId}
-          documentId={document.id}
-          mode="canvas"
-          current="canvas"
-          disabledReason={busy ? 'Wait for the save to finish' : null}
-          onError={setError}
-        />
+        {textEditing && (
+          <EditorModeSwitch
+            workspaceId={workspaceId}
+            documentId={document.id}
+            mode="canvas"
+            current="canvas"
+            disabledReason={busy ? 'Wait for the save to finish' : null}
+            onError={setError}
+          />
+        )}
         {canvas.uploading > 0 && (
           <span className="flex items-center gap-1 text-xs text-muted-foreground" role="status">
             <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />

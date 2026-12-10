@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { charsPerLine, lineCount, trimToLines } from './measure.ts'
-import { COVER, type TYPE } from './tokens.ts'
+import { BLOCK_TYPE, CONTENT_W, COVER, PAGE_HEAD, type TYPE } from './tokens.ts'
 import {
   blockSchema,
   blocksChunks,
@@ -8,7 +8,10 @@ import {
   evidenceTagSchema,
   fitBlocks,
   layoutBlocks,
+  pageHead,
+  pageTop,
   sanitizeBlocks,
+  splitLead,
   validateBlocks,
   blockSlotBudgets,
   type BlockProblem,
@@ -38,7 +41,21 @@ const ids = z.array(z.string().min(1).max(200)).max(6).default([])
 
 // ----------------------------------------------------------------------- plan
 
-export const planEntrySchema = z.object({
+/**
+ * The most continuation pages one entry may have after its brief. The pipeline derives the real
+ * number per entry from the sources (`continuation_plan.ts`); this is the ceiling of any depth.
+ */
+export const MAX_CONTINUATION_PAGES = 4
+
+/** An entry of a plan stored before `continuationPages`: `continuation: true` is one page, false none. */
+const legacyPlanEntry = (value: unknown) => {
+  if (!value || typeof value !== 'object' || !('continuation' in value)) return value
+  const { continuation, ...rest } = value as Record<string, unknown>
+  if ((rest as { continuationPages?: unknown }).continuationPages !== undefined) return rest
+  return { ...rest, continuationPages: continuation ? 1 : 0 }
+}
+
+const planEntryObject = z.object({
   /** One line of the entry page's heading. */
   title: text(60),
   /** The tag beside the section number: "Service design". */
@@ -47,12 +64,23 @@ export const planEntrySchema = z.object({
   questions: z.array(text(200)).min(2).max(5),
   keyTerms: z.array(text(60)).max(6).default([]),
   wantsImages: z.boolean().default(false),
-  /** Whether the sources can fill one continuation page after the brief; the writer may still drop it. */
-  continuation: z.boolean().default(false),
+  /**
+   * How many continuation pages the entry is planned to have, 0 to MAX_CONTINUATION_PAGES. The
+   * pipeline lowers it to what the entry's retrieved sources can fill, and the writer drops a page
+   * that cannot fill.
+   */
+  continuationPages: z
+    .number()
+    .int()
+    .min(0)
+    .transform((n) => Math.min(n, MAX_CONTINUATION_PAGES))
+    .default(0),
 })
-/** `continuation` is optional in the type so hand-written plans need not list it: absent means false. */
-export type PlanEntry = Omit<Loose<z.infer<typeof planEntrySchema>>, 'continuation'> & {
-  continuation?: boolean
+/** An old plan's `continuation: boolean` is read as 0 or 1 `continuationPages`. */
+export const planEntrySchema = z.preprocess(legacyPlanEntry, planEntryObject)
+/** `continuationPages` is optional in the type so hand-written plans need not list it: absent means 0. */
+export type PlanEntry = Omit<Loose<z.infer<typeof planEntryObject>>, 'continuationPages'> & {
+  continuationPages?: number
 }
 
 export const portfolioPlanSchema = z.object({
@@ -143,6 +171,8 @@ export const continuationPageSchema = z.object({
   category: text(40),
   /** What the entry is, classified by the writer from the sources; the page follows that type's sections. */
   contentType: z.enum(CONTENT_TYPES).optional(),
+  /** The paragraph under the headline; without it a first section header's `lead` takes its place. */
+  lead: optional(260),
   blocks: z.array(blockSchema).min(1).max(12),
   /** One line for the entries written after this one; never part of the layout. */
   summary: text(300),
@@ -152,11 +182,42 @@ export type ContinuationPage = Omit<Loose<z.infer<typeof continuationPageSchema>
   blocks: Block[]
 }
 
-/** What the pipeline stores per entry: its brief and at most one continuation page. */
-export const entryPageSchema = briefPageSchema.extend({
-  continuation: continuationPageSchema.optional(),
+/**
+ * What the pipeline stores per entry: its brief and its continuation pages in reading order. An
+ * entry stored with the single `continuation` page is read as one entry in `continuations`.
+ */
+const entryPageObject = briefPageSchema.extend({
+  continuations: z.array(continuationPageSchema).max(MAX_CONTINUATION_PAGES).default([]),
 })
-export type EntryPage = BriefPage & { continuation?: ContinuationPage }
+export const entryPageSchema = z.preprocess(legacyEntryPage, entryPageObject)
+export type EntryPage = BriefPage & { continuations?: ContinuationPage[] }
+
+/** The entry as `entryPageSchema` reads it: the old `continuation` object becomes `continuations`. */
+function legacyEntryPage(value: unknown) {
+  if (!value || typeof value !== 'object' || !('continuation' in value)) return value
+  const { continuation, ...rest } = value as Record<string, unknown>
+  const have = (rest as { continuations?: unknown }).continuations
+  if (Array.isArray(have)) return rest
+  return { ...rest, continuations: continuation ? [continuation] : [] }
+}
+
+/**
+ * Stored content read back as an entry of the current shape, without validating it: the old
+ * `continuation` page becomes the only item of `continuations`.
+ */
+export function normaliseEntryPage(stored: unknown): EntryPage {
+  const { continuation, continuations, ...rest } = (stored ?? {}) as Record<string, unknown>
+  const list = Array.isArray(continuations)
+    ? continuations
+    : continuation && typeof continuation === 'object'
+      ? [continuation]
+      : []
+  return { ...rest, continuations: list } as EntryPage
+}
+
+/** The continuation pages of an entry, in order (none when it has none). */
+export const continuationsOf = (page: Pick<EntryPage, 'continuations'>): ContinuationPage[] =>
+  page.continuations ?? []
 
 export const coverPageSchema = z.object({
   eyebrow: optional(40),
@@ -264,8 +325,16 @@ export function fitContinuation(
   page: ContinuationPage,
   imageCount = 0
 ): { page: ContinuationPage; notes: string[] } {
-  const fitted = fitBlocks(page.blocks, imageCount)
-  return { page: { ...page, blocks: fitted.blocks }, notes: fitted.notes }
+  const { lead, blocks } = splitLead(page)
+  const fitted = fitBlocks(blocks, imageCount, pageHead(page.title, lead).top)
+  const notes = fitted.notes
+  let kept = lead
+  if (lead) {
+    const cut = trimToLines(lead, CONTENT_W, BLOCK_TYPE.pageLead, PAGE_HEAD.leadLines)
+    kept = cut.text
+    if (cut.cut) notes.push('lead was shortened to fit its space.')
+  }
+  return { page: { ...page, ...(kept ? { lead: kept } : {}), blocks: fitted.blocks }, notes }
 }
 
 /** Drops chunk ids the application never supplied: the model may choose among ids, never create one. */
@@ -291,8 +360,14 @@ export function validateContinuation(
  * their natural gaps; `fill` is the share after leftover space has been handed out between and
  * inside the blocks (capped), which is what prints. A page is kept at `fill` of 0.9 or more.
  */
-export function continuationFill(page: Pick<ContinuationPage, 'blocks'>, imageCount = 0) {
-  const laid = layoutBlocks(page.blocks, imageCount)
+export function continuationFill(
+  page: Pick<ContinuationPage, 'blocks'> & Partial<Pick<ContinuationPage, 'title' | 'lead'>>,
+  imageCount = 0
+) {
+  const laid =
+    page.title === undefined
+      ? layoutBlocks(page.blocks, imageCount)
+      : layoutBlocks(splitLead(page).blocks, imageCount, pageTop({ ...page, title: page.title }))
   return {
     natural: Number(laid.naturalFill.toFixed(3)),
     fill: Number(laid.fill.toFixed(3)),
