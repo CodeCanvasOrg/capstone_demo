@@ -9,6 +9,12 @@ import DocumentExportService from '#services/exports/document_export_service'
 import ExportPdfService from '#services/exports/pdf_service'
 import TaskService from '#services/workspaces/task_service'
 import TaskDispatchService from '#services/workspaces/task_dispatch_service'
+import CanvasGenerationPage from '#models/canvas_generation_page'
+import CanvasGenerationRun from '#models/canvas_generation_run'
+import CanvasService from '#services/canvas/canvas_service'
+import { composePortfolio } from '../../shared/canvas/portfolio/compose.ts'
+import { SAMPLE } from '../../shared/canvas/portfolio/sample.ts'
+import { flagsOff, generatable } from '../helpers/portfolio_generation.ts'
 
 async function saved() {
   const a = await account()
@@ -122,5 +128,89 @@ test.group('Web page export', (group) => {
     assert.include(response.header('content-security-policy')!, "default-src 'none'")
     assert.include(response.text(), 'PREVIEW · NOT APPROVED')
     assert.include(response.text(), 'name="viewport"')
+  })
+
+  test('a canvas portfolio previews as the portfolio design, continuation pages included', async ({
+    client,
+    assert,
+  }) => {
+    // The sample portfolio without citations, so the canvas needs none of the document's sources.
+    const bare = JSON.parse(JSON.stringify(SAMPLE, (key, value) => (key === 'chunks' ? [] : value)))
+    const entry = { ...bare.entries[0], images: [] }
+    const input = { ...bare, entries: [entry], sources: new Map() }
+    const g = await generatable(1)
+    try {
+      const canvas = composePortfolio(input)
+      const run = await CanvasGenerationRun.create({
+        workspaceId: g.a.workspace.id,
+        documentId: g.a.document.id,
+        baseVersionId: g.baseVersionId,
+        profile: 'academic',
+        depth: 'standard',
+        templateSet: 'portfolio',
+        status: 'ready',
+        plannerModel: 'test',
+        writerModel: 'test',
+        pipelineVersion: 'test',
+        plan: {
+          title: 'Sample',
+          thesis: 't',
+          audience: 'a',
+          coverageGaps: [],
+          pages: [],
+          sources: {},
+        },
+      })
+      const row = (index: number, designId: string, content: unknown) =>
+        CanvasGenerationPage.create({
+          runId: run.id,
+          workspaceId: g.a.workspace.id,
+          pageIndex: index,
+          designId,
+          status: 'fitted',
+          purpose: designId,
+          queries: [],
+          chunkIds: [],
+          citedChunkIds: [],
+          imageIds: [],
+          content,
+          attempts: 1,
+          notes: [],
+        })
+      await row(0, 'cover', {
+        eyebrow: input.cover.eyebrow,
+        title: input.cover.title,
+        subtitle: input.cover.subtitle,
+      })
+      await row(1, 'brief', entry.page)
+      await row(2, 'entry', entry.page.continuations[0])
+      await row(3, 'sources', null)
+      await new CanvasService().saveGenerated(g.a.context, g.a.document.id, {
+        canvas,
+        baseVersionId: g.baseVersionId,
+        mutationId: randomUUID(),
+        generationRunId: run.id,
+      })
+
+      const response = await client
+        .get(`/workspaces/${g.a.workspace.id}/documents/${g.a.document.id}/preview/web`)
+        .loginAs(g.a.user)
+      response.assertStatus(200)
+      const html = response.text()
+      assert.include(html, 'PREVIEW · NOT APPROVED')
+      assert.include(html, "default-src 'none'")
+      // The brief and the continuation page, in the portfolio design.
+      assert.include(html, 'Automating customs documentation with local AI')
+      assert.include(html, 'How the design was tested, and what it taught us')
+      assert.include(html, 'participants completed the task unaided')
+      assert.include(html, 'class="stat tone-positive"')
+      assert.include(html, 'Every participant checked the extracted fields')
+      assert.include(html, 'Reviewer confirms each field first')
+      assert.include(html, 'portfolio-web-1')
+      assert.notInclude(html, 'class="sec ')
+      assert.notMatch(html, /<script/i)
+    } finally {
+      flagsOff()
+    }
   })
 })
