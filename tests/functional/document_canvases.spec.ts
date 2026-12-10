@@ -391,6 +391,10 @@ test.group('Document canvases', (group) => {
     const state = await enabled(client, a)
     assert.equal(state.mode, 'canvas')
     assert.deepInclude(await view(), { mode: 'canvas', textEditing: true })
+    // No overview yet for a plain text document, so the page takes the notice branch, not the text editor.
+    const canvasView = await view()
+    assert.equal(canvasView.mode, 'canvas')
+    assert.isNull(canvasView.overview)
     ;(await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)).assertStatus(200)
   })
 })

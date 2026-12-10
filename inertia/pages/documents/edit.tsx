@@ -18,6 +18,8 @@ import {
   ChevronDown,
   FileText,
   Globe,
+  LayoutTemplate,
+  ArrowRight,
 } from 'lucide-react'
 import { Form, Link } from '@adonisjs/inertia/react'
 import { urlFor } from '@/client'
@@ -667,6 +669,8 @@ export default function Edit({
               issues.filter((issue) => issue.state === 'open' && issue.blocking).length
             }
           />
+        ) : canvas?.enabled && canvas.mode === 'canvas' ? (
+          <CanvasModeNotice workspaceId={workspaceId} documentId={document.id} />
         ) : (
           <DocumentEditor
             key={document.id}
@@ -698,5 +702,30 @@ export default function Edit({
         </aside>
       </div>
     </div>
+  )
+}
+
+/** In canvas mode the pages are edited in the canvas; the text editor would lose the layout. */
+function CanvasModeNotice({
+  workspaceId,
+  documentId,
+}: {
+  workspaceId: string
+  documentId: string
+}) {
+  return (
+    <section className="flex w-full min-w-0 flex-1 flex-col items-center gap-3 px-6 py-20 text-center">
+      <LayoutTemplate aria-hidden="true" className="size-10 text-muted-foreground" />
+      <h2 className="text-base font-semibold">This case study is laid out in the canvas</h2>
+      <p className="max-w-md text-sm text-muted-foreground">
+        Its pages, text and images are edited on A4 sheets. Checks, review and export use what the
+        canvas saved. Switch to Text above to go back to the text editor.
+      </p>
+      <Button asChild>
+        <Link route="documentCanvases.show" routeParams={{ workspaceId, documentId }}>
+          Open the canvas <ArrowRight aria-hidden="true" />
+        </Link>
+      </Button>
+    </section>
   )
 }
