@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { emailChangeThrottle } from '#start/limiter'
 import { AUTH_EPOCH_KEY } from '#services/security/auth_epoch'
 import UserSettingsService from '#services/settings/user_settings_service'
 import { credentialValidator, passwordValidator, profileValidator } from '#validators/settings'
@@ -8,8 +9,14 @@ export default class SettingsController {
     return response.ok({ data: await new UserSettingsService().load(auth.user!) })
   }
 
-  async profile({ auth, request, response }: HttpContext) {
+  async profile(ctx: HttpContext) {
+    const { auth, request, response } = ctx
     const input = await request.validateUsing(profileValidator)
+    // The profile form always sends the email, so only a real address change counts against the
+    // limit: that is the request that sends a verification mail.
+    if (input.email !== auth.user!.email) {
+      await emailChangeThrottle(ctx).throttle('emailChange', ctx)
+    }
     const user = await new UserSettingsService().updateProfile(auth.user!, input)
     return response.ok({ data: { fullName: user.fullName, email: user.email } })
   }

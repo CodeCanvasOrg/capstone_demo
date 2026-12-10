@@ -23,6 +23,8 @@ export const passwordResetKey = (ip: string, email: unknown) =>
 export const passwordResetIpKey = (ip: string) => `password_reset_ip_${ip}`
 export const verificationResendKey = (userId: number | string | undefined, ip: string) =>
   userId === undefined ? `verification_resend_ip_${ip}` : `verification_resend_${userId}`
+export const emailChangeKey = (userId: number | string | undefined, ip: string) =>
+  userId === undefined ? `email_change_ip_${ip}` : `email_change_${userId}`
 export const aiKey = (userId: number | string | undefined, ip: string) =>
   userId === undefined ? `ai_ip_${ip}` : `ai_${userId}`
 export const renderKey = (userId: number | string | undefined, ip: string) =>

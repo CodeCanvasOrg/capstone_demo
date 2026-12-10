@@ -1,12 +1,14 @@
 import { test } from '@japa/runner'
 import {
   aiKey,
+  emailChangeKey,
   limitFrom,
   loginIpKey,
   loginKey,
   normalizeEmail,
   renderKey,
   throttleMessage,
+  verificationResendKey,
 } from '#services/security/throttle_policy'
 import { isStaleSession } from '#services/security/auth_epoch'
 
@@ -34,6 +36,13 @@ test.group('Throttle policy', () => {
     assert.notEqual(aiKey(1, 'ip'), aiKey(2, 'ip'))
     assert.notEqual(aiKey(1, 'ip'), renderKey(1, 'ip'))
     assert.equal(aiKey(undefined, '9.9.9.9'), 'ai_ip_9.9.9.9')
+  })
+
+  test('email change keys are per user, with an IP fallback for guests', ({ assert }) => {
+    assert.equal(emailChangeKey(7, '1.1.1.1'), emailChangeKey(7, '2.2.2.2'))
+    assert.notEqual(emailChangeKey(1, '1.1.1.1'), emailChangeKey(2, '1.1.1.1'))
+    assert.equal(emailChangeKey(undefined, '9.9.9.9'), 'email_change_ip_9.9.9.9')
+    assert.notEqual(emailChangeKey(1, '1.1.1.1'), verificationResendKey(1, '1.1.1.1'))
   })
 
   test('the 429 message says how long to wait', ({ assert }) => {
