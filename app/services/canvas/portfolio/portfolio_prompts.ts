@@ -117,7 +117,7 @@ export function minimumLines(targets: readonly BriefTarget[] = briefTargets()) {
  */
 export const BLOCK_LIBRARY = `Block library. Choose an ordered list of blocks; each has a "type" and the fields shown. "chunks" lists the supplied chunk ids that support the block's facts.
 - sectionHeader {title, label?, lead?}: a small navy band with the section's title, and one or two lines under it saying what this page adds. Never a page hero.
-- statRow {items: 2 to 4 of {value, label, evidence, tone?, chunks}}: figures with an evidence tag (measured, estimated, client_reported or design_target) and an optional tone (neutral, positive or negative). Use a figure only when a chunk you cite contains it, and not one the brief already shows.
+- statRow {items: 2 to 8 of {value, label, evidence, tone?, chunks}}: figures with an evidence tag (measured, estimated, client_reported or design_target) and an optional tone (neutral, positive or negative). Use a figure only when a chunk you cite contains it, and not one the brief already shows.
 - twoColumn {columns: exactly 2 of {label, text, chunks}}: two labelled passages side by side, for example what was found and what limited the work.
 - steps {title?, items: 3 to 5 of {title, body, chunks}}: a vertical numbered timeline. Use it for a process or phases the brief's steps do not cover, never to restate them.
 - cards {title?, items: 2 to 4 of {title, body, chunks}}: short cards on a light fill (a 2 by 2 grid with four).
@@ -163,7 +163,7 @@ ${BLOCK_LIBRARY}
 
 Page design. Every continuation page has the same bones and a different body.
 - Open with a sectionHeader: its title is the page's headline (what this page adds, at most 60 characters) and its lead is a short paragraph of one or two sentences that says it.
-- Then, when the chunks hold figures, a statRow (the page's "by the numbers") with 2 to 4 stats. Each stat has a value, a label, an evidence tag and the chunks that contain the figure, and may have a tone: "neutral" (the default), "positive" (a gain, a saving, an improvement) or "negative" (a cost, a loss, a risk, a shortfall); leave the tone out when unsure. Stats come only from the chunks you cite; never invent, round or combine a figure. When the chunks for this page hold no numbers, skip the statRow rather than inventing one.
+- Then, when the chunks hold figures, a statRow (the page's "by the numbers") with 2 to 8 stats (four per row; use 3, 4, 6 or 8 so rows are even). Each stat has a value, a label, an evidence tag and the chunks that contain the figure, and may have a tone: "neutral" (the default), "positive" (a gain, a saving, an improvement) or "negative" (a cost, a loss, a risk, a shortfall); leave the tone out when unsure. Stats come only from the chunks you cite; never invent, round or combine a figure. When the chunks for this page hold no numbers, skip the statRow rather than inventing one.
 - Then one callout (an insight or a pull quote from the chunks).
 - Then a numbered list (steps) or two-column or cards blocks for the body, and a comparison or bulletList where the chunks support them.
 - ${position ? `This page leans towards ${layoutHint(position.number)}. ` : ''}Vary the body from page to page and from entry to entry; earlier entries and pages are listed so you can avoid their layouts.

@@ -62,8 +62,6 @@ export const statRowSchema = z.object({
         /** Sentiment colour of the figure: navy (neutral, the default), red for a problem, green for a positive outcome. */
         tone: z.enum(['neutral', 'negative', 'positive']).optional(),
         evidence: evidenceTagSchema,
-        /** How the figure reads: a gain is positive, a cost or a loss negative; absent reads as neutral. */
-        tone: z.enum(['neutral', 'negative', 'positive']).optional(),
         chunks: ids,
       })
     )

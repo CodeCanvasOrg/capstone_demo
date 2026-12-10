@@ -516,7 +516,7 @@ test.group('portfolio template: continuation page', () => {
           ...SAMPLE.entries[0],
           page: {
             ...SAMPLE.entries[0].page,
-            continuation: { ...SAMPLE_CONTINUATION, ...extra, blocks } as never,
+            continuations: [{ ...SAMPLE_CONTINUATION, ...extra, blocks } as never],
           },
         },
       ],

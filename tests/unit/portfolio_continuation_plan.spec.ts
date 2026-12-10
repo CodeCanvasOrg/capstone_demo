@@ -213,17 +213,17 @@ test.group('fill, merge and drop', () => {
   })
 
   test('a thin page that fits is merged into the page before it', ({ assert }) => {
-    // Five blocks fill the page to 94% once the gaps are handed out, with room for one more block.
+    // Six blocks fill the page to 92% once the gaps are handed out, with room for one more block.
     const base = mockContinuationBlocks(['c1'], 'Base')
     const roomy: ContinuationPage = {
       ...base,
-      blocks: [0, 1, 2, 3, 5].map((i) => base.blocks[i]),
+      blocks: [0, 1, 3, 4, 5, 6].map((i) => base.blocks[i]),
     }
     const tiny: ContinuationPage = {
       ...mockContinuationBlocks(['c1'], 'Tiny'),
       blocks: [
         { type: 'sectionHeader', title: 'More', lead: 'Left out: a merged page has one header.' },
-        base.blocks[4],
+        base.blocks[2],
       ],
       summary: 'Tiny summary.',
     }
@@ -233,7 +233,7 @@ test.group('fill, merge and drop', () => {
     assert.isNotNull(merged)
     assert.deepEqual(
       merged!.blocks.map((b) => b.type),
-      ['sectionHeader', 'statRow', 'comparison', 'callout', 'bulletList', 'twoColumn']
+      ['sectionHeader', 'statRow', 'callout', 'twoColumn', 'bulletList', 'roadmap', 'comparison']
     )
     assert.include(merged!.summary, 'Tiny summary.')
     assert.isTrue(keepContinuation(merged))
