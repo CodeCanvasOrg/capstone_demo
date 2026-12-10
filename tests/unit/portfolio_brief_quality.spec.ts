@@ -26,7 +26,10 @@ import {
   needsExpand,
 } from '../../app/services/canvas/portfolio/portfolio_writer.ts'
 import type { SourceChunk } from '../../app/services/documents/chunk_metadata_service.ts'
-import { boundContinuation } from '../../app/services/canvas/portfolio/portfolio_planner.ts'
+import {
+  boundContinuation,
+  entryLimit,
+} from '../../app/services/canvas/portfolio/portfolio_planner.ts'
 import {
   CONTINUATION_MIN_WORDS,
   continuationAllowed,
@@ -353,5 +356,31 @@ test.group('entry sheet fill of a continuation', () => {
     })
     const { fill } = entrySheetFill(sheet)
     assert.closeTo(fill, layoutFor(page).fill, 0.05)
+  })
+})
+
+test.group('entry limit', () => {
+  /** `count` chunks of `words` words each from `file`. */
+  const chunks = (file: string, count: number, words: number) =>
+    Array.from({ length: count }, () => ({
+      fileName: file,
+      content: Array.from({ length: words }, () => 'word').join(' '),
+    })) as never as SourceChunk[]
+
+  test('one report is one entry until it can fill a brief and a continuation page twice', ({
+    assert,
+  }) => {
+    // The case that split one 878-word report into two half-empty briefs.
+    assert.equal(entryLimit(chunks('report.pdf', 8, 110)), 1)
+    assert.equal(entryLimit(chunks('report.pdf', 10, 130)), 2)
+    assert.equal(entryLimit(chunks('report.pdf', 10, 500)), 7)
+  })
+
+  test('separate files may each be an entry, if each has enough words for a brief', ({
+    assert,
+  }) => {
+    assert.equal(entryLimit([...chunks('a.pdf', 2, 200), ...chunks('b.pdf', 2, 200)]), 2)
+    assert.equal(entryLimit([...chunks('a.pdf', 1, 100), ...chunks('b.pdf', 1, 100)]), 1)
+    assert.equal(entryLimit([]), 1)
   })
 })

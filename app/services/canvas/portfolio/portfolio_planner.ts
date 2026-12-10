@@ -50,11 +50,25 @@ export const PLAN_RETRIEVAL = { chunks: 30, tokens: 6000 } as const
 /** An entry needs about this many words of source to be written from, so thin sources plan fewer entries. */
 export const SOURCE_WORDS_PER_ENTRY = 150
 
-export const entryLimit = (chunks: SourceChunk[]) =>
-  Math.max(
-    1,
-    Math.floor(wordCount(chunks.map((c) => c.content).join(' ')) / SOURCE_WORDS_PER_ENTRY)
-  )
+/**
+ * Words that let one entry fill its brief and a first continuation page: below this a body of
+ * work is better told as one entry with more pages than split into thin entries.
+ */
+export const ENTRY_DEPTH_WORDS = SOURCE_WORDS_PER_ENTRY + CONTINUATION_MIN_WORDS
+
+/**
+ * Most entries the sources can fill. Each needs SOURCE_WORDS_PER_ENTRY words; beyond that, one
+ * source file is one body of work, so it gets a second entry only for every ENTRY_DEPTH_WORDS
+ * words (one 900-word report is one entry with a continuation page, not two half-empty briefs),
+ * while separate files may each be an entry.
+ */
+export const entryLimit = (chunks: SourceChunk[]) => {
+  const words = wordCount(chunks.map((c) => c.content).join(' '))
+  const files = new Set(chunks.map((c) => c.fileName)).size
+  const thin = Math.floor(words / SOURCE_WORDS_PER_ENTRY)
+  const deep = Math.floor(words / ENTRY_DEPTH_WORDS)
+  return Math.max(1, Math.min(thin, Math.max(deep, files)))
+}
 
 /**
  * The plan's `continuationPages` held to what an entry's share of the retrieved words can carry

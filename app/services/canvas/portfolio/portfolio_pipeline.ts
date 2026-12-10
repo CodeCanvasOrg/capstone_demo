@@ -205,14 +205,14 @@ export default class PortfolioPipeline {
       maxText: ENTRY_RETRIEVAL[options.depth].chunks,
     })
     const evidence = new Map(found.map((f) => [Number(f.key), f]))
-    // Continuation pages per entry follow from what retrieval actually returned for it, then from
+    // Continuation pages per entry follow from what retrieval actually returned for it (the
+    // planner's guess is no cap: a page that cannot be filled is dropped later), then from
     // the page count the author fixed (the cover, the briefs and the sources page come first).
-    const budgets = entries.map((entry, i) =>
+    const budgets = entries.map((_, i) =>
       continuationPageBudget({
         words: sourceWords(evidence.get(i)?.chunks ?? []),
         chunks: evidence.get(i)?.chunks.length ?? 0,
         depth: options.depth,
-        requested: entry.continuationPages ?? 0,
       })
     )
     // The sources appendix is as many sheets as its citations need, so it is estimated from the

@@ -177,9 +177,11 @@ export default class ImageGenerationService {
         'Image generation call failed'
       )
       throw new ImageGenerationFailure(
-        failure.status
-          ? `The image model failed (${failure.status}).`
-          : 'The image model did not answer in time.',
+        failure.status === 402
+          ? 'The image model was refused: the OpenRouter account is out of credit (image output needs at least $1.00 of balance).'
+          : failure.status
+            ? `The image model failed (${failure.status}).`
+            : 'The image model did not answer in time.',
         'provider'
       )
     }
