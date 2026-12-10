@@ -23,15 +23,19 @@ export default class CanvasOverviewService {
       .where({ workspaceId, documentId: doc.id })
       .orderBy('createdAt', 'desc')
       .first()
+    // The saved canvas comes from the latest ready run, even when a later run failed.
+    const ready = await CanvasGenerationRun.query()
+      .where({ workspaceId, documentId: doc.id, status: 'ready' })
+      .orderBy('createdAt', 'desc')
+      .first()
     const row = doc.currentVersionId
       ? await new CanvasService().forVersion(doc.currentVersionId)
       : null
     const parsed = row ? parseCanvas(row.project) : null
     const canvas = parsed?.ok ? parsed.canvas : null
 
-    // The pages of the latest finished run name each sheet's design, as the page strip does:
-    // only while it still describes the sheets.
-    const ready = run?.status === 'ready' ? run : null
+    // The pages of the latest ready run name each sheet's design, as the page strip does:
+    // only while they still describe the sheets.
     const generated = ready
       ? await CanvasGenerationPage.query().where('runId', ready.id).orderBy('pageIndex', 'asc')
       : []

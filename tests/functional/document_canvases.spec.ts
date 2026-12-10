@@ -6,6 +6,8 @@ import Document from '#models/document'
 import DocumentCanvas from '#models/document_canvas'
 import DocumentCanvasDraft from '#models/document_canvas_draft'
 import DocumentVersion from '#models/document_version'
+import CanvasGenerationPage from '#models/canvas_generation_page'
+import CanvasGenerationRun from '#models/canvas_generation_run'
 import CanvasService from '#services/canvas/canvas_service'
 import { CANVAS_ONLY_MESSAGE } from '../../shared/canvas/canvas_only.ts'
 import VersionService from '#services/documents/version_service'
@@ -401,6 +403,61 @@ test.group('Document canvases', (group) => {
     const res = await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)
     res.assertStatus(200)
     assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'flow')
+  })
+
+  test('a failed later run keeps the labels, entries and generated time of the last ready run', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    await enabled(client, a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    const base = {
+      workspaceId: a.workspace.id,
+      documentId: a.document.id,
+      profile: 'informative',
+      depth: 'standard',
+      templateSet: 'portfolio',
+      plannerModel: 'test-planner',
+      writerModel: 'test-writer',
+      pipelineVersion: 'test',
+    }
+    const ready = await CanvasGenerationRun.create({ ...base, status: 'ready' })
+    const designs = ['cover', 'brief', 'entry'] as const
+    for (const [pageIndex, designId] of designs.entries()) {
+      await CanvasGenerationPage.create({
+        runId: ready.id,
+        workspaceId: a.workspace.id,
+        pageIndex,
+        designId,
+        status: 'fitted',
+        purpose: 'test',
+        queries: [],
+        fillRatio: '0.5',
+      })
+    }
+    await CanvasGenerationRun.create({ ...base, status: 'failed', error: 'Regenerate failed' })
+
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    const { overview } = view.body().props.canvas
+    assert.isTrue(overview.lastRunFailed)
+    assert.equal(overview.state, 'ready')
+    assert.isFalse(overview.pages.some((page: { label: string }) => /^Page \d/.test(page.label)))
+    assert.deepEqual(
+      overview.pages.map((page: { label: string }) => page.label),
+      ['Cover', 'Entry 1', 'Entry 1 · continued']
+    )
+    assert.equal(overview.entries, 1)
+    assert.isString(overview.generatedAt)
   })
 
   test('a plain text document keeps the text editor and the switch', async ({ client, assert }) => {
