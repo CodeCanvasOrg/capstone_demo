@@ -438,10 +438,14 @@ export default class DocumentExportService {
     })
   }
 
-  /** The web page of a canvas portfolio, or null when the version is not one with stored pages. */
+  /**
+   * The web page of a canvas portfolio drawn from its stored pages, or null when the version is not
+   * one with stored pages, or when its canvas was edited beyond the cover: the stored pages then
+   * show the generated text, so the caller draws the version's saved text instead (preview and final alike).
+   */
   private async portfolioWebHtml(context: Ctx, doc: Document, versionId: string, final: boolean) {
     const source = await new PortfolioWebContent().load(context, doc, versionId)
-    if (!source) return null
+    if (!source || source.edited) return null
     const selection = await new LayoutSelectionService().peek(doc.workspaceId!, doc.id)
     const pinned = getBrandKit(selection.brandId, selection.brandVersion)
     if (!pinned)
@@ -452,9 +456,6 @@ export default class DocumentExportService {
     return renderPortfolioWebHtml(source.input, brandForCanvas(source.canvas, pinned), {
       title: doc.title ?? undefined,
       preview: !final,
-      notice: source.edited
-        ? 'The canvas was edited after these pages were written. This web page shows the generated text; the cover is as saved.'
-        : undefined,
     })
   }
 

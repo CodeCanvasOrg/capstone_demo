@@ -21,6 +21,7 @@ import {
   type CoverPage,
 } from '../../../shared/canvas/portfolio/content.ts'
 import { TEMPLATE_ID } from '../../../shared/canvas/portfolio/tokens.ts'
+import { hashOf } from '../../../shared/layout/hash.ts'
 
 /** Size an embedded picture is resized to, in tenths of a millimetre: about 1400 px wide. */
 const WEB_FRAME = { w: 1400, h: 1000 }
@@ -62,11 +63,23 @@ export function coverFromCanvas(canvas: CanvasDocument, stored: Partial<CoverPag
   }
 }
 
+/**
+ * Whether a canvas differs from the generated one anywhere but the cover (sheet 0). The cover is read
+ * from the canvas, so a cover-only edit keeps the structured pages; any change to the body sheets
+ * means the stored pages no longer match what the author approved, so the caller uses the text.
+ */
+export function editedExceptCover(saved: CanvasDocument, generated: CanvasDocument) {
+  return hashOf(saved.sheets.slice(1)) !== hashOf(generated.sheets.slice(1))
+}
+
 export type PortfolioWebSource = {
   input: PortfolioWebInput
   /** The saved canvas of the version, which says which brand kit draws it. */
   canvas: CanvasDocument
-  /** The saved canvas has changed since the pages it was composed from were written. */
+  /**
+   * The saved canvas has changed outside its cover since the pages it was composed from were
+   * written (see `editedExceptCover`). The stored pages then do not show the canvas.
+   */
   edited: boolean
 }
 
@@ -146,7 +159,7 @@ export default class PortfolioWebContent {
         entries,
         sources,
       },
-      edited: saved.projectHash !== generated.projectHash,
+      edited: editedExceptCover(saved.project, generated.project),
     }
   }
 
