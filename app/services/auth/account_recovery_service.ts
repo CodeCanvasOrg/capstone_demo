@@ -110,6 +110,14 @@ export default class AccountRecoveryService {
     })
   }
 
+  /** Deletes tokens that expired more than seven days ago. Returns how many rows were removed. */
+  async pruneExpiredTokens(): Promise<number> {
+    const deleted = await UserToken.query()
+      .whereRaw(`expires_at < now() - interval '7 days'`)
+      .delete()
+    return Number(deleted)
+  }
+
   /** Called by the queue job: decrypts the token, sends the mail, then drops the stored secret. */
   async deliver(id: string, hash: string) {
     const row = await UserToken.query().where({ id, tokenHash: hash }).first()

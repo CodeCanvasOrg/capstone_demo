@@ -348,6 +348,33 @@ test.group('Password reset', (group) => {
   })
 })
 
+test.group('Expired token pruning', (group) => {
+  group.each.setup(reset)
+  group.each.teardown(() => mail.restore())
+
+  test('deletes tokens expired over seven days ago and keeps fresh ones', async ({ assert }) => {
+    mail.fake()
+    const user = await register('prune@example.test', false)
+    const service = new AccountRecoveryService()
+    await service.requestPasswordReset(user.email)
+    const old = await UserToken.query().where('userId', user.id).firstOrFail()
+    await UserToken.query()
+      .where('id', old.id)
+      .update({ expiresAt: DateTime.utc().minus({ days: 8 }) })
+    await service.sendVerification(user)
+    const fresh = await UserToken.query()
+      .where('userId', user.id)
+      .where('purpose', 'email_verification')
+      .firstOrFail()
+
+    const deleted = await service.pruneExpiredTokens()
+
+    assert.equal(deleted, 1)
+    assert.isNull(await UserToken.find(old.id))
+    assert.isNotNull(await UserToken.find(fresh.id))
+  })
+})
+
 test.group('Email verification', (group) => {
   group.each.setup(reset)
   group.each.teardown(() => mail.restore())
