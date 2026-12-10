@@ -302,12 +302,11 @@ test.group('Password reset', (group) => {
     mail.fake()
     const user = await register()
     const service = new AccountRecoveryService()
-    // Calls the job body directly: requestPasswordReset only queues it, so it would not prove
-    // that two issue() calls racing on separate connections serialise on the user row.
-    await Promise.all([
-      service.processPasswordResetRequest(user.email),
-      service.processPasswordResetRequest(user.email),
-    ])
+    // Calls the job body directly: requestPasswordReset only queues it. Five racing calls make
+    // the transactions overlap reliably (two often run back to back and pass without the lock).
+    await Promise.all(
+      Array.from({ length: 5 }, () => service.processPasswordResetRequest(user.email))
+    )
     const live = await UserToken.query()
       .where({ userId: user.id, purpose: 'password_reset' })
       .whereNull('usedAt')
@@ -599,15 +598,23 @@ test.group('Email verification', (group) => {
 
     const verify = await client.get(`/verify-email/${token}`).loginAs(user).redirects(0)
     verify.assertHeader('location', '/')
-    let cookie = verify.cookie('adonis-session')?.value
+    verify.assertFlashMessage('success', 'Your email address is verified.')
 
-    const entry = await client.get('/').cookie('adonis-session', cookie).redirects(0)
+    // The session test client starts every request with a fresh session, so the flash is carried
+    // forward by hand: each hop must reflash it for the next request to still see it.
+    const entry = await client
+      .get('/')
+      .loginAs(user)
+      .withFlashMessages(verify.flashMessages())
+      .redirects(0)
     entry.assertStatus(302)
     const workspace = entry.header('location') ?? ''
     assert.match(workspace, /^\/workspaces\//)
-    cookie = entry.cookie('adonis-session')?.value ?? cookie
+    entry.assertFlashMessage('success', 'Your email address is verified.')
 
-    const page = await inertia(client.get(workspace).cookie('adonis-session', cookie))
+    const page = await inertia(
+      client.get(workspace).loginAs(user).withFlashMessages(entry.flashMessages())
+    )
     page.assertStatus(200)
     assert.equal(page.body().flash.success, 'Your email address is verified.')
   })
@@ -629,10 +636,12 @@ test.group('Email verification', (group) => {
     }
     mails.assertSentCount(EmailVerificationNotification, 3)
 
+    // The notice page's resend form is an Inertia form: the throttle answers it with a flash.
     const refused = await client
       .post('/verify-email/resend')
       .loginAs(user)
       .withCsrfToken()
+      .header('x-inertia', 'true')
       .redirects(0)
     refused.assertStatus(302)
     assert.match(String(refused.flashMessage('error')), /^Too many /)
@@ -756,7 +765,6 @@ test.group('Email verification', (group) => {
 
   test('a signed-in unverified invitee returns to the invitation after verifying', async ({
     client,
-    assert,
   }) => {
     const mails = mail.fake().mails
     const owner = await account()
@@ -772,14 +780,15 @@ test.group('Email verification', (group) => {
       .header('x-inertia', 'true')
       .header('x-inertia-version', 'tenancy-test')
     shown.assertStatus(200)
-    const cookie = /adonis-session=([^;,\s]+)/.exec(shown.header('set-cookie') ?? '')?.[1]
-    assert.isString(cookie)
+    shown.assertSession('invitationReturnTo', returnPath)
 
+    // The session test client starts every request with a fresh session, so carry the value over.
     await new AccountRecoveryService().sendVerification(invitee)
     const verifyToken = tokenFrom(mails, EmailVerificationNotification)
     const verify = await client
       .get(`/verify-email/${verifyToken}`)
-      .cookie('adonis-session', cookie!)
+      .loginAs(invitee)
+      .withSession({ invitationReturnTo: shown.session('invitationReturnTo') })
       .redirects(0)
     verify.assertStatus(302)
     verify.assertHeader('location', returnPath)
