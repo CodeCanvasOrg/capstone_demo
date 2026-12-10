@@ -328,6 +328,37 @@ test.group('Email verification', (group) => {
     assert.isNotNull(verified.emailVerifiedAt)
   })
 
+  test('an unverified user can correct a mistyped address from the notice', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register('typo@example.test', false)
+    const response = await client
+      .patch('/settings/profile')
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+      .json({
+        fullName: 'Typo Person',
+        email: 'fixed@example.test',
+        currentPassword: PASSWORD,
+      })
+    response.assertStatus(200)
+    response.assertBodyContains({ data: { email: 'fixed@example.test', fullName: 'Typo Person' } })
+    await user.refresh()
+    assert.equal(user.email, 'fixed@example.test')
+    assert.isNull(user.emailVerifiedAt)
+    mails.assertSent(
+      EmailVerificationNotification,
+      (m) => m.recipient === 'fixed@example.test' && /\/verify-email\/[a-f0-9]{64}$/.test(m.url)
+    )
+
+    const notice = await inertia(client.get('/verify-email').loginAs(user))
+    notice.assertStatus(200)
+    assert.equal(notice.body().props.email, 'fixed@example.test')
+  })
+
   test('accepting an invitation requires a verified address', async ({ client, assert }) => {
     mail.fake()
     const user = await register('unverified@example.test', false)
