@@ -6,7 +6,7 @@ import { AuthShell } from '@/components/auth_shell'
 import { Head, usePage } from '@inertiajs/react'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { safeMessage } from '@/lib/api'
-import { ArrowUpRight, OctagonX } from 'lucide-react'
+import { ArrowUpRight, CircleCheck, OctagonX } from 'lucide-react'
 
 export default function Login() {
   const { flash } = usePage()
@@ -16,6 +16,12 @@ export default function Login() {
       <Form route="session.store" className="flex flex-col gap-4">
         {({ errors, processing }) => (
           <>
+            {flash.success && !flash.error && !processing && (
+              <Alert role="status">
+                <CircleCheck aria-hidden="true" />
+                <AlertTitle>{safeMessage(flash.success, 'Your account was updated.')}</AlertTitle>
+              </Alert>
+            )}
             {flash.error && !processing && (
               <Alert variant="destructive" role="alert">
                 <OctagonX aria-hidden="true" />
@@ -46,9 +52,17 @@ export default function Login() {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password" className="text-sm font-medium">
-                Password
-              </Label>
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="password" className="text-sm font-medium">
+                  Password
+                </Label>
+                <Link
+                  route="password_reset.create"
+                  className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <Input
                 type="password"
                 name="password"

@@ -67,6 +67,35 @@ test.group('UI feedback', () => {
       'This could not finish. Please try again.'
     )
   })
+  test('throttle sentences and recovery messages pass through; look-alikes do not', ({
+    assert,
+  }) => {
+    for (const message of [
+      'Too many sign-in attempts. Please wait about 12 minutes and try again.',
+      'Too many requests. Please wait about 1 minute and try again.',
+      'Too many reset requests. Please wait about 45 seconds and try again.',
+      'If an account exists for that address, we sent a link to reset the password.',
+      'Your password was reset. Sign in with your new password.',
+      'This reset link expired or was already used. Request a new one.',
+      'We sent a new verification link. Check your inbox.',
+      'Your email address is verified.',
+      'This verification link expired or was already used.',
+      'Verify your email address to continue.',
+    ])
+      assert.equal(safeMessage(message, 'fallback'), message)
+    for (const message of [
+      'Too many <script>. Please wait about 5 minutes and try again.',
+      'Too many sign-in attempts. Please wait about 5 minutes and try again. Visit evil.test',
+      'Too many sign-in attempts. Please wait about five minutes and try again.',
+      'Email or password is incorrect.',
+    ])
+      assert.equal(safeMessage(message, 'fallback'), 'fallback')
+    const error = responseError(403, {
+      error: { code: 'E_EMAIL_NOT_VERIFIED', message: 'Verify your email address to continue.' },
+    })
+    assert.equal(error.message, 'Verify your email address to continue.')
+    assert.equal(error.code, 'E_EMAIL_NOT_VERIFIED')
+  })
   test('transport preserves CSRF, method, payload and cancellation', async ({
     assert,
     cleanup,
