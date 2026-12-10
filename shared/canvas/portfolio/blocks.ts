@@ -60,6 +60,8 @@ export const statRowSchema = z.object({
         value: text(14),
         label: text(70),
         evidence: evidenceTagSchema,
+        /** How the figure reads: a gain is positive, a cost or a loss negative; absent reads as neutral. */
+        tone: z.enum(['neutral', 'negative', 'positive']).optional(),
         chunks: ids,
       })
     )
@@ -1305,6 +1307,8 @@ export type BriefFacts = {
   results: { value: string; label: string }[]
   roadmap?: string
   cta?: { text: string; button: string } | undefined
+  /** Statements of the entry's earlier continuation pages, so a later page does not repeat them. */
+  earlier?: string[]
 }
 
 /** The brief's statements, one string each, for the repeat check and the prompt. */
@@ -1319,6 +1323,7 @@ export function briefStatements(brief: BriefFacts): string[] {
     ...brief.results.map((r) => `${r.value} ${r.label}`),
     brief.roadmap ?? '',
     brief.cta?.text ?? '',
+    ...(brief.earlier ?? []),
   ].filter((s) => s.trim())
 }
 

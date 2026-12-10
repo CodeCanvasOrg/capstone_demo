@@ -19,6 +19,22 @@ test.group('portfolio page strip labels', () => {
     ])
   })
 
+  test('every continuation page of an entry is labelled with its number', ({ assert }) => {
+    assert.deepEqual(
+      labels(['cover', 'brief', 'entry', 'entry', 'entry', 'brief', 'entry', 'sources']),
+      [
+        'Cover',
+        'Entry 1',
+        'Entry 1 · continued',
+        'Entry 1 · continued (2)',
+        'Entry 1 · continued (3)',
+        'Entry 2',
+        'Entry 2 · continued',
+        'Sources',
+      ]
+    )
+  })
+
   test('a continued appendix numbers its later pages', ({ assert }) => {
     assert.deepEqual(labels(['cover', 'brief', 'sources', 'sources', 'sources']), [
       'Cover',

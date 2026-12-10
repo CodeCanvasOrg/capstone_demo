@@ -6,16 +6,19 @@ import type { SourceChunk } from '#services/documents/chunk_metadata_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
 import type { SourcePin } from '#services/workspaces/task_service'
 import { wordCount } from '../../../../shared/canvas/fit.ts'
-import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
-import type { PlanEntry, PortfolioPlan } from '../../../../shared/canvas/portfolio/content.ts'
-import { anchor } from '../generation/page_queries.ts'
+import { DEPTH_TOKENS, type CanvasOptions, type Depth } from '../../../../shared/canvas/options.ts'
+import {
+  MAX_CONTINUATION_PAGES,
+  type PlanEntry,
+  type PortfolioPlan,
+} from '../../../../shared/canvas/portfolio/content.ts'
 import {
   CONTINUATION_MIN_WORDS,
+  DEPTH_CONTINUATION_CAP,
   continuationAllowed,
-  entryCount,
-  plannerSystem,
-  sourcesText,
-} from './portfolio_prompts.ts'
+} from '../../../../shared/canvas/portfolio/continuation_plan.ts'
+import { anchor } from '../generation/page_queries.ts'
+import { entryCount, plannerSystem, sourcesText } from './portfolio_prompts.ts'
 
 export { CONTINUATION_MIN_WORDS, continuationAllowed }
 
@@ -54,14 +57,36 @@ export const entryLimit = (chunks: SourceChunk[]) =>
   )
 
 /**
- * The plan's `continuation` flags cleared where an entry's share of the retrieved words is under
- * CONTINUATION_MIN_WORDS (900, see portfolio_prompts.ts): the model asks for a continuation page only
- * when the sources hold more than a full brief carries, and this keeps it from asking when they cannot.
+ * The plan's `continuationPages` held to what an entry's share of the retrieved words can carry
+ * (none under CONTINUATION_MIN_WORDS, see continuation_plan.ts) and to the depth's cap. The real
+ * number is set per entry from its own retrieval (`continuationPageBudget`); this keeps the plan
+ * itself from asking for pages the sources cannot support.
  */
-export function boundContinuation(entries: PlanEntry[], words: number): PlanEntry[] {
+export function boundContinuation(
+  entries: PlanEntry[],
+  words: number,
+  depth: Depth = 'detailed'
+): PlanEntry[] {
   const allowed = continuationAllowed(entries.length ? words / entries.length : 0)
-  return entries.map((e) => ({ ...e, continuation: !!e.continuation && allowed }))
+  return entries.map((e) => ({
+    ...e,
+    continuationPages: allowed
+      ? Math.min(e.continuationPages ?? 0, DEPTH_CONTINUATION_CAP[depth], MAX_CONTINUATION_PAGES)
+      : 0,
+  }))
 }
+
+/**
+ * What the writer retrieves for each entry. A deeper portfolio reads more, so an entry's pages each
+ * have chunks of their own; the brief is still written from the first `BRIEF_CHUNKS` (the best ranked).
+ */
+export const ENTRY_RETRIEVAL: Record<Depth, { tokens: number; chunks: number }> = {
+  concise: { tokens: DEPTH_TOKENS.concise, chunks: 10 },
+  standard: { tokens: Math.round(DEPTH_TOKENS.standard * 1.5), chunks: 14 },
+  detailed: { tokens: DEPTH_TOKENS.detailed * 2, chunks: 20 },
+}
+/** Chunks the brief is written from, the best ranked; the rest of an entry's chunks go to its continuation pages. */
+export const BRIEF_CHUNKS = 10
 
 /**
  * Stage 1. A model call plans the entries from the brief and a broad look at the sources. The
@@ -137,7 +162,8 @@ export default class PortfolioPlanner {
     const repaired = this.repair(plan, options, bound)
     repaired.entries = boundContinuation(
       repaired.entries,
-      wordCount(chunks.map((c) => c.content).join(' '))
+      wordCount(chunks.map((c) => c.content).join(' ')),
+      options.depth
     )
     return {
       title: repaired.title,

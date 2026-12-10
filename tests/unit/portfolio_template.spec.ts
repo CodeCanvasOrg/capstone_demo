@@ -248,7 +248,7 @@ test.group('portfolio template: composer', () => {
       ...SAMPLE.entries[0],
       page: {
         ...SAMPLE.entries[0].page,
-        continuation: continuation ? SAMPLE_CONTINUATION : undefined,
+        continuations: continuation ? [SAMPLE_CONTINUATION] : [],
       },
     })
     const canvas = composePortfolio({ ...SAMPLE, entries: [two(true), two(false), two(true)] })
@@ -283,7 +283,7 @@ test.group('portfolio template: composer', () => {
     assert.equal(pageTotal(pagePlan(SAMPLE.entries, SAMPLE.sources)), 4)
     const none = {
       ...SAMPLE.entries[0],
-      page: { ...SAMPLE.entries[0].page, continuation: undefined },
+      page: { ...SAMPLE.entries[0].page, continuations: [] },
     }
     assert.deepEqual(pagePlan([none, none], SAMPLE.sources).entries, [
       { brief: 1, continuation: 0 },
@@ -535,7 +535,10 @@ test.group('portfolio template: continuation page', () => {
       entries: [
         {
           ...SAMPLE.entries[0],
-          page: { ...SAMPLE.entries[0].page, continuation: { ...SAMPLE_CONTINUATION, blocks } },
+          page: {
+            ...SAMPLE.entries[0].page,
+            continuations: [{ ...SAMPLE_CONTINUATION, blocks }],
+          },
         },
       ],
     })
@@ -574,7 +577,7 @@ test.group('portfolio template: continuation page', () => {
       entries: [
         {
           ...SAMPLE.entries[0],
-          page: { ...SAMPLE.entries[0].page, continuation: figurePage() },
+          page: { ...SAMPLE.entries[0].page, continuations: [figurePage()] },
           sampleFigure: false,
           ...entry,
         },

@@ -342,7 +342,7 @@ export function briefCitedChunks(page: BriefPage): string[] {
 export const entryCitedChunks = (page: EntryPage): string[] => [
   ...new Set([
     ...briefCitedChunks(page),
-    ...(page.continuation ? blocksChunks(page.continuation.blocks) : []),
+    ...(page.continuations ?? []).flatMap((c) => blocksChunks(c.blocks)),
   ]),
 ]
 

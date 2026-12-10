@@ -11,6 +11,9 @@ import { wordCount } from '../../../../shared/canvas/fit.ts'
 import {
   continuationFill,
   continuationOverBudget,
+  citedChunks,
+  continuationsOf,
+  MAX_CONTINUATION_PAGES,
   coverOverBudget,
   fitContinuation,
   fitCover,
@@ -24,11 +27,21 @@ import {
 } from '../../../../shared/canvas/portfolio/content.ts'
 import { CONT } from '../../../../shared/canvas/portfolio/tokens.ts'
 import {
+  blockTexts,
   correctOrder,
   heightOverrun,
-  structureProblems,
   type Block,
+  type BriefFacts,
 } from '../../../../shared/canvas/portfolio/blocks.ts'
+import {
+  CONTINUATION_MIN_BLOCKS,
+  CONTINUATION_MIN_FILL,
+  continuationPageBudget,
+  keepContinuation,
+  partitionChunks,
+  settleContinuations,
+  type WrittenPage,
+} from '../../../../shared/canvas/portfolio/continuation_plan.ts'
 import {
   briefFill,
   briefOverBudget,
@@ -46,7 +59,6 @@ import type { CanvasOptions } from '../../../../shared/canvas/options.ts'
 import {
   briefSystem,
   condenseCorrective,
-  continuationAllowed,
   continuationSystem,
   coverSystem,
   expandContinuationCorrective,
@@ -54,7 +66,11 @@ import {
   heightCorrective,
   problemCorrective,
   sourcesText,
+  type PagePosition,
 } from './portfolio_prompts.ts'
+import { BRIEF_CHUNKS } from './portfolio_planner.ts'
+
+export { CONTINUATION_MIN_BLOCKS, CONTINUATION_MIN_FILL, keepContinuation }
 
 /** Model rounds a page may spend repairing structure and citations before the fixes below apply. */
 const ROUNDS = 2
@@ -67,29 +83,8 @@ const HAS_IMAGE = true
 
 /** A brief filling less of its page than this gets one expand call. */
 export const BRIEF_FILL_TARGET = 0.9
-/** A continuation page is kept only with at least this many blocks ... */
-export const CONTINUATION_MIN_BLOCKS = CONT.minBlocks
-/** ... and when its blocks, with leftover space handed out, fill at least this share of the page. */
-export const CONTINUATION_MIN_FILL = CONT.fillTarget
-
 /** Whether a brief that fills `fill` of its page is expanded. */
 export const needsExpand = (fill: number) => fill < BRIEF_FILL_TARGET
-
-/**
- * Whether a written continuation page is full enough to print: enough blocks, an order that does
- * not read as the brief, and a layout that reaches the foot of the page (after the capped gap and
- * padding distribution). `imageCount` is the number of real pictures its figure block may use.
- */
-export const keepContinuation = (
-  page: ContinuationPage | null | undefined,
-  imageCount = 0
-): boolean =>
-  !!page &&
-  page.blocks.length >= CONTINUATION_MIN_BLOCKS &&
-  !structureProblems(page.blocks.map((b) => b.type)).some((p) =>
-    ['starts_like_brief', 'same_sequence_as_brief', 'cta_not_last'].includes(p.code)
-  ) &&
-  continuationFill(page, imageCount).fill >= CONTINUATION_MIN_FILL
 
 /** Optional slots of a brief that are empty or under their usual count. */
 export function emptySlots(page: BriefPage): string[] {
@@ -102,23 +97,26 @@ export function emptySlots(page: BriefPage): string[] {
   return out
 }
 
-/** The brief with its continuation page, or without it (its notes moved to the brief) when not full. */
-export function decideContinuation(
+/**
+ * The brief with the continuation pages that are full (see `settleContinuations`): a thin page is
+ * merged into the page before it or dropped, and what happened is noted on the brief.
+ */
+export function decideContinuations(
   brief: BriefPage,
-  continuation: ContinuationPage,
-  imageCount = 0
-) {
-  if (keepContinuation(continuation, imageCount))
-    return { page: { ...brief, continuation } as EntryPage }
-  const notes = [...new Set([...brief.reviewer_notes, ...continuation.reviewer_notes])]
+  written: readonly WrittenPage[]
+): { page: EntryPage; kept: number } {
+  const settled = settleContinuations(written)
+  const notes = settled.notes.length
+    ? [
+        ...new Set([
+          ...brief.reviewer_notes.slice(0, Math.max(8 - settled.notes.length, 0)),
+          ...settled.notes,
+        ]),
+      ].slice(0, 8)
+    : brief.reviewer_notes
   return {
-    page: {
-      ...brief,
-      reviewer_notes: [
-        ...notes.slice(0, 7),
-        'Continuation page dropped: not enough material to fill it.',
-      ],
-    } as EntryPage,
+    page: { ...brief, reviewer_notes: notes, continuations: settled.pages } as EntryPage,
+    kept: settled.pages.length,
   }
 }
 
@@ -199,6 +197,57 @@ export function cleanBrief(page: BriefPage, brand?: string): BriefPage {
   if (!next.cta?.text || !next.cta.button) next.cta = undefined
   next.reviewer_notes = withGaps(page.reviewer_notes, gaps)
   return next
+}
+
+/** Where an entry's continuation page stands, and what the pages before it say. */
+export type PageScope = {
+  previous: readonly ContinuationPage[]
+  position?: PagePosition
+  /** Real pictures this page's figure block may use. */
+  figures: number
+}
+
+/** The chunks without repeats, first occurrence kept. */
+export const uniqueChunks = (chunks: readonly SourceChunk[]) => [
+  ...new Map(chunks.map((c) => [c.id, c])).values(),
+]
+
+/** An entry page without its continuation pages: what the continuation prompts call the brief. */
+function withoutContinuations(page: EntryPage): BriefPage {
+  const brief: EntryPage = { ...page }
+  delete brief.continuations
+  return brief
+}
+
+/** Words of the entry's chunks an expand call may add to a page. */
+const SPARE_WORDS = 400
+
+/**
+ * Chunks a thin page may be given on its expand call besides its own slice: chunks that no page's
+ * slice holds as its own and no earlier page has cited, nearest first, up to SPARE_WORDS. With a
+ * full partition every chunk belongs to a slice, so the spare are the chunks of the slices of the
+ * pages after this one that no earlier page cited (a later page is written from its own slice, so
+ * it still has most of its material).
+ */
+export function spareChunks(
+  pool: readonly SourceChunk[],
+  slices: readonly SourceChunk[][],
+  at: number,
+  previous: readonly ContinuationPage[]
+): SourceChunk[] {
+  const cited = new Set(previous.flatMap((p) => citedChunks(p)))
+  const own = new Set((slices[at] ?? []).map((c) => c.id))
+  const out: SourceChunk[] = []
+  let words = 0
+  // The slices after this one, then the ones before it that no earlier page used.
+  const order = [...slices.slice(at + 1).flat(), ...slices.slice(0, at).flat()]
+  for (const c of order) {
+    if (own.has(c.id) || cited.has(c.id) || !pool.some((p) => p.id === c.id)) continue
+    if (words + sourceWords([c]) > SPARE_WORDS && out.length) break
+    out.push(c)
+    words += sourceWords([c])
+  }
+  return out
 }
 
 /** Words of source text a set of chunks holds. */
@@ -422,7 +471,7 @@ export default class PortfolioWriter {
     }
   }
 
-  /** One entry: its brief fitted to its slots, then its continuation page when the sources hold one. */
+  /** One entry: its brief fitted to its slots, then as many continuation pages as its sources fill. */
   async write(
     ctx: WriteContext,
     plan: PlanEntry,
@@ -431,8 +480,10 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     extra: SourceChunk[] = []
   ): Promise<Written> {
-    const first = await this.produceBrief(ctx, plan, index, chunks, earlier)
-    const expanded = await this.expandBrief(ctx, plan, index, chunks, extra, earlier, first)
+    // The brief reads the best ranked chunks; the rest of the entry's chunks are for its later pages.
+    const briefChunks = chunks.slice(0, BRIEF_CHUNKS)
+    const first = await this.produceBrief(ctx, plan, index, briefChunks, earlier)
+    const expanded = await this.expandBrief(ctx, plan, index, briefChunks, extra, earlier, first)
     const brief = await this.fitBriefPage(
       ctx,
       plan,
@@ -451,14 +502,29 @@ export default class PortfolioWriter {
         ...page.reviewer_notes,
         `Brief fills ${Math.round(fill * 100)}% of the page; the sources do not support more.`,
       ].slice(0, 8)
-    if (plan.continuation && continuationAllowed(sourceWords(expanded.supplied))) {
-      const made = await this.writeContinuation(ctx, plan, index, expanded.supplied, page, earlier)
+    const pool = uniqueChunks([...expanded.supplied, ...chunks.slice(BRIEF_CHUNKS)])
+    const count = this.pageBudget(ctx, pool, plan.continuationPages ?? 0)
+    if (count > 0) {
+      const made = await this.writeContinuations(ctx, plan, index, pool, page, earlier, count)
       calls += made.calls
       tokens += made.tokens
       page = made.page
       notes.push(...made.notes)
     }
-    return { page, attempts: calls, tokens, notes, supplied: [...expanded.supplied] }
+    return { page, attempts: calls, tokens, notes, supplied: pool }
+  }
+
+  /**
+   * How many continuation pages the entry's retrieved chunks can fill, within what the plan asks
+   * for (`requested`; pass undefined to ask for as many as the sources hold).
+   */
+  pageBudget(ctx: WriteContext, pool: readonly SourceChunk[], requested?: number) {
+    return continuationPageBudget({
+      words: sourceWords(pool),
+      chunks: pool.length,
+      depth: ctx.options.depth,
+      requested,
+    })
   }
 
   private continuationUser(
@@ -467,7 +533,8 @@ export default class PortfolioWriter {
     index: number,
     chunks: SourceChunk[],
     brief: BriefPage,
-    earlier: Earlier[]
+    earlier: Earlier[],
+    scope: PageScope
   ) {
     return JSON.stringify({
       ...this.base(ctx, plan, index),
@@ -483,19 +550,40 @@ export default class PortfolioWriter {
         roadmap: brief.roadmap,
         cta: brief.cta?.text,
       },
+      ...(scope.position && scope.position.of > 1
+        ? {
+            page: scope.position,
+            earlierPages: scope.previous.map((p, i) => ({
+              page: i + 1,
+              title: p.title,
+              summary: p.summary,
+              blocks: p.blocks.map((b) => b.type),
+            })),
+          }
+        : {}),
       earlierEntries: earlier,
       sources: sourcesText(chunks),
     })
+  }
+
+  /** What the brief and the entry's earlier continuation pages say, for the repeat check. */
+  private factsFor(brief: BriefPage, scope: PageScope): BriefFacts {
+    return {
+      ...brief,
+      earlier: scope.previous.flatMap((p) =>
+        p.blocks.flatMap((b) => blockTexts(b).map((t) => t.text))
+      ),
+    }
   }
 
   /** Why a continuation page must be rewritten: its structure, repeats, citations and source talk. */
   private continuationProblems(
     page: ContinuationPage,
     evidence: ReadonlyMap<string, string>,
-    brief: BriefPage,
+    facts: BriefFacts,
     figures: number
   ): PageProblem[] {
-    return validateContinuation(page, evidence, brief, figures)
+    return validateContinuation(page, evidence, facts, figures)
   }
 
   /** One continuation call with its repair rounds; null when the model reports nothing new to add. */
@@ -506,11 +594,13 @@ export default class PortfolioWriter {
     chunks: SourceChunk[],
     brief: BriefPage,
     earlier: Earlier[],
+    scope: PageScope,
     extra: string[] = []
   ) {
-    const figures = ctx.figures ?? 0
-    const system = continuationSystem(figures)
-    const user = this.continuationUser(ctx, plan, index, chunks, brief, earlier)
+    const figures = scope.figures
+    const system = continuationSystem(figures, scope.position)
+    const user = this.continuationUser(ctx, plan, index, chunks, brief, earlier, scope)
+    const facts = this.factsFor(brief, scope)
     const allowed = new Set(chunks.map((c) => c.id))
     const evidence = evidenceOf(chunks)
     let corrections = [...extra]
@@ -534,7 +624,7 @@ export default class PortfolioWriter {
       const { tidy, gaps } = tidier(ctx.brand)
       const clean = sanitizeContinuation(tidyDeep(raw, tidy), allowed)
       page = { ...clean.page, reviewer_notes: withGaps(raw.reviewer_notes, gaps) }
-      problems = this.continuationProblems(page, evidence, brief, figures)
+      problems = this.continuationProblems(page, evidence, facts, figures)
       if (clean.dropped)
         notes.push('A citation pointed at a source that was not supplied and was removed.')
       if (!problems.length) break
@@ -588,9 +678,10 @@ export default class PortfolioWriter {
     chunks: SourceChunk[],
     brief: BriefPage,
     earlier: Earlier[],
+    scope: PageScope,
     first: { page: ContinuationPage; calls: number; tokens: number; notes: string[] }
   ) {
-    const figures = ctx.figures ?? 0
+    const figures = scope.figures
     let { page } = first
     let calls = first.calls
     let tokens = first.tokens
@@ -599,7 +690,7 @@ export default class PortfolioWriter {
     const tall = heightOverrun(page.blocks, figures)
     if (over.length || tall) {
       const types = page.blocks.map((b) => b.type)
-      const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, [
+      const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, scope, [
         `The continuation page you wrote:\n${JSON.stringify(page)}`,
         [
           over.length ? condenseCorrective(over, 'continuation page') : '',
@@ -625,7 +716,8 @@ export default class PortfolioWriter {
 
   /**
    * One expand call for a continuation page that fills less than the target: more and longer blocks
-   * from the supplied chunks. The result replaces the page only when it fills more.
+   * from the supplied chunks (the page's own and `spare`, the entry's chunks no page uses). The
+   * result replaces the page only when it fills more.
    */
   private async expandContinuationPage(
     ctx: WriteContext,
@@ -634,12 +726,13 @@ export default class PortfolioWriter {
     chunks: SourceChunk[],
     brief: BriefPage,
     earlier: Earlier[],
+    scope: PageScope,
     first: { page: ContinuationPage; calls: number; tokens: number; notes: string[] }
   ) {
-    const figures = ctx.figures ?? 0
+    const figures = scope.figures
     const natural = continuationFill(first.page, figures).natural
     if (natural >= CONT.fillTarget) return first
-    const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, [
+    const made = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier, scope, [
       `The continuation page you wrote:\n${JSON.stringify(first.page)}`,
       expandContinuationCorrective(
         natural,
@@ -660,41 +753,115 @@ export default class PortfolioWriter {
   }
 
   /**
-   * The continuation page of an entry, written from the same chunks as its brief, checked and fitted.
-   * A page that fills less than the target gets one expand call; leftover space is then handed out
-   * between blocks. It is kept only when it is full (keepContinuation); otherwise it is dropped and
-   * its reviewer notes move to the brief.
+   * One continuation page from its slice of the entry's chunks, checked and fitted. A page that
+   * fills less than the target gets one expand call that may also read `spare` (chunks no page
+   * has used); leftover space is then handed out between blocks by the layout. Whether it is
+   * printed is decided afterwards by `settleContinuations`. Null when the model has nothing new.
    */
-  private async writeContinuation(
+  private async writePage(
     ctx: WriteContext,
     plan: PlanEntry,
     index: number,
-    chunks: SourceChunk[],
-    page: EntryPage,
-    earlier: Earlier[]
-  ): Promise<{ page: EntryPage; calls: number; tokens: number; notes: string[] }> {
-    const brief = { ...page, continuation: undefined }
-    delete brief.continuation
-    const first = await this.produceContinuation(ctx, plan, index, chunks, brief, earlier)
-    if (!first.page)
-      return { page: brief, calls: first.calls, tokens: first.tokens, notes: first.notes }
-    const fitted = await this.fitContinuationPage(ctx, plan, index, chunks, brief, earlier, {
+    slice: SourceChunk[],
+    spare: (previous: readonly ContinuationPage[]) => SourceChunk[],
+    brief: BriefPage,
+    earlier: Earlier[],
+    scope: PageScope,
+    correction: string[] = []
+  ) {
+    const first = await this.produceContinuation(
+      ctx,
+      plan,
+      index,
+      slice,
+      brief,
+      earlier,
+      scope,
+      correction
+    )
+    if (!first.page) return { ...first, page: null }
+    const fitted = await this.fitContinuationPage(ctx, plan, index, slice, brief, earlier, scope, {
       ...first,
       page: first.page,
     })
-    const full = await this.expandContinuationPage(ctx, plan, index, chunks, brief, earlier, fitted)
-    return {
-      ...decideContinuation(brief, full.page, ctx.figures ?? 0),
-      calls: full.calls,
-      tokens: full.tokens,
-      notes: full.notes,
+    const more = spare(scope.previous)
+    const supplied = uniqueChunks([...slice, ...more])
+    const full = await this.expandContinuationPage(
+      ctx,
+      plan,
+      index,
+      supplied,
+      brief,
+      earlier,
+      scope,
+      fitted
+    )
+    return { ...full, page: full.page as ContinuationPage | null }
+  }
+
+  /**
+   * The entry's continuation pages, written in turn: the pool of chunks is partitioned into one
+   * slice per page (no chunk is in two slices), each page is written from its own slice with the
+   * summaries of the pages before it, and the pages are then settled (full pages kept, a thin page
+   * merged into the one before it or dropped). `existing` pages are rewritten in place, each with
+   * `adjustment` as the instruction; a page the model skips keeps its old text.
+   */
+  private async writeContinuations(
+    ctx: WriteContext,
+    plan: PlanEntry,
+    index: number,
+    pool: SourceChunk[],
+    page: EntryPage,
+    earlier: Earlier[],
+    count: number,
+    existing: ContinuationPage[] = [],
+    adjustment = ''
+  ): Promise<{ page: EntryPage; calls: number; tokens: number; notes: string[] }> {
+    const brief = withoutContinuations(page)
+    const slices = partitionChunks(pool, count)
+    const figures = ctx.figures ?? 0
+    const written: WrittenPage[] = []
+    const previous: ContinuationPage[] = []
+    let calls = 0
+    let tokens = 0
+    const notes: string[] = []
+    for (const [k, slice] of slices.entries()) {
+      // Only the first page may show the entry's real pictures.
+      const scope: PageScope = {
+        previous,
+        position: { number: k + 1, of: slices.length },
+        figures: k === 0 ? figures : 0,
+      }
+      const old = existing[k]
+      const made = await this.writePage(
+        ctx,
+        plan,
+        index,
+        slice,
+        (before) => spareChunks(pool, slices, k, before),
+        brief,
+        earlier,
+        scope,
+        old
+          ? [`The continuation page you wrote:\n${JSON.stringify(old)}`, adjustment].filter(Boolean)
+          : []
+      )
+      calls += made.calls
+      tokens += made.tokens
+      notes.push(...made.notes)
+      const kept = made.page ?? old ?? null
+      if (!kept) continue
+      written.push({ page: kept, figures: scope.figures })
+      previous.push(kept)
     }
+    const decided = decideContinuations(brief, written)
+    return { page: decided.page, calls, tokens, notes }
   }
 
   /**
    * Asked for by the author ("Add depth", "Make shorter"): one call on the brief as it stands, which
-   * keeps its chunk ids, and one on its continuation page. Expanding may use the next best evidence
-   * and may add a continuation page once the sources hold enough words; shortening shortens both.
+   * keeps its chunk ids, and one per continuation page. Expanding may use the next best evidence and
+   * may add continuation pages up to what the sources hold; shortening shortens every page.
    */
   async adjust(
     ctx: WriteContext,
@@ -705,8 +872,11 @@ export default class PortfolioWriter {
     earlier: Earlier[],
     mode: 'expand' | 'condense'
   ): Promise<Written> {
-    const supplied = mode === 'expand' ? [...written.supplied, ...extra] : written.supplied
-    const { continuation, ...current } = written.page
+    const supplied = uniqueChunks(
+      mode === 'expand' ? [...written.supplied, ...extra] : written.supplied
+    )
+    const current = withoutContinuations(written.page)
+    const existing = continuationsOf(written.page)
     const correction =
       mode === 'expand'
         ? 'Give the brief more depth: use each field to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
@@ -720,50 +890,29 @@ export default class PortfolioWriter {
     let tokens = written.tokens + brief.tokens
     const notes = [...written.notes, ...brief.notes]
     let page: EntryPage = brief.page
-    if (continuation) {
-      // Rewritten at the same depth as its brief; a page that is no longer full is dropped.
-      const first = await this.produceContinuation(
+    // Rewritten at the same depth as its brief; a page that is no longer full is merged or dropped.
+    const count =
+      mode === 'expand'
+        ? Math.max(this.pageBudget(ctx, supplied), existing.length)
+        : existing.length
+    if (count > 0) {
+      const pages = await this.writeContinuations(
         ctx,
         plan,
         index,
         supplied,
         brief.page,
         earlier,
-        [
-          `The continuation page you wrote:\n${JSON.stringify(continuation)}`,
-          mode === 'expand'
-            ? 'Give the continuation page more depth: use each block to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
-            : 'Shorten the continuation page: merge overlapping sentences, drop restatement and keep only the strongest facts. Keep every figure and chunk id that still applies.',
-        ]
+        Math.min(count, MAX_CONTINUATION_PAGES),
+        existing,
+        mode === 'expand'
+          ? 'Give the continuation page more depth: use each block to its full length with a concrete detail from the sources. Keep every existing figure and chunk id.'
+          : 'Shorten the continuation page: merge overlapping sentences, drop restatement and keep only the strongest facts. Keep every figure and chunk id that still applies.'
       )
-      calls += first.calls
-      tokens += first.tokens
-      notes.push(...first.notes)
-      if (first.page) {
-        const fitted = await this.fitContinuationPage(
-          ctx,
-          plan,
-          index,
-          supplied,
-          brief.page,
-          earlier,
-          {
-            ...first,
-            page: first.page,
-          }
-        )
-        calls += fitted.calls - first.calls
-        tokens += fitted.tokens - first.tokens
-        notes.push(...fitted.notes.slice(first.notes.length))
-        // A page that is no longer full is dropped, its notes moved to the brief.
-        page = decideContinuation(brief.page, fitted.page, ctx.figures ?? 0).page
-      } else page = { ...brief.page, continuation }
-    } else if (mode === 'expand' && continuationAllowed(sourceWords(supplied))) {
-      const added = await this.writeContinuation(ctx, plan, index, supplied, brief.page, earlier)
-      calls += added.calls
-      tokens += added.tokens
-      notes.push(...added.notes)
-      page = added.page
+      calls += pages.calls
+      tokens += pages.tokens
+      notes.push(...pages.notes)
+      page = pages.page
     }
     return { page, attempts: calls, tokens, notes, supplied }
   }

@@ -257,5 +257,7 @@ export const SAMPLE_CONTINUATION: ContinuationPage = {
 /** The template's sample document: cover, brief with its continuation page, sources. */
 export const SAMPLE: PortfolioInput = {
   ...SAMPLE_BASE,
-  entries: [{ ...SAMPLE_BRIEF, page: { ...SAMPLE_BRIEF.page, continuation: SAMPLE_CONTINUATION } }],
+  entries: [
+    { ...SAMPLE_BRIEF, page: { ...SAMPLE_BRIEF.page, continuations: [SAMPLE_CONTINUATION] } },
+  ],
 }

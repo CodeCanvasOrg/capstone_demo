@@ -16,6 +16,11 @@ import {
   type BriefTarget,
 } from '../../../../shared/canvas/portfolio/compose_brief.ts'
 import type { Depth } from '../../../../shared/canvas/options.ts'
+import {
+  CONTINUATION_MIN_WORDS,
+  continuationAllowed,
+} from '../../../../shared/canvas/portfolio/continuation_plan.ts'
+import { MAX_CONTINUATION_PAGES } from '../../../../shared/canvas/portfolio/content.ts'
 
 /**
  * All prompt text of the portfolio pipeline. The length lines are generated from the template's
@@ -30,19 +35,7 @@ export const ENTRIES_BY_DEPTH: Record<Depth, { min: number; max: number }> = {
   detailed: { min: 3, max: 6 },
 }
 
-/**
- * A continuation page is attempted when the entry's retrieved sources hold at least this many
- * words. 500 words is a typical one-to-two page case study: a full brief (roughly 350 words of
- * copy) condenses it, and the block page carries the detail the brief leaves out (evaluation,
- * audience, features, lessons). Whether the written page is printed is decided afterwards by the
- * keep rule (at least 4 blocks, fill ≥ 0.9, not the brief's order, no repeats), so a source too thin
- * for a full page loses the page there, never prints a sparse one. The planner applies it to each
- * entry's share of the plan retrieval and the writer to the entry's own retrieved chunks.
- */
-export const CONTINUATION_MIN_WORDS = 500
-
-/** Whether a body of `words` source words can support a continuation page. */
-export const continuationAllowed = (words: number) => words >= CONTINUATION_MIN_WORDS
+export { CONTINUATION_MIN_WORDS, continuationAllowed }
 
 export const entryCount = (depth: Depth, entries: 'auto' | number) =>
   entries === 'auto' ? ENTRIES_BY_DEPTH[depth] : { min: entries, max: entries }
@@ -70,8 +63,8 @@ Output protocol. Call plan_portfolio once.
 - eyebrow: optional, at most 30 characters ("Selected project portfolio").
 - thesis: what the portfolio shows, in one or two sentences.
 - audience: who reads it and what they already know.
-- entries: ${count.min === count.max ? `exactly ${count.min}` : `${count.min} to ${count.max}`}. Each is one project or body of work the sources describe: a heading of at most 40 characters, a category of at most 25 characters ("Service design"), its purpose, 2 to 5 questions the sources can answer, up to 6 key terms, wantsImages and continuation.
-- continuation: true or false, whether one continuation page follows the entry's brief. A continuation page carries what the brief has no room for (evaluation, audience, features, how it works, lessons, research detail). Use true when the sources hold anything beyond the brief's headline, results, challenge, solution, steps and capabilities; most case studies do. Use false only when the sources are a short note with nothing beyond that. The application sets it to false when an entry's sources are thin, and drops a written page that cannot fill the page.
+- entries: ${count.min === count.max ? `exactly ${count.min}` : `${count.min} to ${count.max}`}. Each is one project or body of work the sources describe: a heading of at most 40 characters, a category of at most 25 characters ("Service design"), its purpose, 2 to 5 questions the sources can answer, up to 6 key terms, wantsImages and continuationPages.
+- continuationPages: a whole number from 0 to ${MAX_CONTINUATION_PAGES}, how many continuation pages follow the entry's brief. A continuation page carries what the brief has no room for (evaluation, audience, features, how it works, lessons, research detail), and each page needs about ${CONTINUATION_MIN_WORDS} words of source material of its own. Ask for as many pages as the sources can fill: ${MAX_CONTINUATION_PAGES} for a rich body of work, 1 or 2 for a modest one, 0 only when the sources are a short note with nothing beyond the brief's headline, results, challenge, solution, steps and capabilities; most case studies need at least 1. The application lowers the number to what an entry's sources can fill, and drops a written page that cannot fill the page.
 - coverageGaps: topics the brief needs that the sources do not support.
 
 Rules
@@ -124,7 +117,7 @@ export function minimumLines(targets: readonly BriefTarget[] = briefTargets()) {
  */
 export const BLOCK_LIBRARY = `Block library. Choose an ordered list of blocks; each has a "type" and the fields shown. "chunks" lists the supplied chunk ids that support the block's facts.
 - sectionHeader {title, label?, lead?}: a small navy band with the section's title, and one or two lines under it saying what this page adds. Never a page hero.
-- statRow {items: 2 to 4 of {value, label, evidence, chunks}}: figures with an evidence tag (measured, estimated, client_reported or design_target). Use a figure only when a chunk you cite contains it, and not one the brief already shows.
+- statRow {items: 2 to 4 of {value, label, evidence, tone?, chunks}}: figures with an evidence tag (measured, estimated, client_reported or design_target) and an optional tone (neutral, positive or negative). Use a figure only when a chunk you cite contains it, and not one the brief already shows.
 - twoColumn {columns: exactly 2 of {label, text, chunks}}: two labelled passages side by side, for example what was found and what limited the work.
 - steps {title?, items: 3 to 5 of {title, body, chunks}}: a vertical numbered timeline. Use it for a process or phases the brief's steps do not cover, never to restate them.
 - cards {title?, items: 2 to 4 of {title, body, chunks}}: short cards on a light fill (a 2 by 2 grid with four).
@@ -143,15 +136,37 @@ Sections of the other content types (same shapes as the blocks they resemble):
 /** What each content type's page shows, per page 8 of the design feedback, and what the brief already covered. */
 const CONTENT_SECTIONS = `the brief is always laid out as a case study (hero, stat row, challenge, solution, steps, capabilities, roadmap, call to action), so it already covers those. For a case_study add what it lacks: a client quote if a chunk has one verbatim (quote), evaluation (comparison, statRow), lessons (callout, bulletList), research and constraints (twoColumn, cards). For a product use audience (who it is for), features (key features), howItWorks, availability and a figure if pictures exist; for research use researchMeta (authors and venue, only if printed), plainAbstract, keyFigure, metricVsBaseline and whatThisEnables, and a figure for the key figure if a picture exists; for news use newsSummary (date and three sentences) and a figure if a picture exists, with at least one block of the type's own sections. You choose the order and the arrangement`
 
-export const continuationSystem = (figures = 0) => `${SHARED_RULES}
+/** Where a continuation page stands among the entry's pages, as the prompt tells the model. */
+export type PagePosition = { number: number; of: number }
 
-Output protocol. Call write_case_study_continuation once for one continuation page that follows the entry's brief. The reader has already read the brief (it is given to you as "brief"): do not repeat it. Add depth it does not carry, never its headline, challenge, solution, steps, capabilities, results, roadmap or call to action in other words, and never a figure it already shows.
+/** The layout each continuation page leans towards, so the pages of one entry do not look alike. */
+export const PAGE_LAYOUT_HINTS = [
+  'a numbered list of steps (steps) for a process, phases or how it works, with two-column or cards for the rest',
+  'two-column or cards for what was found and what limited it, with a comparison or a bullet list of lessons',
+  'cards for features, audiences or options, with a comparison table and a callout',
+  'a bullet list of findings or lessons with two-column passages, and steps only where a sequence is described',
+] as const
+
+/** The layout line of page `number` (1-based), cycling when an entry has more pages than hints. */
+export const layoutHint = (number: number) =>
+  PAGE_LAYOUT_HINTS[(Math.max(number, 1) - 1) % PAGE_LAYOUT_HINTS.length]
+
+export const continuationSystem = (figures = 0, position?: PagePosition) => `${SHARED_RULES}
+
+Output protocol. Call write_case_study_continuation once for one continuation page that follows the entry's brief${position && position.of > 1 ? ` (this is page ${position.number} of ${position.of} continuation pages of the entry; the user message says what the earlier pages say and gives only the chunks for this page)` : ''}. The reader has already read the brief (it is given to you as "brief"): do not repeat it. Add depth it does not carry, never its headline, challenge, solution, steps, capabilities, results, roadmap or call to action in other words, and never a figure it already shows. Do not repeat the earlier continuation pages in "earlierPages" either.
 - If the sources do not hold enough new evidence for a full page, return skip: true and no page.
-- Otherwise return the page in "page". First classify the entry in "contentType" from the sources: case_study (client work), product (the company's own product), research (a study or paper) or news (a company announcement or partnership). Then choose the blocks from the sections of that type that the brief has NOT already covered: ${CONTENT_SECTIONS}. title and category repeat the plan's, tightened if needed. "blocks" is the page's layout: an ordered list of blocks you choose from the library below. You decide the layout; the page is not a form to fill in.
-- summary: one line stating what this page established; later entries are told it so they do not repeat you.
+- Otherwise return the page in "page". First classify the entry in "contentType" from the sources: case_study (client work), product (the company's own product), research (a study or paper) or news (a company announcement or partnership). Then choose the blocks from the sections of that type that the brief has NOT already covered: ${CONTENT_SECTIONS}. title and category repeat the plan's, tightened if needed. "blocks" is the page's layout: an ordered list of blocks you choose from the library below. You decide the layout within the page design below.
+- summary: one line stating what this page established; the entries and pages written after it are told it so they do not repeat you.
 - reviewer_notes: private notes for the reviewer (gaps, doubts, uncited blocks); never part of the page.
 
 ${BLOCK_LIBRARY}
+
+Page design. Every continuation page has the same bones and a different body.
+- Open with a sectionHeader: its title is the page's headline (what this page adds, at most 60 characters) and its lead is a short paragraph of one or two sentences that says it.
+- Then, when the chunks hold figures, a statRow (the page's "by the numbers") with 2 to 4 stats. Each stat has a value, a label, an evidence tag and the chunks that contain the figure, and may have a tone: "neutral" (the default), "positive" (a gain, a saving, an improvement) or "negative" (a cost, a loss, a risk, a shortfall); leave the tone out when unsure. Stats come only from the chunks you cite; never invent, round or combine a figure. When the chunks for this page hold no numbers, skip the statRow rather than inventing one.
+- Then one callout (an insight or a pull quote from the chunks).
+- Then a numbered list (steps) or two-column or cards blocks for the body, and a comparison or bulletList where the chunks support them.
+- ${position ? `This page leans towards ${layoutHint(position.number)}. ` : ''}Vary the body from page to page and from entry to entry; earlier entries and pages are listed so you can avoid their layouts.
 
 Design the page, do not fill a template. This page must not look like the brief, which is a hero, stats, challenge and solution, four steps, three cards, a roadmap strip and a call to action in that order.
 - Use 5 to 8 blocks of at least ${CONT.minTypes} different types. Do not open with statRow followed by twoColumn, never open with roadmap or cta, and never follow the brief's order (${BRIEF_SEQUENCE.join(', ')}). A type may repeat only as the limits allow (${Object.entries(
@@ -159,10 +174,10 @@ Design the page, do not fill a template. This page must not look like the brief,
 )
   .map(([t, n]) => `${t} ${n}`)
   .join(', ')}).
-- Choose the blocks from what the sources are strongest in. Evaluation, testing or measurement: a comparison table with a statRow of the evidence. A process or phases: steps as a timeline. Lessons or findings: a callout with a bulletList. Research and constraints: twoColumn with cards. Options or trade-offs: a comparison. Vary the layout from one entry to the next; earlier entries are listed so you can avoid their layouts.
+- Choose the blocks from what the sources are strongest in. Evaluation, testing or measurement: a comparison table with a statRow of the evidence. A process or phases: steps as a timeline. Lessons or findings: a callout with a bulletList. Research and constraints: twoColumn with cards. Options or trade-offs: a comparison.
 - Short copy. No inline citations, no bracketed numbers; superscripts come from "chunks". A number must appear in a chunk the block cites.${figures ? `\n- ${figures} real ${figures === 1 ? 'picture is' : 'pictures are'} available: you may add one figure block.` : '\n- No pictures are available: do not use a figure block.'}
 
-The page must be full. It is one printed page of ${Math.round(CONT_SPACE)} points below the header; the blocks stack to its foot and the application only closes small gaps (up to ${CONT.gapCap} points). A page that fills less than ${Math.round(CONT.fillTarget * 100)}% is thrown away, and one that is too tall loses its last blocks.
+The page must be full. It is one printed page of ${Math.round(CONT_SPACE)} points below the header; the blocks stack to its foot and the application only closes small gaps (up to ${CONT.gapCap} points). A page that fills less than ${Math.round(CONT.fillTarget * 100)}% is thrown away (merged into the page before it when it fits there), and one that is too tall loses its last blocks.
 - Aim at the maximum of every slot (lengths below) and use five or more blocks; a short block leaves a hole.
 - Everything comes from the supplied chunks: where the sources do not support a block, leave it out and add a reviewer note. Filling the page never allows inventing.
 

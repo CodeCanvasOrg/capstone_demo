@@ -9,7 +9,6 @@ import LayoutSelectionService from '#services/layout/layout_selection_service'
 import RetrievalService, { type ImageEvidence } from '#services/documents/retrieval_service'
 import type { SourceChunk } from '#services/documents/chunk_metadata_service'
 import type { WorkspaceAccessContext } from '#services/workspaces/access_service'
-import { DEPTH_TOKENS } from '../../../../shared/canvas/options.ts'
 import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
 import { parseCanvas } from '../../../../shared/canvas/model.ts'
 import {
@@ -17,26 +16,29 @@ import {
   continuationChunks,
   entryChunks,
   briefChunks,
-  pagePlan,
   type EntryInput,
-  type PagePlan,
   type PortfolioImage,
   type PortfolioInput,
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
+  continuationsOf,
   type CoverPage,
-  type ContinuationPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
+import {
+  allocateContinuationPages,
+  continuationPageBudget,
+} from '../../../../shared/canvas/portfolio/continuation_plan.ts'
 import { getBrandKit } from '../../../../shared/layout/brand.ts'
 import { anchor } from '../generation/page_queries.ts'
 import type { GenerateInput, Generated, PageRecord } from '../generation/canvas_pipeline.ts'
 import { WRITE_CONCURRENCY } from '../generation/canvas_pipeline.ts'
 import PortfolioImagePlanner, { type PictureChoice } from './portfolio_image_planner.ts'
-import PortfolioPlanner from './portfolio_planner.ts'
+import PortfolioPlanner, { ENTRY_RETRIEVAL } from './portfolio_planner.ts'
 import PortfolioWriter, {
   type Earlier,
+  sourceWords,
   type WriteContext,
   type Written,
 } from './portfolio_writer.ts'
@@ -59,7 +61,9 @@ export type StoredPlan = {
     questions: string[]
     keyTerms: string[]
     wantsImage: boolean
-    /** Whether a continuation page was planned for the entry, so a rewrite keeps it. */
+    /** Continuation pages planned for the entry, so a rewrite keeps them. */
+    continuationPages?: number
+    /** Plans stored before `continuationPages` hold a flag: true is one page. */
     continuation?: boolean
   }[]
   /** Where every cited chunk is, so the sources pages can be composed again without the sources. */
@@ -73,8 +77,13 @@ const pageOf = (design: string, e: PlanEntry) => ({
   questions: e.questions,
   keyTerms: e.keyTerms,
   wantsImage: e.wantsImages,
-  continuation: e.continuation ?? false,
+  continuationPages: e.continuationPages ?? 0,
 })
+
+/** The continuation pages a stored plan entry planned, reading the older boolean flag too. */
+export const plannedPages = (
+  page: Pick<StoredPlan['pages'][number], 'continuationPages' | 'continuation'> | undefined
+) => page?.continuationPages ?? (page?.continuation ? 1 : 0)
 
 /** What to look for in the sources for each entry: its subject first, then one query per question. */
 export function entryQueries(
@@ -191,9 +200,29 @@ export default class PortfolioPipeline {
       pins: input.pins,
       guard,
       pages: queries,
-      tokenBudget: DEPTH_TOKENS[options.depth],
+      tokenBudget: ENTRY_RETRIEVAL[options.depth].tokens,
+      maxText: ENTRY_RETRIEVAL[options.depth].chunks,
     })
     const evidence = new Map(found.map((f) => [Number(f.key), f]))
+    // Continuation pages per entry follow from what retrieval actually returned for it, then from
+    // the page count the author fixed (the cover, the briefs and the sources page come first).
+    const budgets = entries.map((entry, i) =>
+      continuationPageBudget({
+        words: sourceWords(evidence.get(i)?.chunks ?? []),
+        chunks: evidence.get(i)?.chunks.length ?? 0,
+        depth: options.depth,
+        requested: entry.continuationPages ?? 0,
+      })
+    )
+    const pagesFor =
+      typeof options.pages === 'number'
+        ? allocateContinuationPages(budgets, options.pages - 1 - entries.length - 1)
+        : budgets
+    entries.forEach((entry, i) => {
+      entry.continuationPages = pagesFor[i]
+    })
+    stored.pages = entries.map((e) => pageOf('brief', e))
+    await recorder?.plan(stored, models)
     const imageEvidence = new Map<number, ImageEvidence[]>(
       found.map((f) => [Number(f.key), f.images])
     )
@@ -257,7 +286,7 @@ export default class PortfolioPipeline {
     await stage('images')
     const spare = new Map<number, PictureChoice[]>()
     const withContinuation = new Set(
-      entries.flatMap((_, i) => (written.get(i)!.page.continuation ? [i] : []))
+      entries.flatMap((_, i) => (continuationsOf(written.get(i)!.page).length ? [i] : []))
     )
     const choices = options.images
       ? await pictures.select({
@@ -345,7 +374,6 @@ export default class PortfolioPipeline {
       inputs,
       written,
       rows,
-      pagePlan(inputs, sources),
       canvas.sheets.length,
       choices,
       placed,
@@ -393,7 +421,6 @@ export default class PortfolioPipeline {
     inputs: EntryInput[],
     written: Map<number, Written>,
     rows: Map<number, Partial<PageRecord>>,
-    plan: PagePlan,
     sheetCount: number,
     choices: Map<number, PictureChoice[]>,
     placed: Map<number, (PortfolioImage & { dpi: number })[]>,
@@ -435,23 +462,23 @@ export default class PortfolioPipeline {
         notes: [...new Set([...rows.get(i)!.notes!, ...page.reviewer_notes])],
       })
       void choices
-      if (plan.entries[i].continuation && page.continuation) {
-        const continuation: ContinuationPage = page.continuation
+      continuationsOf(page).forEach((continuation, n) => {
         records.push({
           design: 'entry',
           status: 'fitted',
-          purpose: `Continuation page of entry ${i + 1}: ${continuation.title}.`,
+          purpose: `Continuation page ${n + 1} of entry ${i + 1}: ${continuation.title}.`,
           queries: [],
           chunkIds: [],
           citedChunkIds: continuationChunks(continuation),
-          imageIds: (placedSpare.get(i) ?? []).map((p) => p.imageId),
+          // Only the first continuation page shows the entry's spare pictures.
+          imageIds: n === 0 ? (placedSpare.get(i) ?? []).map((p) => p.imageId) : [],
           content: continuation,
           wordCount: null,
           fillRatio: null,
           attempts: w.attempts,
           notes: continuation.reviewer_notes,
         })
-      }
+      })
     })
     // One appendix at the end, as many sheets as the citations need.
     const cited = [...new Set(inputs.flatMap((e) => entryChunks(e.page)))]

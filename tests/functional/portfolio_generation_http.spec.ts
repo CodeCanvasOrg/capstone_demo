@@ -240,12 +240,13 @@ test.group('Portfolio generation: HTTP', (group) => {
       })
     ).assertStatus(202)
     await new TaskDispatchService().dispatch()
-    // These sources exceed the continuation threshold: Add depth also asks for a second page.
-    // The stand-in declines it, so the following Make shorter request still adjusts only the brief.
-    assert.deepEqual(
-      model.calls.map((call) => call.kind),
-      ['entry', 'continuation']
-    )
+    // These sources exceed the continuation threshold: Add depth also asks for continuation pages
+    // (one call per page the retrieved chunks can fill). The stand-in declines them, so the
+    // following Make shorter request still adjusts only the brief.
+    const kinds = model.calls.map((call) => call.kind)
+    assert.equal(kinds[0], 'entry')
+    assert.isAtLeast(kinds.length, 2)
+    assert.isTrue(kinds.slice(1).every((kind) => kind === 'continuation'))
     assert.include(model.calls[0].corrections.join('\n'), 'The brief you wrote')
     assert.match(model.calls[0].corrections.join('\n'), /more depth/)
     const second = await Document.findOrFail(g.a.document.id)

@@ -17,7 +17,7 @@ import {
   BRIEF_FILL_TARGET,
   CONTINUATION_MIN_FILL,
   CONTINUATION_MIN_BLOCKS,
-  decideContinuation,
+  decideContinuations,
   emptySlots,
   hasMoreMaterial,
   keepContinuation,
@@ -29,6 +29,7 @@ import {
   CONTINUATION_MIN_WORDS,
   continuationAllowed,
 } from '../../app/services/canvas/portfolio/portfolio_prompts.ts'
+import { DEPTH_CONTINUATION_CAP } from '../../shared/canvas/portfolio/continuation_plan.ts'
 
 const evidence = new Map([
   ['a', 'Processing time fell from 12 minutes to 90 seconds in the pilot.'],
@@ -155,42 +156,36 @@ test.group('continuation bound', () => {
     assert.isTrue(continuationAllowed(10_000))
   })
 
-  test('a plan entry without a continuation flag means none', ({ assert }) => {
+  test('a plan entry without continuationPages means none', ({ assert }) => {
     const entry = {
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
     }
-    assert.isFalse(planEntrySchema.parse(entry).continuation)
+    assert.equal(planEntrySchema.parse(entry).continuationPages, 0)
   })
 
-  test("the flag is cleared when an entry's share of the sources is thin", ({ assert }) => {
-    const entry = (continuation?: boolean): PlanEntry => ({
+  test("the pages are cleared when an entry's share of the sources is thin", ({ assert }) => {
+    const entry = (continuationPages?: number): PlanEntry => ({
       title: 'A',
       category: 'B',
       purpose: 'C',
       questions: ['q1?', 'q2?'],
       keyTerms: [],
       wantsImages: false,
-      continuation,
+      continuationPages,
     })
     const min = CONTINUATION_MIN_WORDS
+    const pages = (list: PlanEntry[], words: number, depth?: 'concise' | 'standard' | 'detailed') =>
+      boundContinuation(list, words, depth).map((e) => e.continuationPages)
     // The words are shared between the entries: each gets its share.
-    assert.deepEqual(
-      boundContinuation([entry(true), entry(true), entry()], 3 * min - 1).map(
-        (e) => e.continuation
-      ),
-      [false, false, false]
-    )
-    assert.deepEqual(
-      boundContinuation([entry(true), entry(false), entry()], 3 * min).map((e) => e.continuation),
-      [true, false, false]
-    )
-    assert.deepEqual(
-      boundContinuation([entry(true)], 0).map((e) => e.continuation),
-      [false]
-    )
+    assert.deepEqual(pages([entry(2), entry(2), entry()], 3 * min - 1), [0, 0, 0])
+    assert.deepEqual(pages([entry(2), entry(0), entry()], 3 * min), [2, 0, 0])
+    assert.deepEqual(pages([entry(1)], 0), [0])
+    // Held to the depth's cap.
+    assert.deepEqual(pages([entry(4)], 10 * min, 'concise'), [DEPTH_CONTINUATION_CAP.concise])
+    assert.deepEqual(pages([entry(4)], 10 * min, 'detailed'), [4])
   })
 })
 
@@ -295,19 +290,17 @@ test.group('expand trigger and continuation keep rule', () => {
 
   test('a dropped continuation page moves its notes to the brief with a note', ({ assert }) => {
     const sparse = blocksOf(2, 'Short.')
-    const { page } = decideContinuation(brief(), sparse)
-    assert.isUndefined(page.continuation)
+    const { page, kept } = decideContinuations(brief(), [{ page: sparse }])
+    assert.deepEqual(page.continuations, [])
+    assert.equal(kept, 0)
     assert.include(page.reviewer_notes, 'Block 2 is thin.')
     assert.include(
       page.reviewer_notes,
-      'Continuation page dropped: not enough material to fill it.'
+      'Continuation page 1 dropped: not enough material to fill it.'
     )
-    const kept = decideContinuation(brief(), blocksOf(6, padded)).page
-    assert.isDefined(kept.continuation)
-    assert.notInclude(
-      kept.reviewer_notes,
-      'Continuation page dropped: not enough material to fill it.'
-    )
+    const full = decideContinuations(brief(), [{ page: blocksOf(6, padded) }])
+    assert.equal(full.page.continuations?.length, 1)
+    assert.isFalse(full.page.reviewer_notes.some((n) => /dropped/.test(n)))
   })
 
   test('empty optional slots are named for the expand call', ({ assert }) => {

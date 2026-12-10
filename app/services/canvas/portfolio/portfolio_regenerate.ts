@@ -4,7 +4,6 @@ import DocumentImage from '#models/document_image'
 import CanvasService from '#services/canvas/canvas_service'
 import RetrievalService from '#services/documents/retrieval_service'
 import EvidenceService from '#services/documents/evidence_service'
-import { DEPTH_TOKENS } from '../../../../shared/canvas/options.ts'
 import { parseCanvas, type CanvasDocument, type Sheet } from '../../../../shared/canvas/model.ts'
 import {
   briefChunks,
@@ -18,8 +17,9 @@ import {
   type SourceInfo,
 } from '../../../../shared/canvas/portfolio/compose.ts'
 import {
+  continuationsOf,
+  normaliseEntryPage,
   type CoverPage,
-  type ContinuationPage,
   type EntryPage,
   type PlanEntry,
 } from '../../../../shared/canvas/portfolio/content.ts'
@@ -31,7 +31,15 @@ import PortfolioWriter, {
   type Written,
 } from './portfolio_writer.ts'
 import { portfolioReport } from '../../../../shared/canvas/portfolio/quality.ts'
-import { brandName, coverMeta, oneLine, sourceInfo, type StoredPlan } from './portfolio_pipeline.ts'
+import {
+  brandName,
+  coverMeta,
+  oneLine,
+  plannedPages,
+  sourceInfo,
+  type StoredPlan,
+} from './portfolio_pipeline.ts'
+import { ENTRY_RETRIEVAL } from './portfolio_planner.ts'
 
 const unusable = (message: string) =>
   Object.assign(new Error(message), { status: 422, unusableOutput: true })
@@ -41,10 +49,16 @@ const unusable = (message: string) =>
  * directly after its `brief` row (pre-v1, which has only entry rows).
  */
 export function olderLayout(rows: readonly { designId: string }[]): boolean {
-  return rows.some(
-    (row, i) =>
-      row.designId === 'detail' || (row.designId === 'entry' && rows[i - 1]?.designId !== 'brief')
-  )
+  // An entry row continues the brief before it, or a continuation row that itself follows a brief.
+  let open = false
+  return rows.some((row) => {
+    if (row.designId === 'detail') return true
+    if (row.designId === 'brief') open = true
+    else if (row.designId === 'entry') {
+      if (!open) return true
+    } else open = false
+    return false
+  })
 }
 
 /** A brief is its own entry's page; a continuation page belongs to the brief before it. */
@@ -53,7 +67,7 @@ const ownerOf = (stored: Pick<CanvasGenerationPage, 'pageIndex' | 'designId'>[],
 
 /**
  * The entry a page belongs to, rebuilt for a rewrite: its planned purpose, questions and
- * continuation flag, and the retrieval queries its own brief row was written from. `index` may be a continuation page,
+ * number of continuation pages, and the retrieval queries its own brief row was written from. `index` may be a continuation page,
  * so the owning brief row is used, never the clicked row.
  */
 export function entryToRegenerate(
@@ -76,7 +90,10 @@ export function entryToRegenerate(
       questions: planned?.questions ?? queries.slice(1),
       keyTerms: planned?.keyTerms ?? [],
       wantsImages: false,
-      continuation: planned?.continuation ?? !!contents[j].continuation,
+      continuationPages:
+        planned?.continuationPages !== undefined || planned?.continuation !== undefined
+          ? plannedPages(planned)
+          : continuationsOf(contents[j]).length,
     },
   }
 }
@@ -118,8 +135,9 @@ export default class PortfolioRegenerate {
       throw unusable('This page is written by the application; there is nothing to regenerate.')
     const plan = previous.plan as StoredPlan
     const entryRows = stored.filter((r) => r.designId === 'brief')
-    const contents = entryRows.map((r) => r.content as EntryPage)
-    const previousEntries = entryRows.map((r) => ({ page: r.content as EntryPage }))
+    // Stored content of an older run has one `continuation` page; it is read as `continuations`.
+    const contents = entryRows.map((r) => normaliseEntryPage(r.content))
+    const previousEntries = contents.map((page) => ({ page }))
     const ownerIndex = ownerOf(stored, index)
     const sources = new Map<string, SourceInfo>(Object.entries(plan.sources ?? {}))
     const writer = new PortfolioWriter()
@@ -169,7 +187,8 @@ export default class PortfolioRegenerate {
         pins: input.pins,
         guard,
         pages: [{ key: '0', label: entry.title, queries }],
-        tokenBudget: DEPTH_TOKENS[options.depth],
+        tokenBudget: ENTRY_RETRIEVAL[options.depth].tokens,
+        maxText: ENTRY_RETRIEVAL[options.depth].chunks,
       })
       const chunks = found?.chunks ?? []
       const extra = found?.extra ?? []
@@ -225,12 +244,14 @@ export default class PortfolioRegenerate {
             ]
           : []
       })
-    // A continuation row follows its brief row and keeps the real pictures it was given.
-    const continuationIds = (j: number) => {
+    // The continuation rows follow their brief row; the first one keeps the real pictures it was given.
+    const continuationRows = (j: number) => {
       const at = stored.findIndex((r) => r === entryRows[j])
-      const next = stored[at + 1]
-      return next?.designId === 'entry' ? next.imageIds : []
+      const rows: CanvasGenerationPage[] = []
+      for (let k = at + 1; stored[k]?.designId === 'entry'; k++) rows.push(stored[k])
+      return rows
     }
+    const continuationIds = (j: number) => continuationRows(j)[0]?.imageIds ?? []
     const entries: EntryInput[] = contents.map((page, j) => ({
       page,
       images: pictures(entryRows[j].imageIds),
@@ -284,7 +305,6 @@ export default class PortfolioRegenerate {
         notes: row.designId === 'cover' ? target.notes : stored[0].notes,
       },
     ]
-    const plans = pagePlan(entries, sources)
     entries.forEach((entry, j) => {
       const r = entryRows[j]
       const mine = row.designId !== 'cover' && j === ownerIndex
@@ -302,23 +322,22 @@ export default class PortfolioRegenerate {
         attempts: mine ? target.attempts : r.attempts,
         notes: mine ? target.notes : r.notes,
       })
-      if (plans.entries[j].continuation && entry.page.continuation) {
-        const continuation: ContinuationPage = entry.page.continuation
+      continuationsOf(entry.page).forEach((continuation, n) => {
         records.push({
           design: 'entry',
           status: 'fitted',
-          purpose: `Continuation page of entry ${j + 1}: ${continuation.title}.`,
+          purpose: `Continuation page ${n + 1} of entry ${j + 1}: ${continuation.title}.`,
           queries: [],
           chunkIds: [],
           citedChunkIds: continuationChunks(continuation),
-          imageIds: continuationIds(j),
+          imageIds: n === 0 ? continuationIds(j) : [],
           content: continuation,
           wordCount: null,
           fillRatio: null,
           attempts: mine ? target.attempts : r.attempts,
           notes: continuation.reviewer_notes,
         })
-      }
+      })
     })
     const citedAll = [...cited]
     while (records.length < canvas.sheets.length)

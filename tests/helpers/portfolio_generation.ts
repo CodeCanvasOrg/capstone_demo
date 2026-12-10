@@ -12,6 +12,7 @@ import type {
   ContinuationPage,
   PortfolioPlan,
 } from '../../shared/canvas/portfolio/content.ts'
+import { MAX_CONTINUATION_PAGES } from '../../shared/canvas/portfolio/content.ts'
 import { account, source } from './workspaces.ts'
 import { mockContinuationBlocks } from './continuation_blocks.ts'
 
@@ -92,11 +93,14 @@ export type PortfolioModelOptions = {
   fail?: boolean
   gaps?: string[]
   /**
-   * Plan a continuation page for every entry and answer its call with a full page. The planner
-   * still clears the flag when the test sources are under CONTINUATION_MIN_WORDS (500), so this matters only for
-   * sources that are long enough.
+   * Plan continuation pages for every entry (`continuationPages`, or the most there can be) and
+   * answer each call with a full page. The planner still clears them when the test sources are
+   * under CONTINUATION_MIN_WORDS (500), and the writer holds the number to what an entry's
+   * retrieved chunks can fill, so this matters only for sources that are long enough.
    */
   continuation?: boolean
+  /** Continuation pages planned per entry when `continuation` is set (default: the most allowed). */
+  continuationPages?: number
   /** The planner waits for this before answering. */
   gate?: Promise<void>
 }
@@ -139,7 +143,9 @@ export function installPortfolioModel(options: PortfolioModelOptions = {}) {
         ],
         keyTerms: [],
         wantsImages: false,
-        continuation: !!options.continuation,
+        continuationPages: options.continuation
+          ? (options.continuationPages ?? MAX_CONTINUATION_PAGES)
+          : 0,
       })),
       coverageGaps: options.gaps ?? [],
     } satisfies PortfolioPlan
