@@ -12,6 +12,7 @@ import UserToken, { type UserTokenPurpose } from '#models/user_token'
 import PasswordResetNotification from '../../mails/password_reset_notification.ts'
 import EmailVerificationNotification from '../../mails/email_verification_notification.ts'
 import SendAccountEmail from '../../jobs/send_account_email.ts'
+import RequestPasswordReset from '../../jobs/request_password_reset.ts'
 
 const TOKEN_FORMAT = /^[a-f0-9]{64}$/i
 const LIFETIME_MINUTES: Record<UserTokenPurpose, number> = {
@@ -25,8 +26,19 @@ const tokenHash = (value: string) => createHash('sha256').update(value).digest('
 const gone = () => new Exception('This link expired or was already used', { status: 410 })
 
 export default class AccountRecoveryService {
-  /** Mails a reset link when the address belongs to an account. Never reveals which. */
+  /** Queues the reset request, so the response time does not depend on whether the account exists. */
   async requestPasswordReset(rawEmail: string) {
+    const email = rawEmail.trim().toLowerCase()
+    try {
+      await RequestPasswordReset.dispatch({ email })
+    } catch (error) {
+      // Never surfaced: the response must not depend on whether the request could be queued.
+      logger.error({ err: error }, 'could not queue password reset request')
+    }
+  }
+
+  /** Runs in the queue job: mails a reset link when the address belongs to an account. Never reveals which. */
+  async processPasswordResetRequest(rawEmail: string) {
     const email = rawEmail.trim().toLowerCase()
     const user = await User.query().where('email', email).first()
     if (!user) return

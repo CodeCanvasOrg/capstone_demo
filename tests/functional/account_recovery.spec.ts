@@ -6,11 +6,13 @@ import mail from '@adonisjs/mail/services/main'
 import User from '#models/user'
 import UserToken from '#models/user_token'
 import AccountRecoveryService from '#services/auth/account_recovery_service'
+import RequestPasswordReset from '../../app/jobs/request_password_reset.ts'
 import PasswordResetNotification from '../../app/mails/password_reset_notification.ts'
 import EmailVerificationNotification from '../../app/mails/email_verification_notification.ts'
 import { reset } from '../helpers/workspaces.ts'
 import WorkspaceService from '#services/workspaces/workspace_service'
 
+const realDispatch = RequestPasswordReset.dispatch
 const PASSWORD = 'test-password-123'
 const FORGOT_FLASH = 'If an account exists for that address, we sent a link to reset the password.'
 
@@ -78,6 +80,33 @@ test.group('Password reset', (group) => {
     const rows = await UserToken.query().where('userId', user.id)
     assert.lengthOf(rows, 1)
     assert.isNull(rows[0].deliveryTokenEncrypted)
+  })
+
+  test('known and unknown addresses each queue one reset request with the normalised address', async ({
+    client,
+    assert,
+  }) => {
+    const dispatched: { email: string }[] = []
+    RequestPasswordReset.dispatch = (async (payload: { email: string }) => {
+      dispatched.push(payload)
+    }) as unknown as typeof realDispatch
+    await register()
+    await client
+      .post('/forgot-password')
+      .withCsrfToken()
+      .redirects(0)
+      .form({ email: 'RESET@example.test' })
+    await client
+      .post('/forgot-password')
+      .withCsrfToken()
+      .redirects(0)
+      .form({ email: 'Nobody@Example.test' })
+    assert.deepEqual(dispatched, [
+      { email: 'reset@example.test' },
+      { email: 'nobody@example.test' },
+    ])
+  }).cleanup(() => {
+    RequestPasswordReset.dispatch = realDispatch
   })
 
   test('a valid link changes the password, signs out other sessions and works once', async ({
