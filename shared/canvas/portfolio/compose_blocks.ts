@@ -209,7 +209,7 @@ function drawStats(d: Draw, block: StatRowBlock) {
         top,
         L.w,
         line('statValue'),
-        [paragraph(item.value, ...d.cites(item.chunks, true))],
+        [paragraph(item.value)],
         blockStyle('statValue', {
           ...dark,
           color: tone(STAT_TONE_COLOR[(item.tone as StatTone | undefined) ?? 'neutral']),
@@ -221,7 +221,7 @@ function drawStats(d: Draw, block: StatRowBlock) {
         top + line('statValue') + c.valueGap,
         L.w,
         L.rowLines[r] * line('statLabel'),
-        [paragraph(item.label)],
+        [paragraph(item.label, ...d.cites(item.chunks, true))],
         blockStyle('statLabel')
       )
     })
@@ -629,7 +629,7 @@ function drawKeyFigure(d: Draw, block: KeyFigureBlock) {
     top,
     L.valueW + 4,
     line('keyValue'),
-    [paragraph(block.value, ...d.cites(block.chunks, true))],
+    [paragraph(block.value)],
     blockStyle('keyValue', dark)
   )
   const x = MARGIN + c.bar + c.pad + L.valueW + c.gap
@@ -639,7 +639,7 @@ function drawKeyFigure(d: Draw, block: KeyFigureBlock) {
     top,
     L.labelW,
     L.labelLines * line('keyLabel'),
-    [paragraph(block.label)],
+    [paragraph(block.label, ...d.cites(block.chunks, true))],
     blockStyle('keyLabel')
   )
   tagPill(
@@ -689,7 +689,7 @@ function drawMetric(d: Draw, block: MetricVsBaselineBlock) {
       valueY,
       L.half - 8,
       line('statValue'),
-      [paragraph(col.text, ...(col.cites ? d.cites(block.chunks, true) : []))],
+      [paragraph(col.text)],
       blockStyle('statValue', dark)
     )
     d.b.text(
@@ -698,7 +698,7 @@ function drawMetric(d: Draw, block: MetricVsBaselineBlock) {
       valueY + line('statValue') + 2,
       L.half - 8,
       line('caption'),
-      [paragraph(col.caption)],
+      [paragraph(col.caption, ...(col.cites ? d.cites(block.chunks, true) : []))],
       blockStyle('caption')
     )
   })
