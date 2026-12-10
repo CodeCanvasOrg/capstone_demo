@@ -11,6 +11,7 @@ import InvitationService from '#services/workspaces/invitation_service'
 import RequestPasswordReset from '../../app/jobs/request_password_reset.ts'
 import PasswordResetNotification from '../../app/mails/password_reset_notification.ts'
 import EmailVerificationNotification from '../../app/mails/email_verification_notification.ts'
+import SendAccountEmail from '../../app/jobs/send_account_email.ts'
 import { account, reset } from '../helpers/workspaces.ts'
 import WorkspaceService from '#services/workspaces/workspace_service'
 
@@ -245,6 +246,48 @@ test.group('Password reset', (group) => {
     assert.equal(user.email, 'first@example.test')
     await assert.rejects(() => service.resetPassword(token, 'revived-password-1'), /expired/)
     assert.isTrue(await hash.verify(user.password, PASSWORD))
+  })
+
+  test('a reset link issued before the account changed its address renders as invalid', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register()
+    await new AccountRecoveryService().requestPasswordReset(user.email)
+    const token = tokenFrom(mails, PasswordResetNotification)
+    await User.query().where('id', user.id).update({ email: 'moved-reset@example.test' })
+
+    const page = await inertia(client.get(`/reset-password/${token}`))
+    page.assertStatus(200)
+    assert.equal(page.body().component, 'auth/reset_password')
+    assert.equal(page.body().props.token, token)
+    assert.isFalse(page.body().props.valid)
+  })
+
+  test('a failing mail queue still gets the same forgot-password answer', async ({
+    client,
+    assert,
+    cleanup,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register('queue-down@example.test')
+    const dispatch = SendAccountEmail.dispatch
+    cleanup(() => {
+      SendAccountEmail.dispatch = dispatch
+    })
+    SendAccountEmail.dispatch = (async () => {
+      throw new Error('mail queue unavailable')
+    }) as unknown as typeof SendAccountEmail.dispatch
+
+    const response = await client
+      .post('/forgot-password')
+      .withCsrfToken()
+      .redirects(0)
+      .form({ email: user.email })
+    response.assertStatus(302)
+    response.assertFlashMessage('success', FORGOT_FLASH)
+    assert.lengthOf(mails.sent(), 0)
   })
 
   test('a reset token cannot verify an address', async ({ assert }) => {
@@ -540,6 +583,63 @@ test.group('Email verification', (group) => {
     const page = await inertia(client.get(workspace).cookie('adonis-session', cookie))
     page.assertStatus(200)
     assert.equal(page.body().flash.success, 'Your email address is verified.')
+  })
+
+  test('the resend throttle allows three mails in 15 minutes, then refuses', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register('throttled@example.test', false)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const sent = await client
+        .post('/verify-email/resend')
+        .loginAs(user)
+        .withCsrfToken()
+        .redirects(0)
+      sent.assertStatus(302)
+      sent.assertFlashMessage('success', 'We sent a new verification link. Check your inbox.')
+    }
+    mails.assertSentCount(EmailVerificationNotification, 3)
+
+    const refused = await client
+      .post('/verify-email/resend')
+      .loginAs(user)
+      .withCsrfToken()
+      .redirects(0)
+    refused.assertStatus(302)
+    assert.match(String(refused.flashMessage('error')), /^Too many /)
+    mails.assertSentCount(EmailVerificationNotification, 3)
+
+    const json = await client
+      .post('/verify-email/resend')
+      .loginAs(user)
+      .withCsrfToken()
+      .accept('json')
+    json.assertStatus(429)
+    assert.match(JSON.stringify(json.body()), /Too many/)
+  })
+
+  test('an expired verification link over HTTP leaves the address unverified', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const user = await register('expired-link@example.test', false)
+    await service.sendVerification(user)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+    const row = await rowFor(token)
+    await UserToken.query()
+      .where('id', row.id)
+      .update({ expiresAt: DateTime.utc().minus({ minutes: 1 }) })
+
+    const response = await client.get(`/verify-email/${token}`).redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/login')
+    response.assertFlashMessage('error', 'This verification link expired or was already used.')
+    await user.refresh()
+    assert.isNull(user.emailVerifiedAt)
   })
 
   test('changing the email resets verification and mails the new address', async ({
