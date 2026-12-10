@@ -197,6 +197,22 @@ test.group('Password reset', (group) => {
     await service.requestPasswordReset(user.email)
     await assert.rejects(() => service.verifyEmail(tokenFrom(mails, PasswordResetNotification)))
   })
+
+  test('concurrent reset requests leave exactly one live token', async ({ assert }) => {
+    mail.fake()
+    const user = await register()
+    const service = new AccountRecoveryService()
+    // Calls the job body directly: requestPasswordReset only queues it, so it would not prove
+    // that two issue() calls racing on separate connections serialise on the user row.
+    await Promise.all([
+      service.processPasswordResetRequest(user.email),
+      service.processPasswordResetRequest(user.email),
+    ])
+    const live = await UserToken.query()
+      .where({ userId: user.id, purpose: 'password_reset' })
+      .whereNull('usedAt')
+    assert.lengthOf(live, 1)
+  })
 })
 
 test.group('Email verification', (group) => {

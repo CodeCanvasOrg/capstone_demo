@@ -126,6 +126,8 @@ export default class AccountRecoveryService {
   private async issue(user: User, purpose: UserTokenPurpose): Promise<boolean> {
     const token = randomBytes(32).toString('hex')
     const row = await db.transaction(async (trx) => {
+      // Serialises concurrent issues for this account so only one live token survives.
+      await User.query({ client: trx }).where('id', user.id).forUpdate().first()
       await this.invalidate(user.id, purpose, trx, DateTime.utc())
       return UserToken.create(
         {
