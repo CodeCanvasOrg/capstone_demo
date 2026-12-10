@@ -270,6 +270,39 @@ test.group('Password reset', (group) => {
       .whereNull('usedAt')
     assert.lengthOf(live, 1)
   })
+
+  test('a signed-in browser can open the reset link, and the reset signs it out', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const user = await register('reset@example.test', false)
+    await new AccountRecoveryService().requestPasswordReset(user.email)
+    const token = tokenFrom(mails, PasswordResetNotification)
+
+    const page = await inertia(client.get(`/reset-password/${token}`).loginAs(user))
+    page.assertStatus(200)
+    assert.equal(page.body().component, 'auth/reset_password')
+    assert.deepInclude(page.body().props, { token, valid: true })
+
+    const ok = await client
+      .post(`/reset-password/${token}`)
+      .loginAs(user)
+      .withCsrfToken()
+      .redirects(0)
+      .form({ password: 'brand-new-password', passwordConfirmation: 'brand-new-password' })
+    ok.assertStatus(302)
+    ok.assertHeader('location', '/login')
+
+    const session = ok.cookie('adonis-session')
+    assert.isDefined(session)
+    const after = await client
+      .get('/settings')
+      .accept('json')
+      .cookie('adonis-session', session?.value)
+      .redirects(0)
+    after.assertStatus(401)
+  })
 })
 
 test.group('Email verification', (group) => {

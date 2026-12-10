@@ -34,15 +34,14 @@ router
       .post('forgot-password', [controllers.PasswordReset, 'store'])
       .use([passwordResetIpThrottle, passwordResetThrottle])
       .as('password_reset.store')
-    router
-      .get('reset-password/:token', [controllers.PasswordReset, 'edit'])
-      .as('password_reset.edit')
-    router
-      .post('reset-password/:token', [controllers.PasswordReset, 'update'])
-      .use(passwordResetIpThrottle)
-      .as('password_reset.update')
   })
   .use(middleware.guest())
+// A mailed reset link may be opened while signed in, so the form carries no guest middleware.
+router.get('reset-password/:token', [controllers.PasswordReset, 'edit']).as('password_reset.edit')
+router
+  .post('reset-password/:token', [controllers.PasswordReset, 'update'])
+  .use(passwordResetIpThrottle)
+  .as('password_reset.update')
 // The verification link may be opened in another browser, so it carries no auth middleware.
 router
   .get('/verify-email/:token', [controllers.EmailVerification, 'verify'])
