@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import type User from '#models/user'
 import AccountRecoveryService from '#services/auth/account_recovery_service'
 
 export default class EmailVerificationController {
@@ -20,12 +21,21 @@ export default class EmailVerificationController {
   async verify({ params, auth, request, response, session }: HttpContext) {
     // Link scanners send HEAD (router.get also serves it); it must not consume the token.
     if (request.method() === 'HEAD') return response.noContent()
+    let verified: User
     try {
-      await new AccountRecoveryService().verifyEmail(params.token)
+      verified = await new AccountRecoveryService().verifyEmail(params.token)
     } catch (error) {
       if ((error as { status?: number }).status !== 410) throw error
       session.flash('error', 'This verification link expired or was already used.')
       return response.redirect().toRoute(auth.user ? 'email_verification.notice' : 'session.create')
+    }
+    if (auth.user && auth.user.id !== verified.id) {
+      // The link verified someone else's address; this session keeps its own account and invitation.
+      session.flash(
+        'success',
+        'That address is verified. You are still signed in with your own account.'
+      )
+      return response.redirect().toRoute('home')
     }
     session.flash('success', 'Your email address is verified.')
     if (!auth.user) return response.redirect().toRoute('session.create')

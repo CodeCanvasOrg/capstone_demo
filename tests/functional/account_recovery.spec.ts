@@ -355,6 +355,30 @@ test.group('Email verification', (group) => {
     assert.isNotNull(user.emailVerifiedAt)
   })
 
+  test('another account link verifies only that address and leaves the signed-in account alone', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const service = new AccountRecoveryService()
+    const signedIn = await register('signed-in@example.test', false)
+    const owner = await register('owner@example.test', false)
+    await service.sendVerification(owner)
+    const token = tokenFrom(mails, EmailVerificationNotification)
+
+    const response = await client.get(`/verify-email/${token}`).loginAs(signedIn).redirects(0)
+    response.assertStatus(302)
+    response.assertHeader('location', '/')
+    response.assertFlashMessage(
+      'success',
+      'That address is verified. You are still signed in with your own account.'
+    )
+    await owner.refresh()
+    await signedIn.refresh()
+    assert.isNotNull(owner.emailVerifiedAt)
+    assert.isNull(signedIn.emailVerifiedAt)
+  })
+
   test('an expired link does not verify', async ({ assert }) => {
     const mails = mail.fake().mails
     const service = new AccountRecoveryService()
