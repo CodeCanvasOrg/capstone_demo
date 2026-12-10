@@ -2,14 +2,16 @@ import { test } from '@japa/runner'
 import { DateTime } from 'luxon'
 import { createHash } from 'node:crypto'
 import hash from '@adonisjs/core/services/hash'
+import encryption from '@adonisjs/core/services/encryption'
 import mail from '@adonisjs/mail/services/main'
 import User from '#models/user'
 import UserToken from '#models/user_token'
 import AccountRecoveryService from '#services/auth/account_recovery_service'
+import InvitationService from '#services/workspaces/invitation_service'
 import RequestPasswordReset from '../../app/jobs/request_password_reset.ts'
 import PasswordResetNotification from '../../app/mails/password_reset_notification.ts'
 import EmailVerificationNotification from '../../app/mails/email_verification_notification.ts'
-import { reset } from '../helpers/workspaces.ts'
+import { account, reset } from '../helpers/workspaces.ts'
 import WorkspaceService from '#services/workspaces/workspace_service'
 
 const realDispatch = RequestPasswordReset.dispatch
@@ -502,5 +504,36 @@ test.group('Email verification', (group) => {
       .accept('json')
     json.assertStatus(403)
     assert.equal(json.body().error.code, 'E_EMAIL_NOT_VERIFIED')
+  })
+
+  test('a signed-in unverified invitee returns to the invitation after verifying', async ({
+    client,
+    assert,
+  }) => {
+    const mails = mail.fake().mails
+    const owner = await account()
+    const invitee = await register('invitee@example.test', false)
+    const invite = await new InvitationService().manage(owner.context, 'invitee@example.test')
+    await invite.refresh()
+    const token = encryption.decrypt<string>(invite.deliveryTokenEncrypted!)!
+    const returnPath = `/invitations/${token}`
+
+    const shown = await client
+      .get(returnPath)
+      .loginAs(invitee)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    shown.assertStatus(200)
+    const cookie = /adonis-session=([^;,\s]+)/.exec(shown.header('set-cookie') ?? '')?.[1]
+    assert.isString(cookie)
+
+    await new AccountRecoveryService().sendVerification(invitee)
+    const verifyToken = tokenFrom(mails, EmailVerificationNotification)
+    const verify = await client
+      .get(`/verify-email/${verifyToken}`)
+      .cookie('adonis-session', cookie!)
+      .redirects(0)
+    verify.assertStatus(302)
+    verify.assertHeader('location', returnPath)
   })
 })

@@ -6,7 +6,9 @@ export default class InvitationAcceptancesController {
     const invitation = await new InvitationService().find(params.token)
     const workspace = await Workspace.findOrFail(invitation.workspaceId)
     response.header('Referrer-Policy', 'no-referrer').header('Cache-Control', 'private, no-store')
-    if (!auth.user) session.put('invitationReturnTo', `/invitations/${params.token}`)
+    // Unverified signed-in users keep the return path too: the verification link redirects back to it.
+    if (!auth.user || !auth.user.emailVerifiedAt)
+      session.put('invitationReturnTo', `/invitations/${params.token}`)
     return inertia.render('invitations/show', {
       invitation: {
         token: params.token,
