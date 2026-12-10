@@ -3,11 +3,13 @@ import { test } from '@japa/runner'
 import db from '@adonisjs/lucid/services/db'
 import encryption from '@adonisjs/core/services/encryption'
 import hash from '@adonisjs/core/services/hash'
+import mail from '@adonisjs/mail/services/main'
 import User from '#models/user'
 import WorkspaceService from '#services/workspaces/workspace_service'
 import { reset } from '../helpers/workspaces.ts'
 import { DEFAULT_PREFERENCES } from '../../shared/settings.ts'
 import { AUTH_EPOCH_KEY } from '#services/security/auth_epoch'
+import EmailVerificationNotification from '../../app/mails/email_verification_notification.ts'
 
 const register = (email = 'settings@example.test') =>
   new WorkspaceService().register({
@@ -18,6 +20,8 @@ const register = (email = 'settings@example.test') =>
 
 test.group('User settings', (group) => {
   group.each.setup(reset)
+  // An email change sends a verification mail; with the sync queue it would go to a real SMTP server.
+  group.each.teardown(() => mail.restore())
 
   test('settings require authentication', async ({ client }) => {
     const response = await client.get('/settings').header('Accept', 'application/json')
@@ -68,6 +72,7 @@ test.group('User settings', (group) => {
   })
 
   test('updates the profile and refuses an email already in use', async ({ client, assert }) => {
+    const mails = mail.fake().mails
     const user = await register()
     await register('taken@example.test')
     const ok = await client
@@ -82,6 +87,8 @@ test.group('User settings', (group) => {
       })
     ok.assertStatus(200)
     assert.deepEqual(ok.body().data, { fullName: 'Ada Lovelace', email: 'ada@example.test' })
+    mails.assertSentCount(1)
+    mails.assertSent(EmailVerificationNotification, (m) => m.recipient === 'ada@example.test')
 
     const taken = await client
       .patch('/settings/profile')
