@@ -26,6 +26,7 @@ import {
   type CanvasDocument,
   type TipTapBlock,
 } from '../../../shared/canvas/model.ts'
+import { CANVAS_ONLY_MESSAGE, createdAsCanvas } from '../../../shared/canvas/canvas_only.ts'
 import { hashOf } from '../../../shared/layout/hash.ts'
 import type { PublicationDocument } from '../../../shared/publication/content.ts'
 import type { TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -104,6 +105,14 @@ export default class CanvasService {
     }
     const row = await this.forVersion(versionId)
     return row ? { project: row.project, draft: false } : null
+  }
+
+  /**
+   * Whether the text editor is open to this case study: only for a plain text document (or when
+   * the canvas is off). A case study created in the canvas is edited there only.
+   */
+  textEditing(doc: Pick<Document, 'templateSetup'>) {
+    return !canvasEnabled() || !createdAsCanvas(doc.templateSetup)
   }
 
   async mode(workspaceId: string, documentId: string, trx?: TransactionClientContract) {
@@ -208,7 +217,8 @@ export default class CanvasService {
   /** Back to the text editor. The text of the canvas stays; history keeps every canvas. */
   async disable(context: WorkspaceAccessContext, documentId: string) {
     this.assertEnabled()
-    await new AccessService().document(context, documentId)
+    const doc = await new AccessService().document(context, documentId)
+    if (createdAsCanvas(doc.templateSetup)) throw conflict(CANVAS_ONLY_MESSAGE)
     await this.setMode(context, documentId, 'flow')
     await DocumentCanvasDraft.query()
       .where({ documentId, workspaceId: context.workspaceId })

@@ -1,3 +1,5 @@
+import { CANVAS_ONLY_MESSAGE } from './canvas/canvas_only.ts'
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -35,6 +37,7 @@ const fixedMessages = [
 ]
 
 const knownMessages: Record<string, string> = {
+  [CANVAS_ONLY_MESSAGE]: CANVAS_ONLY_MESSAGE,
   ...Object.fromEntries(fixedMessages.map((message) => [message, message])),
   'That address is already used by another account.':
     'That address is already used by another account.',

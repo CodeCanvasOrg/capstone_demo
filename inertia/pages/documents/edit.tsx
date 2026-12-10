@@ -18,8 +18,6 @@ import {
   ChevronDown,
   FileText,
   Globe,
-  LayoutTemplate,
-  ArrowRight,
 } from 'lucide-react'
 import { Form, Link } from '@adonisjs/inertia/react'
 import { urlFor } from '@/client'
@@ -50,6 +48,8 @@ import DocumentEditor from '@/components/documents/editor'
 import { DocumentInspector, MetadataForm, type Action } from '@/components/documents/inspector'
 import { StatusBadge } from '@/components/documents/status'
 import { EditorModeSwitch } from '@/components/canvas/editor_mode_switch'
+import { CanvasOverview } from '@/components/canvas/canvas_overview'
+import type { CanvasOverview as CanvasOverviewData } from '../../../shared/canvas/overview.ts'
 
 type ExportFormat = 'pdf' | 'web'
 type Task = {
@@ -69,7 +69,13 @@ export default function Edit({
   canvas,
 }: {
   /** The canvas editor pilot: shown only when it is on. */
-  canvas?: { enabled: boolean; mode: 'flow' | 'canvas' }
+  canvas?: {
+    enabled: boolean
+    mode: 'flow' | 'canvas'
+    /** True only for a plain text document; a canvas case study has no text editor. */
+    textEditing: boolean
+    overview: CanvasOverviewData | null
+  }
   document: Data.Document
   workflow: Data.DocumentWorkflow
   availableFiles: Data.File[]
@@ -303,7 +309,7 @@ export default function Edit({
             {document.title}
           </h1>
           <StatusBadge status={document.status} />
-          {canvas?.enabled && (
+          {canvas?.enabled && canvas.textEditing && (
             <EditorModeSwitch
               workspaceId={workspaceId}
               documentId={document.id}
@@ -650,8 +656,17 @@ export default function Edit({
         </div>
       )}
       <div className="flex min-w-0 flex-col items-start xl:flex-row">
-        {canvas?.enabled && canvas.mode === 'canvas' ? (
-          <CanvasModeNotice workspaceId={workspaceId} documentId={document.id} />
+        {canvas?.overview ? (
+          <CanvasOverview
+            overview={canvas.overview}
+            workspaceId={workspaceId}
+            documentId={document.id}
+            status={document.status}
+            openIssues={issues.filter((issue) => issue.state === 'open').length}
+            blockingIssues={
+              issues.filter((issue) => issue.state === 'open' && issue.blocking).length
+            }
+          />
         ) : (
           <DocumentEditor
             key={document.id}
@@ -683,30 +698,5 @@ export default function Edit({
         </aside>
       </div>
     </div>
-  )
-}
-
-/** In canvas mode the pages are edited in the canvas; the text editor would lose the layout. */
-function CanvasModeNotice({
-  workspaceId,
-  documentId,
-}: {
-  workspaceId: string
-  documentId: string
-}) {
-  return (
-    <section className="flex w-full min-w-0 flex-1 flex-col items-center gap-3 px-6 py-20 text-center">
-      <LayoutTemplate aria-hidden="true" className="size-10 text-muted-foreground" />
-      <h2 className="text-base font-semibold">This case study is laid out in the canvas</h2>
-      <p className="max-w-md text-sm text-muted-foreground">
-        Its pages, text and images are edited on A4 sheets. Checks, review and export use what the
-        canvas saved. Switch to Text above to go back to the text editor.
-      </p>
-      <Button asChild>
-        <Link route="documentCanvases.show" routeParams={{ workspaceId, documentId }}>
-          Open the canvas <ArrowRight aria-hidden="true" />
-        </Link>
-      </Button>
-    </section>
   )
 }

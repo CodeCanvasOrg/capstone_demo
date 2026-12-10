@@ -22,6 +22,7 @@ import { canvasGenerationEnabled } from '#services/canvas/generation/canvas_gene
 import AccessService from '#services/workspaces/access_service'
 import SourceScopeService from '#services/files/source_scope_service'
 import type { HttpContext } from '@adonisjs/core/http'
+import CanvasOverviewService from '#services/canvas/canvas_overview_service'
 import CanvasService, { canvasEnabled } from '#services/canvas/canvas_service'
 export default class DocumentsController {
   async index({ workspace, workspaceAccess, bouncer, request, inertia }: HttpContext) {
@@ -125,6 +126,7 @@ export default class DocumentsController {
       .where({ workspaceId: workspaceAccess!.workspaceId, documentId: document.id })
       .orderBy('createdAt', 'desc')
       .limit(20)
+    const textEditing = new CanvasService().textEditing(document)
     const availableFiles = await workspaceFiles(workspaceAccess!.workspaceId, document.projectId)
     return inertia.render('documents/edit', {
       unavailableEvidence,
@@ -133,6 +135,11 @@ export default class DocumentsController {
         mode: canvasEnabled()
           ? await new CanvasService().mode(workspaceAccess!.workspaceId, document.id)
           : 'flow',
+        // True only for a plain text document: a canvas case study has no text editor.
+        textEditing,
+        overview: textEditing
+          ? null
+          : await new CanvasOverviewService().overview(workspaceAccess!, document),
       },
       projects: ProjectTransformer.transform(
         await Project.query().where('workspaceId', workspaceAccess!.workspaceId).orderBy('name')

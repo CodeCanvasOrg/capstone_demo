@@ -6,6 +6,8 @@ import Document from '#models/document'
 import DocumentCanvas from '#models/document_canvas'
 import DocumentCanvasDraft from '#models/document_canvas_draft'
 import DocumentVersion from '#models/document_version'
+import CanvasService from '#services/canvas/canvas_service'
+import { CANVAS_ONLY_MESSAGE } from '../../shared/canvas/canvas_only.ts'
 import VersionService from '#services/documents/version_service'
 import LayoutSelectionService from '#services/layout/layout_selection_service'
 import { DEFAULT_TEMPLATE_ID } from '../../shared/layout/templates.ts'
@@ -335,5 +337,60 @@ test.group('Document canvases', (group) => {
       .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/preview`)
       .loginAs(a.user)
     assert.notInclude(flow.text(), 'cv-sheet')
+  })
+  test('a canvas case study has no text editing: overview props, and going back is refused', async ({
+    client,
+    assert,
+  }) => {
+    const a = await account()
+    await enabled(client, a)
+    const doc = await Document.findOrFail(a.document.id)
+    doc.merge({
+      templateSetup: { outline: { id: 'brochure', definition: { format: 'brochure_entry' } } },
+    })
+    await doc.save()
+    const view = await client
+      .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    view.assertStatus(200)
+    const { canvas } = view.body().props
+    assert.isFalse(canvas.textEditing)
+    assert.equal(canvas.mode, 'canvas')
+    assert.equal(canvas.overview.state, 'ready')
+    assert.lengthOf(canvas.overview.pages, DESIGNS.length)
+    assert.isAbove(canvas.overview.words, 0)
+    assert.deepEqual(canvas.overview.sources, { cited: 0, selected: 0 })
+    assert.isString(canvas.overview.savedAt)
+    const page = await client
+      .get(url(a))
+      .loginAs(a.user)
+      .header('x-inertia', 'true')
+      .header('x-inertia-version', 'tenancy-test')
+    assert.isFalse(page.body().props.textEditing)
+    const res = await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)
+    res.assertStatus(409)
+    assert.equal(res.body().message ?? res.body().errors?.[0]?.message, CANVAS_ONLY_MESSAGE)
+    assert.equal(await new CanvasService().mode(a.workspace.id, a.document.id), 'canvas')
+  })
+
+  test('a plain text document keeps the text editor and the switch', async ({ client, assert }) => {
+    const a = await account()
+    const view = async () =>
+      (
+        await client
+          .get(`/workspaces/${a.workspace.id}/documents/${a.document.id}/edit`)
+          .loginAs(a.user)
+          .header('x-inertia', 'true')
+          .header('x-inertia-version', 'tenancy-test')
+      ).body().props.canvas
+    assert.deepInclude(await view(), { enabled: true, mode: 'flow', textEditing: true })
+    assert.isNull((await view()).overview)
+    // Laid out in the canvas later, it can still go back to text.
+    const state = await enabled(client, a)
+    assert.equal(state.mode, 'canvas')
+    assert.deepInclude(await view(), { mode: 'canvas', textEditing: true })
+    ;(await client.post(url(a, '/disable')).withCsrfToken().loginAs(a.user)).assertStatus(200)
   })
 })
