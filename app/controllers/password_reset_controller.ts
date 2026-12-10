@@ -24,7 +24,7 @@ export default class PasswordResetController {
     return inertia.render('auth/reset_password', { token: String(params.token), valid })
   }
 
-  async update({ params, request, response, session }: HttpContext) {
+  async update({ auth, params, request, response, session }: HttpContext) {
     const { password } = await request.validateUsing(resetPasswordValidator)
     try {
       await new AccountRecoveryService().resetPassword(params.token, password)
@@ -33,6 +33,8 @@ export default class PasswordResetController {
       session.flash('error', 'This reset link expired or was already used. Request a new one.')
       return response.redirect().toRoute('password_reset.create')
     }
+    // The browser may be signed in as someone other than the reset account: end that session.
+    if (auth.user) await auth.use('web').logout()
     session.flash('success', 'Your password was reset. Sign in with your new password.')
     return response.redirect().toRoute('session.create')
   }
