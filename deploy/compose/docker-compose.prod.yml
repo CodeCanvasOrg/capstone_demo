@@ -3,7 +3,7 @@
 # Roles (one image, see Dockerfile and docker/entrypoint.sh):
 #   migrate : one-off `node ace migration:run --force`, runs before web and worker
 #   web     : node bin/server.js on :3333 (internal only)
-#   worker  : APP_ROLE=worker -> node ace queue:work --queue=documents
+#   worker  : APP_ROLE=worker -> node ace queue:work --queue=documents,mail
 #
 # Optional pieces, enabled with compose profiles:
 #   bundled : postgres (pgvector), redis, minio (+ bucket init). Leave it off to use managed services

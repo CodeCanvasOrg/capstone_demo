@@ -69,7 +69,7 @@ locals {
   worker_env = merge(local.plain_env, local.secret_env, {
     DB_URL        = local.db_url_direct
     PDF_EXTRACTOR = var.worker_pdf_extractor
-    APP_ROLE      = "worker" # docker/entrypoint.sh runs `node ace queue:work --queue=documents`
+    APP_ROLE      = "worker" # docker/entrypoint.sh runs `node ace queue:work --queue=documents,mail`
     # Railway's default is 0 s: the old worker is SIGKILLed right after SIGTERM. The lease
     # hand-back in app/services/workspaces/active_leases.ts waits this value minus 10 s.
     RAILWAY_DEPLOYMENT_DRAINING_SECONDS = "120"
