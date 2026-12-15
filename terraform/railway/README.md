@@ -48,12 +48,11 @@ One-time setup in the GitHub repo:
 
 | Where | Name | Value |
 | --- | --- | --- |
-| Repository variable | `DEPLOY_TARGET` | `railway`: push deploys go to this stack, and `deploy.yml` (Vercel stack) skips itself |
 | `production-railway` environment, secret | `RAILWAY_TOKEN` | project token for this project's `production` environment (Railway → Project → Settings → Tokens) |
 | `production-railway` environment, variable | `APP_URL` | optional; `terraform output -raw app_url`, shown as the deployment link |
 
-Without `DEPLOY_TARGET=railway`, push deploys still go through `deploy.yml`. Manual runs of either
-workflow always deploy. Both share one concurrency group, so they never overlap.
+This is the default production deploy: `deploy.yml` (Vercel stack) skips pushes unless the repository
+variable `DEPLOY_TARGET` is `vercel`. Manual runs of either workflow always deploy. Both share one concurrency group, so they never overlap.
 
 ## Manual deploy
 

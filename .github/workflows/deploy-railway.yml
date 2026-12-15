@@ -5,9 +5,9 @@
 #   3. web     (waits until Railway's /health/live check passes)
 # Redis is an image service managed entirely by Terraform; it is not redeployed here.
 #
-# Which stack deploys on push is chosen by the repository variable DEPLOY_TARGET:
-#   DEPLOY_TARGET=railway  -> this workflow; deploy.yml (Vercel stack) skips itself
-#   unset / anything else  -> deploy.yml only
+# This is the default production deploy. The repository variable DEPLOY_TARGET can switch back:
+#   unset / anything else  -> this workflow; deploy.yml (Vercel stack) skips itself
+#   DEPLOY_TARGET=vercel   -> deploy.yml only; this workflow skips itself
 # Manual runs (workflow_dispatch) always deploy, whatever DEPLOY_TARGET says.
 #
 # Infrastructure is not applied here: run `terraform apply` in terraform/railway yourself.
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   checks:
-    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_TARGET == 'railway'
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_TARGET != 'vercel'
     uses: ./.github/workflows/ci.yml
 
   deploy:
