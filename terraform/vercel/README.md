@@ -38,7 +38,7 @@ so:
 | Workflow | Trigger | What it does |
 | --- | --- | --- |
 | `.github/workflows/ci.yml` | every pull request | lint, typecheck, tests (unit / functional / browser, with Postgres+pgvector and Redis), Python worker tests, app build + worker Docker build, `terraform fmt`/`validate` |
-| `.github/workflows/deploy.yml` | push to `main` (or manual) | reruns `ci.yml`, then `railway up` for the worker (migrations run in its pre-deploy step), then `vercel build` + `vercel deploy --prebuilt --prod` |
+| `.github/workflows/deploy.yml` | push to `main` when the repository variable `DEPLOY_TARGET=vercel` (production deploys go to `terraform/railway` otherwise), or manual | reruns `ci.yml`, then `railway up` for the worker (migrations run in its pre-deploy step), then `vercel build` + `vercel deploy --prebuilt --prod` |
 
 Git auto-deploys are off on both platforms (`vercel.json` → `git.deploymentEnabled: false`; the
 Railway service has no source repo), so production only changes after the checks pass.
