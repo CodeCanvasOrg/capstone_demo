@@ -24,6 +24,9 @@ concurrency:
 
 jobs:
   checks:
+    # Skipped on push when the repository variable DEPLOY_TARGET is "railway": then
+    # deploy-railway.yml (terraform/railway stack) deploys instead. Manual runs always deploy.
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_TARGET != 'railway'
     uses: ./.github/workflows/ci.yml
 
   deploy:

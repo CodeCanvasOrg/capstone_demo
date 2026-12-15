@@ -1,0 +1,83 @@
+# Deploys main to production with the terraform/railway stack (web + worker + Redis on Railway,
+# Postgres + uploads bucket on Neon):
+#   1. the same checks as pull requests (ci.yml)
+#   2. worker  (its pre-deploy step runs the migrations; waits until the deployment is live)
+#   3. web     (waits until Railway's /health/live check passes)
+# Redis is an image service managed entirely by Terraform; it is not redeployed here.
+#
+# Which stack deploys on push is chosen by the repository variable DEPLOY_TARGET:
+#   DEPLOY_TARGET=railway  -> this workflow; deploy.yml (Vercel stack) skips itself
+#   unset / anything else  -> deploy.yml only
+# Manual runs (workflow_dispatch) always deploy, whatever DEPLOY_TARGET says.
+#
+# Infrastructure is not applied here: run `terraform apply` in terraform/railway yourself.
+# The services have no source repo, so this workflow is the only path to production.
+name: Deploy (Railway)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Shared with deploy.yml: one production deploy at a time, whichever stack it targets.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_TARGET == 'railway'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: Deploy to production (Railway)
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: production-railway
+      url: ${{ vars.APP_URL }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # The Railway CLI reports an empty token as "Invalid RAILWAY_TOKEN", the same as a wrong
+      # one, so check it arrived first. Prints only the length, never the value.
+      - name: Check Railway token
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::secrets.RAILWAY_TOKEN is empty. Add a project token for the terraform/railway project's production environment as a secret on the 'production-railway' environment."
+            exit 1
+          fi
+          trimmed=$(printf '%s' "$RAILWAY_TOKEN" | tr -d '[:space:]')
+          echo "RAILWAY_TOKEN is set (${#RAILWAY_TOKEN} characters)."
+          if [ "$trimmed" != "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_TOKEN contains spaces or newlines; paste the token again without them."
+            exit 1
+          fi
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      # RAILWAY_TOKEN is a project token scoped to the production environment, so it already
+      # identifies the project and environment; no `railway link` needed. Service names come
+      # from terraform/railway/railway.tf.
+      - name: Deploy worker (runs migrations)
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: deploy/scripts/railway-deploy.sh worker
+
+      - name: Deploy web
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: deploy/scripts/railway-deploy.sh web
+
+      - name: Summary
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: echo "Deployed worker and web to Railway ${APP_URL:+($APP_URL)}" >> "$GITHUB_STEP_SUMMARY"
