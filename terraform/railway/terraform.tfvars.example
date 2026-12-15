@@ -21,8 +21,8 @@ domain_name = "app.example.com" # "" uses <railway_subdomain>.up.railway.app
 
 openrouter_api_key = "sk-or-..."
 
-smtp_host         = "email-smtp.us-east-1.amazonaws.com"
-smtp_port         = 587
-smtp_username     = "..."
-smtp_password     = "..."
-mail_from_address = "hello@example.com"
+# Mail through Resend's HTTPS API (Railway blocks outbound SMTP below the Pro plan).
+resend_api_key    = "re_..."
+mail_from_address = "hello@example.com" # on a domain verified in Resend
+
+# SMTP instead (Railway Pro): leave resend_api_key out and set smtp_host/username/password.

@@ -1,6 +1,8 @@
 # Environment shared by the Railway web and worker services.
 # Names match .env.example / start/env.ts; see .env.production.example at the repo root.
 locals {
+  use_resend = var.resend_api_key != ""
+
   app_url = var.domain_name != "" ? "https://${var.domain_name}" : "https://${railway_service_domain.web.domain}"
   app_key = var.app_key != "" ? var.app_key : random_password.app_key.result
 
@@ -49,14 +51,15 @@ locals {
     GENERATION_FORMAT          = var.generation_format
     PDF_EXTRACTOR              = var.pdf_extractor
 
-    MAIL_MAILER       = "smtp"
+    MAIL_MAILER       = local.use_resend ? "resend" : "smtp"
     MAIL_FROM_NAME    = var.mail_from_name
     MAIL_FROM_ADDRESS = var.mail_from_address
-    SMTP_HOST         = var.smtp_host
-    SMTP_PORT         = tostring(var.smtp_port)
-    SMTP_SECURE       = tostring(var.smtp_secure)
-    SMTP_USERNAME     = var.smtp_username
-  }, var.smtp_password != "" ? { SMTP_PASSWORD = var.smtp_password } : {}, var.extra_env)
+    }, local.use_resend ? { RESEND_API_KEY = var.resend_api_key } : merge({
+      SMTP_HOST     = var.smtp_host
+      SMTP_PORT     = tostring(var.smtp_port)
+      SMTP_SECURE   = tostring(var.smtp_secure)
+      SMTP_USERNAME = var.smtp_username
+  }, var.smtp_password != "" ? { SMTP_PASSWORD = var.smtp_password } : {}), var.extra_env)
 
   web_env = merge(local.shared_env, {
     DB_URL = local.db_url_pooled
@@ -72,4 +75,11 @@ locals {
     # hand-back in app/services/workspaces/active_leases.ts waits this value minus 10 s.
     RAILWAY_DEPLOYMENT_DRAINING_SECONDS = "120"
   })
+}
+
+check "mail_transport" {
+  assert {
+    condition     = var.resend_api_key != "" || var.smtp_host != ""
+    error_message = "Set resend_api_key (recommended on Railway) or smtp_host, or the app has no way to send mail."
+  }
 }
