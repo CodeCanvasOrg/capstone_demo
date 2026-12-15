@@ -129,11 +129,14 @@ const env = await Env.create(new URL('../', import.meta.url), {
   | Variables for configuring the mail package
   |----------------------------------------------------------
   */
-  MAIL_MAILER: Env.schema.enum(['smtp'] as const),
+  // smtp needs SMTP_HOST + SMTP_PORT; resend (HTTPS API) needs RESEND_API_KEY. Use resend where
+  // outbound SMTP is blocked (Railway Free/Trial/Hobby plans).
+  MAIL_MAILER: Env.schema.enum(['smtp', 'resend'] as const),
   MAIL_FROM_NAME: Env.schema.string(),
   MAIL_FROM_ADDRESS: Env.schema.string(),
-  SMTP_HOST: Env.schema.string(),
-  SMTP_PORT: Env.schema.number(),
+  RESEND_API_KEY: Env.schema.secret.optional(),
+  SMTP_HOST: Env.schema.string.optional(),
+  SMTP_PORT: Env.schema.number.optional(),
   SMTP_SECURE: Env.schema.boolean.optional(),
   SMTP_USERNAME: Env.schema.string.optional(),
   SMTP_PASSWORD: Env.schema.secret.optional(),
@@ -158,6 +161,13 @@ const env = await Env.create(new URL('../', import.meta.url), {
 // A per-process session store logs users out across serverless instances and restarts.
 if (env.get('NODE_ENV') === 'production' && env.get('SESSION_DRIVER') === 'memory') {
   throw new Error('SESSION_DRIVER=memory is not allowed when NODE_ENV=production')
+}
+
+if (env.get('MAIL_MAILER') === 'smtp' && (!env.get('SMTP_HOST') || !env.get('SMTP_PORT'))) {
+  throw new Error('MAIL_MAILER=smtp requires SMTP_HOST and SMTP_PORT')
+}
+if (env.get('MAIL_MAILER') === 'resend' && !env.get('RESEND_API_KEY')?.release()) {
+  throw new Error('MAIL_MAILER=resend requires RESEND_API_KEY')
 }
 
 export default env

@@ -134,9 +134,21 @@ variable "openrouter_api_key" {
   sensitive = true
 }
 
-# ------------------------------------------------------------------ mail (SMTP)
+# ------------------------------------------------------------------ mail (Resend API or SMTP)
+# Railway blocks outbound SMTP on Free/Trial/Hobby plans, so set resend_api_key there.
+# With resend_api_key set, mail goes through Resend's HTTPS API (MAIL_MAILER=resend) and the
+# smtp_* inputs are ignored; otherwise SMTP is used and smtp_host is required.
+variable "resend_api_key" {
+  description = "Resend API key (re_...). Non-empty = send mail through Resend's HTTPS API."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 variable "smtp_host" {
-  type = string
+  description = "SMTP host. Required unless resend_api_key is set. Needs the Railway Pro plan."
+  type        = string
+  default     = ""
 }
 
 variable "smtp_port" {

@@ -6,8 +6,8 @@ const mailConfig = defineConfig({
   globals: { brandName: 'HumbleBeeAI' },
   mailers: {
     smtp: transports.smtp({
-      host: env.get('SMTP_HOST'),
-      port: env.get('SMTP_PORT'),
+      host: env.get('SMTP_HOST', ''),
+      port: env.get('SMTP_PORT', 587),
       secure: env.get('SMTP_SECURE', false),
       connectionTimeout: 10000,
       greetingTimeout: 10000,
@@ -21,6 +21,11 @@ const mailConfig = defineConfig({
             },
           }
         : {}),
+    }),
+    // Resend's HTTPS API: works where outbound SMTP ports are blocked.
+    resend: transports.resend({
+      key: env.get('RESEND_API_KEY')?.release() ?? '',
+      baseUrl: 'https://api.resend.com',
     }),
   },
 })
