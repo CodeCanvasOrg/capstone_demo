@@ -148,11 +148,14 @@ jobs:
           cache-to: type=gha,mode=max
 
   terraform:
-    name: Terraform (fmt + validate)
+    name: Terraform (fmt + validate, ${{ matrix.stack }})
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        stack: [terraform/vercel, terraform/railway]
     defaults:
       run:
-        working-directory: terraform/vercel
+        working-directory: ${{ matrix.stack }}
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
