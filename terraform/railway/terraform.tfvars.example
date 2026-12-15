@@ -1,0 +1,28 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Secrets can instead be passed as
+# TF_VAR_<name> environment variables: .env.example has every input in that form.
+#
+# Provider credentials are read from the environment, not from this file:
+#   export RAILWAY_TOKEN=...           # railway.com/account/tokens (account or workspace token)
+#   export TF_VAR_neon_api_key=...     # console.neon.tech > Account settings > API keys
+
+project_name = "capstone"
+environment  = "prod"
+
+domain_name = "app.example.com" # "" uses <railway_subdomain>.up.railway.app
+# railway_subdomain = "capstone-prod"
+# web_replicas      = 1
+# worker_replicas   = 1
+
+# neon_org_id = "org-..."            # required if your Neon key belongs to an organization
+
+# Neon region must support Object Storage: aws-us-east-1 | aws-us-east-2 | aws-eu-central-1 | aws-ap-southeast-1
+# neon_region         = "aws-us-east-1"
+# uploads_bucket_name = "uploads"
+
+openrouter_api_key = "sk-or-..."
+
+smtp_host         = "email-smtp.us-east-1.amazonaws.com"
+smtp_port         = 587
+smtp_username     = "..."
+smtp_password     = "..."
+mail_from_address = "hello@example.com"
