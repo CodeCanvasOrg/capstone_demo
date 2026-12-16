@@ -4,6 +4,10 @@
 # Optionally apply migrations before starting a role. Leave RUN_MIGRATIONS unset
 # on workers and when migrations run as a separate one-off task.
 set -e
+if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+  echo "Running database migrations..."
+  node ace migration:run --force
+fi
 if [ "${APP_ROLE:-}" = "worker" ]; then
   # PDF/web exports get their own worker process: a queue worker has one shared concurrency
   # pool, so long generation/ingest jobs (10-20 min) on `documents` could otherwise occupy
@@ -21,9 +25,5 @@ if [ "${APP_ROLE:-}" = "worker" ]; then
     ) &
     set -- node ace queue:work --queue=documents,mail
   fi
-fi
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-  echo "Running database migrations..."
-  node ace migration:run --force
 fi
 exec "$@"
