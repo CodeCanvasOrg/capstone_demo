@@ -33,7 +33,7 @@ export function clipWords(value: string, max: number) {
  * The strings in `value` over their schema limit: path, limit and length. A call can send these
  * back to the model once so it rewrites them whole, before `parseLenient` cuts anything.
  */
-export function overlongStrings(schema: z.ZodType, value: unknown) {
+export function overlongStrings(schema: z.ZodType, value: unknown, tolerance = 1) {
   const parsed = schema.safeParse(value)
   if (parsed.success) return []
   return parsed.error.issues
@@ -49,28 +49,60 @@ export function overlongStrings(schema: z.ZodType, value: unknown) {
         length: typeof item === 'string' ? item.length : 0,
       }
     })
+    .filter((over) => over.length > over.max * tolerance)
 }
 
 /**
- * The JSON schema a model is shown for a call. The length limits are left out of it:
- * the client library would refuse a value over a limit before `parseLenient` could cut
- * it. The prompts state the limits, and the schema still checks them after the cut.
+ * The JSON schema a model is shown for a call. It is the schema's INPUT shape: fields with a
+ * default or a transform are optional there (the output shape would make every one of them
+ * required and hide what a transform accepts). The hard length limits are left out, because the
+ * client library would refuse a value over a limit before `parseLenient` could cut it; they are
+ * stated in each field's `description` instead, so the model writes to them the first time.
  */
 export function modelSchema(schema: z.ZodType): Record<string, unknown> {
-  const strip = (node: unknown): unknown =>
-    Array.isArray(node)
-      ? node.map(strip)
-      : node && typeof node === 'object'
-        ? Object.fromEntries(
-            Object.entries(node)
-              .filter(([key]) => key !== 'maxLength' && key !== 'maxItems')
-              .map(([key, value]) => [key, strip(value)])
-          )
-        : node
-  return strip(z.toJSONSchema(schema, { io: 'output', unrepresentable: 'any' })) as Record<
+  const strip = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(strip)
+    if (!node || typeof node !== 'object') return node
+    const source = node as Record<string, unknown>
+    const out = Object.fromEntries(
+      Object.entries(source)
+        .filter(([key]) => key !== 'maxLength' && key !== 'maxItems')
+        .map(([key, value]) => [key, strip(value)])
+    )
+    const hint =
+      typeof source.maxLength === 'number'
+        ? `At most ${source.maxLength} characters.`
+        : typeof source.maxItems === 'number'
+          ? `At most ${source.maxItems} items.`
+          : ''
+    if (hint && typeof source.type === 'string')
+      out.description = [source.description, hint].filter(Boolean).join(' ')
+    return out
+  }
+  return strip(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' })) as Record<
     string,
     unknown
   >
+}
+
+/** `value` without the keys a model sent as `null`: for every optional field null means absent. */
+export function dropNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(dropNulls)
+  if (!value || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([, item]) => item !== null)
+      .map(([key, item]) => [key, dropNulls(item)])
+  )
+}
+
+/** A compact, text-free account of zod issues for logs: `path:code`, the first `limit`. */
+export function summarizeIssues(issues: readonly z.core.$ZodIssue[], limit = 8) {
+  const shown = issues
+    .slice(0, limit)
+    .map((issue) => `${issue.path.join('.') || 'root'}:${issue.code}`)
+    .join(', ')
+  return issues.length > limit ? `${shown} (+${issues.length - limit} more)` : shown
 }
 
 /**
