@@ -2,7 +2,7 @@
 #
 # One image, three roles (same build, different command); any container runtime can run it:
 #   web    : node bin/server.js                         (default CMD)
-#   worker : node ace queue:work --queue=documents,mail      (APP_ROLE=worker, or override the command)
+#   worker : APP_ROLE=worker runs `queue:work --queue=documents,mail` plus a dedicated `--queue=renders` process (docker/entrypoint.sh)
 #   migrate: node ace migration:run --force             (one-off; RUN_MIGRATIONS=true also works)
 # See docker/entrypoint.sh. Self-hosted example: deploy/compose/. Managed examples: terraform/.
 
@@ -71,5 +71,5 @@ EXPOSE 3333
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
   CMD [ "$APP_ROLE" = "worker" ] || curl -fsS -o /dev/null "http://127.0.0.1:${PORT}/health/live" || exit 1
 
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/usr/bin/tini", "-g", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["node", "bin/server.js"]
