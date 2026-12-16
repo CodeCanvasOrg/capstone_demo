@@ -70,7 +70,7 @@ locals {
 
   worker_env = merge(local.shared_env, {
     DB_URL   = local.db_url_direct
-    APP_ROLE = "worker" # docker/entrypoint.sh runs `node ace queue:work --queue=documents,mail`
+    APP_ROLE = "worker" # docker/entrypoint.sh runs `queue:work` for documents,mail plus a separate renders worker (PDF export)
     # Railway's default is 0 s: the old worker is SIGKILLed right after SIGTERM. The lease
     # hand-back in app/services/workspaces/active_leases.ts waits this value minus 10 s.
     RAILWAY_DEPLOYMENT_DRAINING_SECONDS = "120"

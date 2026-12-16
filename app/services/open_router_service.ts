@@ -1,6 +1,7 @@
 import {
   briefPageSchema,
   coverPageSchema,
+  blockSchema,
   continuationPageSchema,
   portfolioPlanSchema,
   type BriefPage,
@@ -13,7 +14,7 @@ import { z } from 'zod'
 import { outlineSections, type OutlineDefinition } from '../../shared/templates/outlines.ts'
 import openRouterApiConfig from '#config/open_router'
 import logger from '@adonisjs/core/services/logger'
-import { HumanMessage, SystemMessage } from '@langchain/core/messages'
+import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages'
 import { OutputParserException } from '@langchain/core/output_parsers'
 import type { Runnable } from '@langchain/core/runnables'
 import { ChatOpenRouter } from '@langchain/openrouter'
@@ -47,7 +48,13 @@ import {
 } from '../../shared/brochure/content.ts'
 import { isOpenPlan, type BrochureSelection, type DesignId } from '../../shared/brochure/designs.ts'
 import ContentService from './documents/content_service.ts'
-import { modelSchema, overlongStrings, parseLenient } from '../../shared/canvas/model_output.ts'
+import {
+  dropNulls,
+  modelSchema,
+  overlongStrings,
+  parseLenient,
+  summarizeIssues,
+} from '../../shared/canvas/model_output.ts'
 import {
   canvasDesignSchema,
   designPageContentSchema,
@@ -79,6 +86,8 @@ type TextContent = {
 }
 
 const MAX_SOURCE_IMAGES = 4
+/** A text over its limit by more than this factor is sent back for a rewrite; less is cut. */
+const OVERRUN_REWRITE = 1.25
 /** One picture from an image model: they take 10 to 90 s, so the deadline is generous. */
 const IMAGE_TIMEOUT_MS = 150_000
 
@@ -90,6 +99,18 @@ const continuationCallSchema = z.object({
   page: continuationPageSchema.nullish(),
 })
 
+/**
+ * A continuation answer without the blocks that cannot be used. A page is a list of independent
+ * blocks, so one unknown type or broken block is dropped (after the cut `parseLenient` makes)
+ * instead of sinking the page; a page left with no block still fails its schema.
+ */
+export function dropInvalidBlocks(value: unknown): unknown {
+  const page = (value as { page?: { blocks?: unknown } } | null)?.page
+  if (!page || !Array.isArray(page.blocks)) return value
+  const blocks = page.blocks.filter((block) => parseLenient(blockSchema, block).success)
+  return { ...(value as object), page: { ...page, blocks } }
+}
+
 export default class OpenRouterService {
   /** Structured output that failed its schema or contradicted itself. */
   static isUnusableOutput(error: unknown) {
@@ -97,6 +118,18 @@ export default class OpenRouterService {
       error instanceof OutputParserException ||
       (!!error && typeof error === 'object' && 'unusableOutput' in error)
     )
+  }
+  /** Why an attempt was unusable, for logs: field paths and codes, never the model's text. */
+  static failureReason(error: unknown) {
+    if (!error || typeof error !== 'object') return 'unknown'
+    const { detail, message } = error as { detail?: string; message?: string }
+    if (detail) return `${message ?? 'unusable'}: ${detail}`.slice(0, 600)
+    if (error instanceof OutputParserException)
+      return `output parser: ${(message ?? '')
+        .split(/Text:|Output:/)[0]
+        .trim()
+        .slice(0, 200)}`
+    return (message ?? 'unusable').slice(0, 200)
   }
   static status(error: unknown): number | undefined {
     if (!error || typeof error !== 'object') return undefined
@@ -546,7 +579,8 @@ export default class OpenRouterService {
     label: string,
     schema: z.ZodType<T>,
     input: { system: string; user: string; model: string; corrections?: string[] },
-    guard?: () => Promise<void>
+    guard?: () => Promise<void>,
+    repair: (value: unknown) => unknown = (value) => value
   ): Promise<T> {
     const chain = this.chat(input.model).withStructuredOutput(modelSchema(schema), {
       method: 'functionCalling',
@@ -559,13 +593,20 @@ export default class OpenRouterService {
     return (await this.runGeneration(chain, this.canvasMessages(input), guard, {
       label,
       timeoutMs: openRouterApiConfig.canvasTimeoutMs,
-      validate: (value) => {
+      validate: (raw) => {
         attempt++
-        const long = attempt === 1 ? overlongStrings(schema, value) : []
+        // Nulls mean "absent"; `repair` drops what is only optional and broken (an invalid block).
+        const value = repair(dropNulls(raw))
+        // Only a big overrun costs a rewrite; a slightly long text is cut by `parseLenient`.
+        const long = attempt === 1 ? overlongStrings(schema, value, OVERRUN_REWRITE) : []
         if (long.length)
           throw Object.assign(new Error(`The model returned an over-long ${label}.`), {
             status: 422,
             unusableOutput: true,
+            detail: `over-long: ${long
+              .slice(0, 8)
+              .map((l) => `${l.path}:${l.length}/${l.max}`)
+              .join(', ')}`,
             corrective: `These texts in the previous ${label} are longer than their limit, so they would be cut mid-sentence: ${long
               .slice(0, 12)
               .map((l) => `${l.path} (${l.length} characters, limit ${l.max})`)
@@ -578,6 +619,7 @@ export default class OpenRouterService {
           throw Object.assign(new Error(`The model returned an invalid ${label}.`), {
             status: 422,
             unusableOutput: true,
+            detail: summarizeIssues(parsed.error.issues),
             corrective: `The previous ${label} broke the schema at: ${parsed.error.issues
               .slice(0, 8)
               .map((issue) => issue.path.join('.') || 'root')
@@ -618,7 +660,8 @@ export default class OpenRouterService {
       'case study continuation page',
       continuationCallSchema,
       input,
-      guard
+      guard,
+      dropInvalidBlocks
     )
     return call.skip || !call.page ? null : call.page
   }
@@ -703,6 +746,7 @@ export default class OpenRouterService {
           throw Object.assign(new Error(`The model returned an invalid ${label}.`), {
             status: 422,
             unusableOutput: true,
+            detail: summarizeIssues(parsed.error.issues),
             corrective: `The previous ${label} broke the schema at: ${parsed.error.issues
               .slice(0, 8)
               .map((issue) => issue.path.join('.') || 'root')
@@ -920,12 +964,16 @@ export default class OpenRouterService {
   ) {
     let timedOut = false
     let invocationInput = input
+    let lastAnswer: unknown
     for (let i = 1; i <= this.MAX_ATTEMPTS; i++) {
       try {
         await guard?.()
-        return validate(
-          await chain.invoke(invocationInput, { signal: AbortSignal.timeout(timeoutMs) })
-        )
+        lastAnswer = undefined
+        const answer = await chain.invoke(invocationInput, {
+          signal: AbortSignal.timeout(timeoutMs),
+        })
+        lastAnswer = answer
+        return validate(answer)
       } catch (error) {
         const timeout = OpenRouterService.isTimeout(error)
         // A slow provider gets one more full deadline; a second timeout goes to the task retry.
@@ -936,6 +984,11 @@ export default class OpenRouterService {
           if (unusable && Array.isArray(input))
             invocationInput = [
               ...input,
+              // The model sees its own previous answer, so a correction edits it instead of
+              // starting blind.
+              ...(lastAnswer === undefined
+                ? []
+                : [new AIMessage(JSON.stringify(lastAnswer).slice(0, 60_000))]),
               new HumanMessage(
                 (error as { corrective?: string }).corrective ??
                   'The previous response could not be used. Return a complete response matching the requested schema. Include every requested section exactly once, with readable body prose. Paragraph and heading text must be nested text nodes in content, never a text property on the block. Preserve the original evidence and instructions.'
@@ -948,7 +1001,7 @@ export default class OpenRouterService {
                 : unusable
                   ? 'returned unusable structured output'
                   : `failed (${OpenRouterService.status(error) ?? 'network'})`
-            }; retrying`
+            }${unusable ? ` (${OpenRouterService.failureReason(error)})` : ''}; retrying`
           )
           const delay = 250 * 2 ** (i - 1)
           const jitter = Math.random() * delay * 0.3

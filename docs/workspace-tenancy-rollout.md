@@ -53,7 +53,7 @@ Run typecheck, lint, tests and build in a separate disposable environment. Funct
 Run HTTP and the queue worker under the deployment's normal supervisor, plus a scheduled bounded recovery pass:
 
 ```bash
-node ace queue:work --queue=documents,mail
+node ace queue:work --queue=renders,documents,mail
 node ace workspaces:reconcile-tasks
 node ace workspaces:dispatch-tasks
 ```
